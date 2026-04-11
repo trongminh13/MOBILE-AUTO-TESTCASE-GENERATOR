@@ -35,7 +35,7 @@ export const Sidebar: React.FC = () => {
           </div>
           <div>
             <h1 className="text-lg font-bold text-[#191C1D] dark:text-slate-100 tracking-tight font-headline">
-              Architect Intelligence
+              Mobile Test Generation
             </h1>
             <p className="text-[10px] text-on-surface-variant font-label uppercase tracking-widest opacity-60">
               v1.2.4

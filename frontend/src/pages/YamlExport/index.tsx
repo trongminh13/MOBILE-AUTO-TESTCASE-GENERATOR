@@ -29,7 +29,7 @@ export const YamlExport: React.FC = () => {
             </div>
             <div className="flex-1 p-8 overflow-y-auto custom-scrollbar font-mono text-sm leading-relaxed text-on-surface-variant">
               <p className="text-primary font-bold mb-4"># Architecture Guidelines</p>
-              <p>This document outlines the core principles for YAML script generation within the Architect Intelligence framework.</p>
+              <p>This document outlines the core principles for YAML script generation within the Mobile Test Generation framework.</p>
               <h2 className="text-lg font-bold mt-6 mb-2 text-on-surface">1. Modular Structure</h2>
               <p>Every script must include a header section containing `name`, `version`, and `description`. Use comments liberally to define logical blocks of execution.</p>
               <h2 className="text-lg font-bold mt-6 mb-2 text-on-surface">2. Selector Strategy</h2>

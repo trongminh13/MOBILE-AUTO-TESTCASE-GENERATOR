@@ -28,6 +28,8 @@ interface AppState {
   // --- SSE / Progress ---
   sseLogs: string[];
   sseActive: boolean;
+  sseTokenCount: number; // Track tokens received during streaming
+  sseStartTime: number | null; // Track when streaming started
 
   // --- UI State ---
   activeTab: string;
@@ -48,6 +50,7 @@ interface AppState {
 
   // --- Actions: Task result ---
   setTaskResult: (result: Record<string, unknown>) => void;
+  fetchTaskResult: (taskId: string) => Promise<void>;
   clearTaskState: () => void;
 
   // --- Actions: UI ---
@@ -78,6 +81,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   sseLogs: [],
   sseActive: false,
+  sseTokenCount: 0,
+  sseStartTime: null,
 
   activeTab: 'documents',
 
@@ -97,14 +102,16 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   // --- Workflow: Agent 1 ---
 
-  runExtractFlows: async (documentId: string) => {
-    const res = await api.extractFlows({ document_id: documentId });
+  runExtractFlows: async (documentIds: string[]) => {
+    const res = await api.extractFlows({ document_ids: documentIds });
     set({
       currentTaskId: res.task_id,
       taskStatus: res.status,
       sseLogs: [],
       taskError: null,
       taskResult: null,
+      sseTokenCount: 0,
+      sseStartTime: null,
     });
     get().startSSE(res.task_id);
   },
@@ -119,6 +126,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       sseLogs: [],
       taskError: null,
       taskResult: null,
+      sseTokenCount: 0,
+      sseStartTime: null,
     });
     get().startSSE(res.task_id);
   },
@@ -133,6 +142,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       sseLogs: [],
       taskError: null,
       taskResult: null,
+      sseTokenCount: 0,
+      sseStartTime: null,
     });
     get().startSSE(res.task_id);
   },
@@ -159,12 +170,16 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Stop existing
     if (sseAbort) sseAbort.abort();
 
+    const startTime = Date.now();
+    set({ sseStartTime: startTime, sseTokenCount: 0 });
+
     sseAbort = api.subscribeTaskSSE(taskId, {
       onProgress: (event) => {
         const log = event.data.log ?? event.data.step ?? '';
         set((s) => ({
           sseLogs: [...s.sseLogs.slice(-200), log],
           sseActive: true,
+          sseTokenCount: s.sseTokenCount + 1,
         }));
       },
       onCompleted: (event) => {
@@ -198,6 +213,17 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setTaskResult: (result) => set({ taskResult: result }),
 
+  fetchTaskResult: async (taskId: string) => {
+    try {
+      const task = await api.getTaskStatus(taskId);
+      if (task.result) {
+        set({ taskResult: task.result as unknown as Record<string, unknown>, taskStatus: task.status });
+      }
+    } catch {
+      // silent
+    }
+  },
+
   clearTaskState: () =>
     set({
       currentTaskId: null,
@@ -207,6 +233,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       taskError: null,
       sseLogs: [],
       sseActive: false,
+      sseTokenCount: 0,
+      sseStartTime: null,
     }),
 
   // --- UI ---

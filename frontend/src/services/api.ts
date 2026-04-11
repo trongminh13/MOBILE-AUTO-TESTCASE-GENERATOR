@@ -80,7 +80,8 @@ export interface TestcaseItem {
 // --- Agent 1: Extract Flows ---
 
 export interface ExtractFlowsRequest {
-  document_id: string;
+  document_id?: string; // Deprecated: use document_ids
+  document_ids?: string[]; // Array of document IDs to process
   prompt_profile?: string;
 }
 

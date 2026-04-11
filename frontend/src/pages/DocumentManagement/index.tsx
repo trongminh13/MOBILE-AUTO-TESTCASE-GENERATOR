@@ -10,18 +10,23 @@ import type { DocumentItem } from '@/services/api';
 
 const TEXT_TYPES = ['text/plain', 'text/markdown', 'application/json', 'text/yaml', 'text/x-yaml'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/svg+xml'];
-const PDF_TYPE = 'application/pdf';
 
-function isTextType(type: string) {
-  return TEXT_TYPES.includes(type) || /\.(txt|md|json|yaml|yml)$/i.test(type);
+function isTextType(type: string, name?: string) {
+  if (TEXT_TYPES.includes(type)) return true;
+  // Fallback: check extension
+  const ext = name?.split('.').pop()?.toLowerCase() ?? '';
+  return ['txt', 'md', 'json', 'yaml', 'yml'].includes(ext);
 }
 
-function isImageType(type: string) {
-  return IMAGE_TYPES.includes(type);
+function isImageType(type: string, name?: string) {
+  if (IMAGE_TYPES.includes(type)) return true;
+  const ext = name?.split('.').pop()?.toLowerCase() ?? '';
+  return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext);
 }
 
-function isPdfType(type: string) {
-  return type.includes('pdf') || /\.pdf$/i.test(type);
+function isPdfType(type: string, name?: string) {
+  if (type.includes('pdf')) return true;
+  return name?.toLowerCase().endsWith('.pdf') ?? false;
 }
 
 // =============================================================================
@@ -39,19 +44,27 @@ const ALLOWED_TYPES = [
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
 
-function fileIcon(type: string) {
+function fileIcon(type: string, name?: string) {
   if (type.includes('pdf')) return 'picture_as_pdf';
   if (type.includes('word') || type.includes('document')) return 'description';
   if (type.includes('image')) return 'image';
   if (type.includes('text')) return 'text_snippet';
+  // Fallback: check extension
+  const ext = name?.split('.').pop()?.toLowerCase() ?? '';
+  if (['md', 'txt'].includes(ext)) return 'text_snippet';
+  if (['json'].includes(ext)) return 'data_object';
+  if (['yaml', 'yml'].includes(ext)) return 'code';
   return 'insert_drive_file';
 }
 
-function fileColor(type: string) {
+function fileColor(type: string, name?: string) {
   if (type.includes('pdf')) return 'text-red-500';
   if (type.includes('word') || type.includes('document')) return 'text-blue-500';
   if (type.includes('image')) return 'text-green-600';
-  if (type.includes('text')) return 'text-amber-600';
+  const ext = name?.split('.').pop()?.toLowerCase() ?? '';
+  if (['md', 'txt'].includes(ext)) return 'text-amber-600';
+  if (['json'].includes(ext)) return 'text-purple-600';
+  if (['yaml', 'yml'].includes(ext)) return 'text-teal-600';
   return 'text-on-surface-variant';
 }
 
@@ -129,7 +142,7 @@ export const DocumentManagement: React.FC = () => {
       setPreviewUrl(url);
 
       // For text files, fetch content
-      if (isTextType(doc.file_type)) {
+      if (isTextType(doc.file_type, doc.file_name)) {
         try {
           const textRes = await fetch(url);
           const text = await textRes.text();
@@ -148,8 +161,14 @@ export const DocumentManagement: React.FC = () => {
   // ---- Upload ----
 
   const handleUpload = async (file: File) => {
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      setUploadError(`Unsupported file type: ${file.type}`);
+    // Check MIME type OR file extension (browsers often give empty type for .md)
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    const allowedExts = ['pdf', 'docx', 'png', 'jpg', 'jpeg', 'txt', 'md', 'json', 'yaml', 'yml'];
+    const isMimeTypeAllowed = ALLOWED_TYPES.includes(file.type);
+    const isExtAllowed = allowedExts.includes(ext);
+
+    if (!isMimeTypeAllowed && !isExtAllowed) {
+      setUploadError(`Unsupported file type: ${file.type || '.' + ext}`);
       return;
     }
     if (file.size > MAX_SIZE) {
@@ -316,8 +335,8 @@ export const DocumentManagement: React.FC = () => {
                         }`}
                       onClick={() => handleSelectDoc(doc)}
                     >
-                      <span className={`material-symbols-outlined text-lg shrink-0 ${fileColor(doc.file_type)}`}>
-                        {fileIcon(doc.file_type)}
+                      <span className={`material-symbols-outlined text-lg shrink-0 ${fileColor(doc.file_type, doc.file_name)}`}>
+                        {fileIcon(doc.file_type, doc.file_name)}
                       </span>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-medium truncate">{doc.file_name}</p>
@@ -378,7 +397,7 @@ export const DocumentManagement: React.FC = () => {
                 ) : (
                   <div className="flex-1 overflow-y-auto custom-scrollbar">
                     {/* Image preview */}
-                    {isImageType(selectedDoc.file_type) && previewUrl && (
+                    {isImageType(selectedDoc.file_type, selectedDoc.file_name) && previewUrl && (
                       <div className="flex-1 flex items-center justify-center p-8">
                         <img
                           src={previewUrl}
@@ -389,7 +408,7 @@ export const DocumentManagement: React.FC = () => {
                     )}
 
                     {/* PDF preview */}
-                    {isPdfType(selectedDoc.file_type) && previewUrl && (
+                    {isPdfType(selectedDoc.file_type, selectedDoc.file_name) && previewUrl && (
                       <iframe
                         src={previewUrl}
                         className="w-full h-full border-0"
@@ -398,11 +417,11 @@ export const DocumentManagement: React.FC = () => {
                     )}
 
                     {/* Text file preview */}
-                    {isTextType(selectedDoc.file_type) && previewText !== null && (
+                    {isTextType(selectedDoc.file_type, selectedDoc.file_name) && previewText !== null && (
                       <div className="p-6">
                         <div className="flex items-center gap-3 mb-4 pb-3 border-b border-outline-variant/10">
-                          <span className={`material-symbols-outlined text-lg ${fileColor(selectedDoc.file_type)}`}>
-                            {fileIcon(selectedDoc.file_type)}
+                          <span className={`material-symbols-outlined text-lg ${fileColor(selectedDoc.file_type, selectedDoc.file_name)}`}>
+                            {fileIcon(selectedDoc.file_type, selectedDoc.file_name)}
                           </span>
                           <div>
                             <h4 className="font-bold text-sm">{selectedDoc.file_name}</h4>
@@ -418,11 +437,11 @@ export const DocumentManagement: React.FC = () => {
                     )}
 
                     {/* Unsupported type fallback */}
-                    {!isImageType(selectedDoc.file_type) && !isPdfType(selectedDoc.file_type) && !isTextType(selectedDoc.file_type) && (
+                    {!isImageType(selectedDoc.file_type, selectedDoc.file_name) && !isPdfType(selectedDoc.file_type, selectedDoc.file_name) && !isTextType(selectedDoc.file_type, selectedDoc.file_name) && (
                       <div className="flex-1 flex flex-col items-center justify-center opacity-60 p-8">
-                        <div className={`w-16 h-16 rounded-xl flex items-center justify-center mb-4 ${fileColor(selectedDoc.file_type).replace('text-', 'bg-').replace('500', '50').replace('600', '100')}`}>
-                          <span className={`material-symbols-outlined text-4xl ${fileColor(selectedDoc.file_type)}`}>
-                            {fileIcon(selectedDoc.file_type)}
+                        <div className={`w-16 h-16 rounded-xl flex items-center justify-center mb-4 ${fileColor(selectedDoc.file_type, selectedDoc.file_name).replace('text-', 'bg-').replace('500', '50').replace('600', '100')}`}>
+                          <span className={`material-symbols-outlined text-4xl ${fileColor(selectedDoc.file_type, selectedDoc.file_name)}`}>
+                            {fileIcon(selectedDoc.file_type, selectedDoc.file_name)}
                           </span>
                         </div>
                         <h4 className="font-bold text-base mb-1">{selectedDoc.file_name}</h4>
