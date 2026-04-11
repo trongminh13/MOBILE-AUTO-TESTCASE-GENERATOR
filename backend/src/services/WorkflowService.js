@@ -1,19 +1,23 @@
 const { v4: uuidv4 } = require('uuid');
 const { Task, Document, Testcase } = require('../models');
 const AgentService = require('./AgentService');
+const DocumentService = require('./DocumentService');
+// parseAgent1Output is deprecated - kept for backward compatibility only
+// const { parseAgent1Output } = require('../utils/agentParser');
 
 class WorkflowService {
   /**
    * Create and start a flow extraction task (Agent 1)
    * @param {Object} data
-   * @param {string} data.documentId - Document to process
+   * @param {string[]} data.documentIds - Array of document IDs to process
    * @param {string} data.promptProfile - Prompt profile to use
    * @returns {Promise<Object>} Task record
    */
-  async extractFlows({ documentId, promptProfile }) {
+  async extractFlows({ documentIds, promptProfile }) {
     const task = await Task.create({
       id: uuidv4(),
-      documentId,
+      documentId: documentIds[0], // Store first doc for reference
+      documentIds: documentIds, // Store all docs
       type: 'extract-flows',
       status: 'pending',
       promptProfile,
@@ -144,11 +148,31 @@ class WorkflowService {
    * @private
    */
   async _runAgent1Extraction(task) {
-    const document = await Document.findById(task.documentId);
-    if (!document) {
+    const documentIds = task.documentIds || [task.documentId];
+    
+    // Download and concatenate all documents
+    let rawText = '';
+    try {
+      for (let i = 0; i < documentIds.length; i++) {
+        const docId = documentIds[i];
+        const document = await Document.findById(docId);
+        if (!document) {
+          throw new Error(`Document not found: ${docId}`);
+        }
+        
+        const content = await DocumentService.getContent(docId);
+        
+        if (documentIds.length > 1) {
+          // Add separator for multi-doc
+          rawText += `\n\n--- DOCUMENT ${i + 1}: ${document.fileName} ---\n\n${content}`;
+        } else {
+          rawText = content;
+        }
+      }
+    } catch (error) {
       await Task.update(task.id, {
         status: 'failed',
-        error: 'Document not found for task',
+        error: `Failed to read document content: ${error.message}`,
       });
       return;
     }
@@ -160,30 +184,104 @@ class WorkflowService {
         sessionId: task.id,
         nodeTarget: 'agent_1_extraction',
         context: {
-          raw_text: document.filePath, // In real implementation, fetch content from Supabase Storage
-          prompt_profile: task.promptProfile,
+          raw_text: rawText,
+          prompt_profile: task.promptProfile || '',
         },
       });
 
-      // Collect stream response
+      // Collect stream response - parse SSE events
       let result = '';
+      let buffer = '';
+      let completedData = null;
+
       response.data.on('data', (chunk) => {
-        result += chunk.toString();
+        buffer += chunk.toString();
+        
+        // Parse SSE events from buffer
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // Keep incomplete line in buffer
+        
+        let currentEvent = null;
+        
+        for (const line of lines) {
+          if (line.startsWith('event: ')) {
+            currentEvent = line.slice(7).trim();
+          } else if (line.startsWith('data: ') && currentEvent) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              
+              if (currentEvent === 'progress' && data.token) {
+                // Accumulate tokens for Agent 1 markdown output
+                result += data.token;
+              } else if (currentEvent === 'completed') {
+                // Agent completed - capture structured data
+                completedData = data;
+              } else if (currentEvent === 'error') {
+                throw new Error(data.message || 'Agent execution error');
+              }
+            } catch (parseError) {
+              // Skip malformed JSON
+            }
+          } else if (line === '' && currentEvent) {
+            // Empty line marks end of event
+            currentEvent = null;
+          }
+        }
       });
 
       response.data.on('end', async () => {
         try {
-          const parsed = JSON.parse(result);
-          await Task.update(task.id, {
-            result: parsed,
-            status: 'completed',
-          });
+          // Use completed data from agent (already structured)
+          if (completedData) {
+            console.log('[WorkflowService] Agent 1 completed with structured data:', {
+              flowsCount: completedData.flows?.length || 0,
+              hasRawMarkdown: !!completedData.raw_markdown,
+              featureCount: completedData.feature_count || 0,
+              firstFlow: completedData.flows?.[0] || null,
+            });
+
+            // Map agent flow format (name, source, steps) to frontend format (flowName, source, steps)
+            const mappedFlows = (completedData.flows || []).map(flow => ({
+              flowName: flow.name || flow.flowName || 'Unknown',
+              source: flow.source || '',
+              steps: flow.steps || [],
+            }));
+
+            await Task.update(task.id, {
+              result: {
+                flows: mappedFlows,
+                rawMarkdown: completedData.raw_markdown || result,
+                featureCount: completedData.feature_count || 0,
+              },
+              status: 'completed',
+            });
+          } else if (result && result.trim().length > 0) {
+            // Fallback: use accumulated markdown
+            console.log('[WorkflowService] No completed event, using accumulated markdown');
+            await Task.update(task.id, {
+              result: {
+                flows: [],
+                rawMarkdown: result,
+              },
+              status: 'completed',
+            });
+          } else {
+            throw new Error('Agent returned empty result');
+          }
         } catch (parseError) {
+          console.error('[WorkflowService] Error saving agent response:', parseError);
           await Task.update(task.id, {
-            error: 'Failed to parse agent response',
+            error: `Failed to save agent response: ${parseError.message}`,
             status: 'failed',
           });
         }
+      });
+
+      response.data.on('error', async (error) => {
+        await Task.update(task.id, {
+          status: 'failed',
+          error: `Stream error: ${error.message}`,
+        });
       });
     } catch (error) {
       await Task.update(task.id, {
@@ -210,13 +308,50 @@ class WorkflowService {
         },
       });
 
+      // Collect stream response - parse SSE events
       let result = '';
+      let buffer = '';
+
       response.data.on('data', (chunk) => {
-        result += chunk.toString();
+        buffer += chunk.toString();
+        
+        // Parse SSE events from buffer
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // Keep incomplete line in buffer
+        
+        let currentEvent = null;
+        
+        for (const line of lines) {
+          if (line.startsWith('event: ')) {
+            currentEvent = line.slice(7).trim();
+          } else if (line.startsWith('data: ') && currentEvent) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              
+              if (currentEvent === 'progress' && data.token) {
+                result += data.token;
+              } else if (currentEvent === 'completed') {
+                if (data.markdown) {
+                  result = data.markdown;
+                }
+              } else if (currentEvent === 'error') {
+                throw new Error(data.message || 'Agent execution error');
+              }
+            } catch (parseError) {
+              // Skip malformed JSON
+            }
+          } else if (line === '' && currentEvent) {
+            currentEvent = null;
+          }
+        }
       });
 
       response.data.on('end', async () => {
         try {
+          if (!result || result.trim().length === 0) {
+            throw new Error('Agent returned empty result');
+          }
+          
           await Task.update(task.id, {
             result: { markdown: result },
             status: 'completed',
@@ -236,10 +371,17 @@ class WorkflowService {
           }
         } catch (parseError) {
           await Task.update(task.id, {
-            error: 'Failed to parse agent response',
+            error: `Failed to parse agent response: ${parseError.message}`,
             status: 'failed',
           });
         }
+      });
+
+      response.data.on('error', async (error) => {
+        await Task.update(task.id, {
+          status: 'failed',
+          error: `Stream error: ${error.message}`,
+        });
       });
     } catch (error) {
       await Task.update(task.id, {
@@ -265,13 +407,50 @@ class WorkflowService {
         },
       });
 
+      // Collect stream response - parse SSE events
       let result = '';
+      let buffer = '';
+
       response.data.on('data', (chunk) => {
-        result += chunk.toString();
+        buffer += chunk.toString();
+        
+        // Parse SSE events from buffer
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // Keep incomplete line in buffer
+        
+        let currentEvent = null;
+        
+        for (const line of lines) {
+          if (line.startsWith('event: ')) {
+            currentEvent = line.slice(7).trim();
+          } else if (line.startsWith('data: ') && currentEvent) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              
+              if (currentEvent === 'progress' && data.token) {
+                result += data.token;
+              } else if (currentEvent === 'completed') {
+                if (data.markdown) {
+                  result = data.markdown;
+                }
+              } else if (currentEvent === 'error') {
+                throw new Error(data.message || 'Agent execution error');
+              }
+            } catch (parseError) {
+              // Skip malformed JSON
+            }
+          } else if (line === '' && currentEvent) {
+            currentEvent = null;
+          }
+        }
       });
 
       response.data.on('end', async () => {
         try {
+          if (!result || result.trim().length === 0) {
+            throw new Error('Agent returned empty result');
+          }
+          
           const yamlFiles = this._parseYamlResponse(result);
           await Task.update(task.id, {
             result: { yaml_files: yamlFiles },
@@ -291,10 +470,17 @@ class WorkflowService {
           }
         } catch (parseError) {
           await Task.update(task.id, {
-            error: 'Failed to parse agent response',
+            error: `Failed to parse agent response: ${parseError.message}`,
             status: 'failed',
           });
         }
+      });
+
+      response.data.on('error', async (error) => {
+        await Task.update(task.id, {
+          status: 'failed',
+          error: `Stream error: ${error.message}`,
+        });
       });
     } catch (error) {
       await Task.update(task.id, {

@@ -8,17 +8,17 @@ class WorkflowController {
    */
   async extractFlows(req, res, next) {
     try {
-      const { document_id, prompt_profile } = req.body;
+      const { document_ids, prompt_profile } = req.body;
 
-      if (!document_id) {
+      if (!document_ids || !Array.isArray(document_ids) || document_ids.length === 0) {
         return res.status(400).json({
           status: 'error',
-          message: 'document_id is required',
+          message: 'document_ids array is required',
         });
       }
 
       const task = await WorkflowService.extractFlows({
-        documentId: document_id,
+        documentIds: document_ids,
         promptProfile: prompt_profile,
       });
 

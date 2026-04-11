@@ -59,7 +59,7 @@ class DocumentService {
    * Get signed URL for a document
    * @param {string} documentId
    * @param {number} expiresIn - URL expiry in seconds
-   * @returns {Promise<string>} Signed URL
+   * @returns {Promise<{url: string}>} Signed URL
    */
   async getSignedUrl(documentId, expiresIn = 3600) {
     const document = await Document.findById(documentId);
@@ -76,7 +76,37 @@ class DocumentService {
       throw new Error(`Failed to generate signed URL: ${error.message}`);
     }
 
-    return data.signedUrl;
+    return { url: data.signedUrl };
+  }
+
+  /**
+   * Download file content from Supabase Storage as text
+   * @param {string} documentId
+   * @returns {Promise<string>} File content as string
+   */
+  async getContent(documentId) {
+    const document = await Document.findById(documentId);
+    if (!document) {
+      throw new Error('Document not found');
+    }
+
+    // Get signed URL
+    const { data: signedData, error: signError } = await supabase
+      .storage
+      .from(SUPABASE_STORAGE_BUCKET)
+      .createSignedUrl(document.filePath, 60); // short-lived URL
+
+    if (signError) {
+      throw new Error(`Failed to generate signed URL: ${signError.message}`);
+    }
+
+    // Fetch content
+    const res = await fetch(signedData.signedUrl);
+    if (!res.ok) {
+      throw new Error(`Failed to download file: ${res.status} ${res.statusText}`);
+    }
+
+    return await res.text();
   }
 
   /**

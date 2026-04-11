@@ -10,6 +10,7 @@ class TaskModel {
       .insert([{
         id: data.id,
         document_id: data.documentId,
+        document_ids: data.documentIds || [data.documentId], // Store as JSON array
         type: data.type,
         status: data.status || 'pending',
         prompt_profile: data.promptProfile,
@@ -97,6 +98,7 @@ class TaskModel {
     return {
       id: row.id,
       documentId: row.document_id,
+      documentIds: row.document_ids || [row.document_id],
       type: row.type,
       status: row.status,
       promptProfile: row.prompt_profile,

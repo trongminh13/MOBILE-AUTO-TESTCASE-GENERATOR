@@ -16,6 +16,14 @@ class AgentService {
    */
   async runAgent({ sessionId, nodeTarget, context }) {
     try {
+      // Log what we're sending for debugging
+      console.log('[AgentService] Sending to agent server:', {
+        sessionId,
+        nodeTarget,
+        contextKeys: Object.keys(context),
+        rawTextLength: context.raw_text?.length || 0,
+      });
+
       const response = await axios.post(
         getAgentUrl('/v1/agent/run'),
         {
@@ -31,7 +39,19 @@ class AgentService {
       return response;
     } catch (error) {
       if (error.response) {
-        throw new Error(`Agent server error: ${error.response.status} ${error.response.statusText}`);
+        // Try to read the error response body for more details
+        let errorDetail = `${error.response.status} ${error.response.statusText}`;
+        try {
+          const chunks = [];
+          for await (const chunk of error.response.data) {
+            chunks.push(chunk);
+          }
+          const body = Buffer.concat(chunks).toString('utf-8');
+          errorDetail += ` - ${body}`;
+        } catch (e) {
+          // Ignore if we can't read the error body
+        }
+        throw new Error(`Agent server error: ${errorDetail}`);
       }
       throw new Error(`Failed to communicate with agent: ${error.message}`);
     }

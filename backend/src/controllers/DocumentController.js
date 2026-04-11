@@ -92,6 +92,29 @@ class DocumentController {
   }
 
   /**
+   * Get signed URL for document preview
+   * GET /api/v1/documents/:id/preview
+   */
+  async getPreviewUrl(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { url } = await DocumentService.getSignedUrl(id, 3600);
+      const document = await DocumentService.getDocumentById(id);
+
+      return res.json({
+        status: 'success',
+        data: {
+          url,
+          file_type: document?.fileType,
+          file_name: document?.fileName,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * Delete a document
    * DELETE /api/v1/documents/:id
    */
