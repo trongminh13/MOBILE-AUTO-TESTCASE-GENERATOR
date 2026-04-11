@@ -1,4 +1,4 @@
-# 📱 Expense Tracker – Mobile Test Generation System
+# Mobile Test Generation System
 
 ## 📖 Giới thiệu
 
