@@ -30,8 +30,8 @@ Ghi lại các quyết định kỹ thuật, phân công, và brainstorming củ
 ### Sprint N — DD/MM → DD/MM/YYYY
 
 | Task | Người làm | Deadline | Trạng thái |
-|---|---|---|---|
-| | | | |
+| ---- | --------- | -------- | ---------- |
+|      |           |          |            |
 ```
 
 ### Brainstorming
@@ -84,25 +84,25 @@ Ghi lại các quyết định kỹ thuật, phân công, và brainstorming củ
 
 ### Sprint 1 — 31/03 → 06/04/2026
 
-| Task | Người làm | Deadline | Trạng thái |
-|---|---|---|---|
-| Setup TypeScript project + CI | Văn A | 01/04 | ✅ Xong |
-| Implement agent loop cơ bản | Thị B | 02/04 | ✅ Xong |
-| Tool: `search_web` (Brave API) | Văn C | 03/04 | ✅ Xong |
-| Tool: `read_file`, `write_file` | Thị B | 05/04 | ✅ Xong |
-| Conversation memory (JSON) | Văn A | 06/04 | ✅ Xong |
-| README + setup docs | Văn C | 06/04 | ✅ Xong |
+| Task                            | Người làm | Deadline | Trạng thái |
+| ------------------------------- | --------- | -------- | ---------- |
+| Setup TypeScript project + CI   | Văn A     | 01/04    | ✅ Xong     |
+| Implement agent loop cơ bản     | Thị B     | 02/04    | ✅ Xong     |
+| Tool: `search_web` (Brave API)  | Văn C     | 03/04    | ✅ Xong     |
+| Tool: `read_file`, `write_file` | Thị B     | 05/04    | ✅ Xong     |
+| Conversation memory (JSON)      | Văn A     | 06/04    | ✅ Xong     |
+| README + setup docs             | Văn C     | 06/04    | ✅ Xong     |
 
 ---
 
 ### Sprint 2 — 07/04 → 13/04/2026
 
-| Task | Người làm | Deadline | Trạng thái |
-|---|---|---|---|
-| Fix infinite loop: thêm `max_iterations` | Thị B | 08/04 | 🔄 Đang làm |
-| Tool: `run_tests` (chạy pytest) | Văn C | 10/04 | ⏳ Chờ |
-| Sliding window memory | Văn A | 09/04 | ⏳ Chờ |
-| Demo prep + slides | Cả nhóm | 13/04 | ⏳ Chờ |
+| Task                                     | Người làm | Deadline | Trạng thái |
+| ---------------------------------------- | --------- | -------- | ---------- |
+| Fix infinite loop: thêm `max_iterations` | Thị B     | 08/04    | 🔄 Đang làm |
+| Tool: `run_tests` (chạy pytest)          | Văn C     | 10/04    | ⏳ Chờ      |
+| Sliding window memory                    | Văn A     | 09/04    | ⏳ Chờ      |
+| Demo prep + slides                       | Cả nhóm   | 13/04    | ⏳ Chờ      |
 
 ---
 
@@ -116,11 +116,11 @@ Ghi lại các quyết định kỹ thuật, phân công, và brainstorming củ
 - **Ý tưởng 3 (Văn C):** Agent review PR, comment vào từng dòng code có vấn đề. Gần với use case thực tế nhất.
 
 **Pros/Cons:**
-| Ý tưởng | Pros | Cons |
-|---|---|---|
-| Fix bug | Dễ làm, chắc chắn chạy được | Ít "wow" hơn |
-| Build từ mô tả | Ấn tượng nhất | Có thể fail nếu prompt phức tạp |
-| Review PR | Thực tế, liên quan trực tiếp đến khóa học | Cần setup GitHub webhook |
+| Ý tưởng        | Pros                                      | Cons                            |
+| -------------- | ----------------------------------------- | ------------------------------- |
+| Fix bug        | Dễ làm, chắc chắn chạy được               | Ít "wow" hơn                    |
+| Build từ mô tả | Ấn tượng nhất                             | Có thể fail nếu prompt phức tạp |
+| Review PR      | Thực tế, liên quan trực tiếp đến khóa học | Cần setup GitHub webhook        |
 
 **Kết luận:** Chọn ý tưởng 1 (fix bug) cho demo chính vì đảm bảo. Nếu còn thời gian sẽ show thêm ý tưởng 2 như bonus.
 

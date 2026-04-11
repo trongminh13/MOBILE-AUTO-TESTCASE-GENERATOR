@@ -8,12 +8,12 @@ Prompts are **automatically logged** via hooks when you use any supported AI too
 You do **not** need to manually update `PROMPT_LOG.md`.
 
 Supported tools and their hook configs:
-| Tool | Config file |
-|---|---|
-| Claude Code | `.claude/settings.json` |
-| Cursor | `.cursor/hooks.json` |
-| OpenAI Codex | `.codex/hooks.json` |
-| Gemini CLI | `.gemini/settings.json` |
+| Tool           | Config file                |
+| -------------- | -------------------------- |
+| Claude Code    | `.claude/settings.json`    |
+| Cursor         | `.cursor/hooks.json`       |
+| OpenAI Codex   | `.codex/hooks.json`        |
+| Gemini CLI     | `.gemini/settings.json`    |
 | GitHub Copilot | `.github/hooks/hooks.json` |
 
 Logs are saved to `.ai-log/session.jsonl` and submitted automatically on `git push`.
