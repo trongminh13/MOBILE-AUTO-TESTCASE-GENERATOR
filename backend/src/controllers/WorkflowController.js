@@ -1,0 +1,228 @@
+const WorkflowService = require('../services/WorkflowService');
+const AgentService = require('../services/AgentService');
+
+class WorkflowController {
+  /**
+   * Start flow extraction (Agent 1)
+   * POST /api/v1/workflows/extract-flows
+   */
+  async extractFlows(req, res, next) {
+    try {
+      const { document_id, prompt_profile } = req.body;
+
+      if (!document_id) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'document_id is required',
+        });
+      }
+
+      const task = await WorkflowService.extractFlows({
+        documentId: document_id,
+        promptProfile: prompt_profile,
+      });
+
+      return res.status(202).json({
+        task_id: task.id,
+        status: task.status,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Stream task status via SSE
+   * GET /api/v1/workflows/status/:task_id
+   */
+  async streamStatus(req, res, next) {
+    try {
+      const { task_id } = req.params;
+
+      // Set SSE headers
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
+
+      // Send initial progress
+      const sendEvent = (event, data) => {
+        res.write(`event: ${event}\n`);
+        res.write(`data: ${JSON.stringify(data)}\n\n`);
+      };
+
+      sendEvent('progress', {
+        step: 'connected',
+        log: '📡 Connected to task stream...',
+      });
+
+      // Poll task status and stream updates
+      const pollInterval = setInterval(async () => {
+        try {
+          const task = await WorkflowService.getTaskStatus(task_id);
+
+          if (!task) {
+            sendEvent('error', { message: 'Task not found' });
+            clearInterval(pollInterval);
+            res.end();
+            return;
+          }
+
+          if (task.status === 'completed') {
+            sendEvent('completed', task.result);
+            clearInterval(pollInterval);
+            res.end();
+            return;
+          }
+
+          if (task.status === 'failed') {
+            sendEvent('error', { message: task.error || 'Task failed' });
+            clearInterval(pollInterval);
+            res.end();
+            return;
+          }
+
+          sendEvent('progress', {
+            step: task.type,
+            status: task.status,
+            log: `⏳ Processing: ${task.type}`,
+          });
+        } catch (error) {
+          sendEvent('error', { message: error.message });
+          clearInterval(pollInterval);
+          res.end();
+        }
+      }, 2000);
+
+      // Clean up on client disconnect
+      req.on('close', () => {
+        clearInterval(pollInterval);
+        res.end();
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Resolve unknowns from Agent 1 output
+   * POST /api/v1/workflows/resolve-unknowns
+   */
+  async resolveUnknowns(req, res, next) {
+    try {
+      const { task_id, resolutions } = req.body;
+
+      if (!task_id || !resolutions || !Array.isArray(resolutions)) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'task_id and resolutions array are required',
+        });
+      }
+
+      const task = await WorkflowService.resolveUnknowns({
+        taskId: task_id,
+        resolutions,
+      });
+
+      return res.json({
+        status: 'success',
+        data: {
+          task_id: task.id,
+          status: task.status,
+          result: task.result,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Generate test scenarios (Agent 2)
+   * POST /api/v1/workflows/generate-testcases
+   */
+  async generateTestcases(req, res, next) {
+    try {
+      const { task_id } = req.body;
+
+      if (!task_id) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'task_id is required',
+        });
+      }
+
+      const task = await WorkflowService.generateTestcases({ taskId: task_id });
+
+      return res.status(202).json({
+        task_id: task.id,
+        status: task.status,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Generate automation code (Agent 3)
+   * POST /api/v1/workflows/generate-automation
+   */
+  async generateAutomation(req, res, next) {
+    try {
+      const { task_id } = req.body;
+
+      if (!task_id) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'task_id is required',
+        });
+      }
+
+      const task = await WorkflowService.generateAutomation({ taskId: task_id });
+
+      // For automation, we can wait for completion or return task ID
+      // In a real implementation, this would also use SSE
+      return res.status(202).json({
+        task_id: task.id,
+        status: task.status,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Get task status (non-streaming)
+   * GET /api/v1/workflows/tasks/:task_id
+   */
+  async getTaskStatus(req, res, next) {
+    try {
+      const { task_id } = req.params;
+      const task = await WorkflowService.getTaskStatus(task_id);
+
+      if (!task) {
+        return res.status(404).json({
+          status: 'error',
+          message: 'Task not found',
+        });
+      }
+
+      return res.json({
+        status: 'success',
+        data: {
+          task_id: task.id,
+          type: task.type,
+          status: task.status,
+          result: task.result,
+          error: task.error,
+          created_at: task.createdAt,
+          updated_at: task.updatedAt,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+module.exports = new WorkflowController();
