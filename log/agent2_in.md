@@ -1,182 +1,192 @@
 # AGENT_1_OUT.md
 
-## Flow Normalization Output
+## Flow 1: Thêm giao dịch (Income / Expense)
 
-### Flow 1: Add Transaction (Income / Expense)
-**Source**: BIG FEATURE 1 > FLOW 1  
-**Description**: User creates a new income or expense transaction
+**Source:** Quản lý giao dịch > Thêm giao dịch
 
-**Steps**:
-1. User opens application
-2. System displays Home screen with transaction list
-3. User selects add transaction action
-4. System displays Add Transaction screen
-5. User selects transaction type (Income or Expense)
-6. User enters amount value
-7. User selects category
-8. User selects date and time (system defaults to current time if not specified)
-9. User enters note (optional)
-10. User submits transaction
-11. System validates input data
-12. System saves transaction to database if valid
-13. System navigates to Home screen
-14. System updates transaction list and balance display
+**Steps:**
 
----
-
-### Flow 2: Edit Transaction
-**Source**: BIG FEATURE 1 > FLOW 2  
-**Description**: User modifies existing transaction information
-
-**Steps**:
-1. User opens application
-2. User selects a transaction from Home screen
-3. System displays Detail/Edit screen
-4. User modifies transaction information (amount, category, date, or note)
-5. User submits changes
-6. System validates input data
-7. System updates transaction in database
-8. System navigates to Home screen
-9. System updates transaction list display
+1. User mở app
+2. System hiển thị màn hình Home với danh sách giao dịch
+3. User tap nút "+"
+4. System hiển thị màn hình Add Transaction
+5. User chọn loại giao dịch (Income hoặc Expense)
+6. User nhập số tiền
+7. User chọn category
+8. User chọn ngày giờ (mặc định là thời gian hiện tại)
+9. User nhập ghi chú (tùy chọn)
+10. User tap "Save"
+11. System validate dữ liệu đầu vào
+12. System lưu giao dịch vào database nếu dữ liệu hợp lệ
+13. System điều hướng về màn hình Home
+14. System cập nhật danh sách giao dịch và số dư
 
 ---
 
-### Flow 3: Delete Transaction
-**Source**: BIG FEATURE 1 > FLOW 3  
-**Description**: User removes a transaction from the system
+## Flow 2: Sửa giao dịch
 
-**Steps**:
-1. User opens application
-2. User selects a transaction from Home screen
-3. System displays Detail screen
-4. User initiates delete action
-5. System displays confirmation popup
-6. User confirms deletion
-7. System removes transaction from database
-8. System navigates to Home screen
-9. System updates transaction list and balance display
+**Source:** Quản lý giao dịch > Sửa giao dịch
 
----
+**Steps:**
 
-### Flow 4: View Default Categories
-**Source**: BIG FEATURE 2 > FLOW 4  
-**Description**: User views predefined category list
-
-**Steps**:
-1. User opens application
-2. User navigates to Add/Edit Transaction screen
-3. User opens category dropdown
-4. System displays default category list (Food, Travel, Shopping, etc.)
+1. User mở app
+2. User tap vào một giao dịch trong danh sách tại màn hình Home
+3. System hiển thị màn hình Detail/Edit với thông tin giao dịch
+4. User chỉnh sửa thông tin (số tiền, category, ngày, ghi chú)
+5. User tap "Save"
+6. System validate dữ liệu đầu vào
+7. System cập nhật giao dịch trong database
+8. System điều hướng về màn hình Home
+9. System cập nhật danh sách giao dịch
 
 ---
 
-### Flow 5: Create New Category
-**Source**: BIG FEATURE 2 > FLOW 5  
-**Description**: User creates a custom category
+## Flow 3: Xóa giao dịch
 
-**Steps**:
-1. User navigates to Add/Edit Transaction screen
-2. User opens category dropdown
-3. User selects "Add new category" option
-4. System displays create category screen
-5. User enters category name
-6. User submits category
-7. System validates category name (checks for duplicates)
-8. System saves category to database
-9. System navigates to previous screen
-10. System displays new category in dropdown list
+**Source:** Quản lý giao dịch > Xóa giao dịch
 
----
+**Steps:**
 
-### Flow 6: Assign Category to Transaction
-**Source**: BIG FEATURE 2 > FLOW 6  
-**Description**: User associates a category with a transaction
-
-**Steps**:
-1. User opens Add/Edit Transaction screen
-2. User opens category dropdown
-3. User selects a category
-4. System assigns category to transaction
-5. User continues with transaction save process
+1. User mở app
+2. User tap vào một giao dịch trong danh sách tại màn hình Home
+3. System hiển thị màn hình Detail
+4. User tap "Delete"
+5. System hiển thị popup xác nhận
+6. User chọn "Confirm"
+7. System xóa giao dịch khỏi database
+8. System điều hướng về màn hình Home
+9. System cập nhật danh sách giao dịch và số dư
 
 ---
 
-### Flow 7: View Pie Chart
-**Source**: BIG FEATURE 3 > FLOW 7  
-**Description**: User views expense distribution by category
+## Flow 4: Xem danh mục mặc định
 
-**Steps**:
-1. User opens application
-2. User navigates to Statistics tab
-3. System loads transaction data
-4. System groups data by category
-5. System renders Pie Chart visualization
-6. User views chart display
+**Source:** Phân loại giao dịch > Danh mục mặc định
 
----
+**Steps:**
 
-### Flow 8: View Bar Chart
-**Source**: BIG FEATURE 3 > FLOW 8  
-**Description**: User views income/expense over time
-
-**Steps**:
-1. User is on Statistics screen
-2. User selects Bar Chart option
-3. System aggregates data by time period
-4. System renders Bar Chart visualization
-5. User views chart display
+1. User mở app
+2. User vào màn hình Add/Edit Transaction
+3. User tap dropdown category
+4. System hiển thị danh sách category mặc định (Food, Travel, Shopping...)
 
 ---
 
-### Flow 9: Toggle Chart Type
-**Source**: BIG FEATURE 3 > FLOW 9  
-**Description**: User switches between chart visualization types
+## Flow 5: Tạo category mới
 
-**Steps**:
-1. User is on Statistics screen
-2. User activates chart type toggle (Pie ↔ Bar)
-3. System switches chart type
-4. System updates UI with selected chart type
+**Source:** Phân loại giao dịch > Tạo danh mục mới
 
----
+**Steps:**
 
-### Flow 10: Filter by Date Range
-**Source**: BIG FEATURE 4 > FLOW 10  
-**Description**: User filters transactions by custom date range
-
-**Steps**:
-1. User opens application
-2. User selects filter action
-3. System displays filter screen
-4. User selects start date
-5. User selects end date
-6. User applies filter
-7. System queries data within specified range
-8. System updates transaction list and chart displays
+1. User vào màn hình Add/Edit Transaction
+2. User tap dropdown category
+3. User chọn "Add new category"
+4. System hiển thị màn hình tạo category
+5. User nhập tên category
+6. User tap "Save"
+7. System validate tên category (không trùng tên)
+8. System lưu category vào database
+9. System điều hướng về màn hình trước
+10. System hiển thị category mới trong dropdown
 
 ---
 
-### Flow 11: Quick Filter
-**Source**: BIG FEATURE 4 > FLOW 11  
-**Description**: User applies predefined time period filters
+## Flow 6: Gán category cho giao dịch
 
-**Steps**:
-1. User opens application
-2. User selects quick filter option (Today, This Week, or This Month)
-3. System maps selection to corresponding date range
-4. System queries data for selected period
-5. System updates transaction list and chart displays
+**Source:** Phân loại giao dịch > Gán category cho giao dịch
+
+**Steps:**
+
+1. User mở màn hình Add/Edit Transaction
+2. User tap dropdown category
+3. User chọn một category
+4. System gán category vào giao dịch
+5. User tiếp tục lưu giao dịch
 
 ---
 
-### Flow 12: Persist Filter State
-**Source**: BIG FEATURE 4 > FLOW 12  
-**Description**: System maintains filter selection across sessions
+## Flow 7: Xem Pie Chart
 
-**Steps**:
-1. User applies any filter
-2. System saves filter state to local storage
-3. User closes application
-4. User reopens application
-5. System loads saved filter state
-6. System displays data according to previous filter selection
+**Source:** Biểu đồ thống kê > Pie Chart
+
+**Steps:**
+
+1. User mở app
+2. User navigate tới tab "Statistics"
+3. System load dữ liệu giao dịch
+4. System group dữ liệu theo category
+5. System render Pie Chart
+6. User xem biểu đồ
+
+---
+
+## Flow 8: Xem Bar Chart
+
+**Source:** Biểu đồ thống kê > Bar Chart
+
+**Steps:**
+
+1. User ở màn hình Statistics
+2. User tap chọn "Bar Chart"
+3. System aggregate dữ liệu theo thời gian
+4. System render Bar Chart
+5. User xem biểu đồ
+
+---
+
+## Flow 9: Toggle chart type
+
+**Source:** Biểu đồ thống kê > Toggle chart type
+
+**Steps:**
+
+1. User ở màn hình Statistics
+2. User sử dụng toggle để chuyển đổi giữa Pie và Bar
+3. System chuyển đổi loại chart
+4. System cập nhật UI theo loại chart được chọn
+
+---
+
+## Flow 10: Lọc theo khoảng thời gian
+
+**Source:** Lọc theo thời gian > Lọc theo khoảng thời gian
+
+**Steps:**
+
+1. User mở app
+2. User tap icon filter
+3. System hiển thị màn hình filter
+4. User chọn start_date
+5. User chọn end_date
+6. User tap "Apply"
+7. System query dữ liệu theo khoảng thời gian
+8. System cập nhật danh sách và biểu đồ
+
+---
+
+## Flow 11: Quick filter
+
+**Source:** Lọc theo thời gian > Quick filter
+
+**Steps:**
+
+1. User mở app
+2. User tap các option nhanh (Today, This Week, This Month)
+3. System map option sang khoảng thời gian tương ứng
+4. System query dữ liệu theo khoảng thời gian
+5. System cập nhật danh sách và biểu đồ
+
+---
+
+## Flow 12: Persist filter
+
+**Source:** Lọc theo thời gian > Persist filter
+
+**Steps:**
+
+1. User áp dụng một filter
+2. System lưu trạng thái filter vào local storage
+3. User đóng app
+4. User mở lại app
+5. System load filter đã lưu từ local storage
+6. System hiển thị dữ liệu theo filter trước đó

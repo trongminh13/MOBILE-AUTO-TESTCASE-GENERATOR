@@ -1,864 +1,896 @@
 # AGENT_2_OUT.md
 
-## Test Scenarios
+## Flow 1: Thêm giao dịch (Income / Expense)
+
+### TC_F1_001: Thêm giao dịch Income thành công với đầy đủ thông tin
+
+**Objective:** Verify user can successfully add an income transaction with all fields filled
+
+**Steps:**
+1. Mở app
+2. Tap nút thêm giao dịch mới
+3. Chọn loại giao dịch là Income
+4. Nhập số tiền hợp lệ (ví dụ: 1000000)
+5. Chọn một category từ danh sách
+6. Chọn ngày giờ
+7. Nhập ghi chú
+8. Lưu giao dịch
+
+**Expected Result:**
+- Giao dịch được lưu thành công vào database
+- Hệ thống điều hướng về màn hình Home
+- Giao dịch mới xuất hiện trong danh sách
+- Số dư được cập nhật chính xác (tăng theo số tiền Income)
 
 ---
 
-### Flow 1: Add Transaction (Income / Expense)
+### TC_F1_002: Thêm giao dịch Expense thành công với thông tin bắt buộc
 
-#### TC-F1-001: Add Income Transaction - Happy Path
-**Objective**: Verify user can successfully create a new income transaction with all required fields
+**Objective:** Verify user can add an expense transaction with only required fields
 
-**Steps**:
-1. Open application
-2. Navigate to Add Transaction screen
-3. Select transaction type as "Income"
-4. Enter valid amount (e.g., 5000)
-5. Select a category (e.g., Salary)
-6. Accept default date and time
-7. Submit transaction
+**Steps:**
+1. Mở app
+2. Tap nút thêm giao dịch mới
+3. Chọn loại giao dịch là Expense
+4. Nhập số tiền hợp lệ (ví dụ: 500000)
+5. Chọn một category từ danh sách
+6. Giữ nguyên ngày giờ mặc định (thời gian hiện tại)
+7. Không nhập ghi chú
+8. Lưu giao dịch
 
-**Expected Result**: Transaction is saved successfully, user returns to Home screen, new income transaction appears in list, balance increases by entered amount
-
----
-
-#### TC-F1-002: Add Expense Transaction - Happy Path
-**Objective**: Verify user can successfully create a new expense transaction
-
-**Steps**:
-1. Open application
-2. Navigate to Add Transaction screen
-3. Select transaction type as "Expense"
-4. Enter valid amount (e.g., 150)
-5. Select a category (e.g., Food)
-6. Accept default date and time
-7. Submit transaction
-
-**Expected Result**: Transaction is saved successfully, user returns to Home screen, new expense transaction appears in list, balance decreases by entered amount
+**Expected Result:**
+- Giao dịch được lưu thành công
+- Ngày giờ được lưu là thời gian hiện tại
+- Ghi chú để trống
+- Số dư giảm theo số tiền Expense
 
 ---
 
-#### TC-F1-003: Add Transaction with Custom Date and Note
-**Objective**: Verify user can create transaction with custom date and optional note
+### TC_F1_003: Thêm giao dịch với số tiền = 0
 
-**Steps**:
-1. Open application
-2. Navigate to Add Transaction screen
-3. Select transaction type as "Expense"
-4. Enter valid amount (e.g., 200)
-5. Select a category
-6. Select custom date (e.g., yesterday)
-7. Enter note text (e.g., "Lunch with team")
-8. Submit transaction
+**Objective:** Verify system validation when amount is zero
 
-**Expected Result**: Transaction is saved with specified date and note, appears correctly in transaction list
+**Steps:**
+1. Mở app
+2. Tap nút thêm giao dịch mới
+3. Chọn loại giao dịch (Income hoặc Expense)
+4. Nhập số tiền = 0
+5. Chọn category
+6. Lưu giao dịch
 
----
-
-#### TC-F1-004: Add Transaction - Missing Amount
-**Objective**: Verify system validates required amount field
-
-**Steps**:
-1. Open application
-2. Navigate to Add Transaction screen
-3. Select transaction type
-4. Leave amount field empty
-5. Select a category
-6. Attempt to submit transaction
-
-**Expected Result**: System displays validation error, transaction is not saved, user remains on Add Transaction screen
+**Expected Result:**
+- Hệ thống hiển thị thông báo lỗi validation
+- Giao dịch không được lưu
+- User vẫn ở màn hình Add Transaction
 
 ---
 
-#### TC-F1-005: Add Transaction - Invalid Amount (Zero)
-**Objective**: Verify system rejects zero amount
+### TC_F1_004: Thêm giao dịch với số tiền âm
 
-**Steps**:
-1. Open application
-2. Navigate to Add Transaction screen
-3. Select transaction type
-4. Enter amount as 0
-5. Select a category
-6. Attempt to submit transaction
+**Objective:** Verify system validation when amount is negative
 
-**Expected Result**: System displays validation error indicating amount must be greater than zero, transaction is not saved
+**Steps:**
+1. Mở app
+2. Tap nút thêm giao dịch mới
+3. Chọn loại giao dịch
+4. Nhập số tiền âm (ví dụ: -1000)
+5. Chọn category
+6. Lưu giao dịch
 
----
-
-#### TC-F1-006: Add Transaction - Invalid Amount (Negative)
-**Objective**: Verify system rejects negative amount
-
-**Steps**:
-1. Open application
-2. Navigate to Add Transaction screen
-3. Select transaction type
-4. Enter negative amount (e.g., -100)
-5. Select a category
-6. Attempt to submit transaction
-
-**Expected Result**: System displays validation error, transaction is not saved
+**Expected Result:**
+- Hệ thống hiển thị thông báo lỗi validation
+- Giao dịch không được lưu
 
 ---
 
-#### TC-F1-007: Add Transaction - Missing Category
-**Objective**: Verify system validates required category field
+### TC_F1_005: Thêm giao dịch không chọn category
 
-**Steps**:
-1. Open application
-2. Navigate to Add Transaction screen
-3. Select transaction type
-4. Enter valid amount
-5. Do not select any category
-6. Attempt to submit transaction
+**Objective:** Verify system validation when category is not selected
 
-**Expected Result**: System displays validation error, transaction is not saved
+**Steps:**
+1. Mở app
+2. Tap nút thêm giao dịch mới
+3. Chọn loại giao dịch
+4. Nhập số tiền hợp lệ
+5. Không chọn category
+6. Lưu giao dịch
 
----
-
-#### TC-F1-008: Add Transaction - Very Large Amount
-**Objective**: Verify system handles boundary value for amount
-
-**Steps**:
-1. Open application
-2. Navigate to Add Transaction screen
-3. Select transaction type
-4. Enter very large amount (e.g., 999999999)
-5. Select a category
-6. Submit transaction
-
-**Expected Result**: System either accepts and saves transaction correctly, or displays appropriate error if amount exceeds system limit
+**Expected Result:**
+- Hệ thống hiển thị thông báo lỗi validation
+- Giao dịch không được lưu
 
 ---
 
-#### TC-F1-009: Add Transaction - Future Date
-**Objective**: Verify system allows or restricts future dated transactions
+### TC_F1_006: Thêm giao dịch với số tiền rất lớn
 
-**Steps**:
-1. Open application
-2. Navigate to Add Transaction screen
-3. Select transaction type
-4. Enter valid amount
-5. Select a category
-6. Select future date (e.g., tomorrow)
-7. Submit transaction
+**Objective:** Verify system handles large amount values
 
-**Expected Result**: System behavior depends on business rules - either accepts future date or displays validation error
+**Steps:**
+1. Mở app
+2. Tap nút thêm giao dịch mới
+3. Chọn loại giao dịch
+4. Nhập số tiền rất lớn (ví dụ: 999999999999)
+5. Chọn category
+6. Lưu giao dịch
 
----
-
-### Flow 2: Edit Transaction
-
-#### TC-F2-001: Edit Transaction Amount - Happy Path
-**Objective**: Verify user can successfully modify transaction amount
-
-**Steps**:
-1. Open application with existing transactions
-2. Select a transaction from list
-3. Modify amount to new valid value
-4. Submit changes
-
-**Expected Result**: Transaction is updated with new amount, user returns to Home screen, balance is recalculated correctly
+**Expected Result:**
+- Hệ thống xử lý và lưu số tiền chính xác
+- Hoặc hiển thị thông báo nếu vượt quá giới hạn cho phép
+- Số dư được tính toán chính xác
 
 ---
 
-#### TC-F2-002: Edit Transaction Category
-**Objective**: Verify user can change transaction category
+### TC_F1_007: Thêm giao dịch không chọn loại giao dịch
 
-**Steps**:
-1. Open application with existing transactions
-2. Select a transaction from list
-3. Change category to different option
-4. Submit changes
+**Objective:** Verify system validation when transaction type is not selected
 
-**Expected Result**: Transaction is updated with new category, changes reflect in transaction list and statistics
+**Steps:**
+1. Mở app
+2. Tap nút thêm giao dịch mới
+3. Không chọn loại giao dịch (Income/Expense)
+4. Nhập số tiền hợp lệ
+5. Chọn category
+6. Lưu giao dịch
 
----
-
-#### TC-F2-003: Edit Transaction Date
-**Objective**: Verify user can modify transaction date
-
-**Steps**:
-1. Open application with existing transactions
-2. Select a transaction from list
-3. Change date to different valid date
-4. Submit changes
-
-**Expected Result**: Transaction is updated with new date, transaction appears in correct chronological position in list
+**Expected Result:**
+- Hệ thống hiển thị thông báo lỗi validation
+- Giao dịch không được lưu
 
 ---
 
-#### TC-F2-004: Edit Transaction Note
-**Objective**: Verify user can add or modify note
+### TC_F1_008: Thêm giao dịch với ngày trong quá khứ
 
-**Steps**:
-1. Open application with existing transactions
-2. Select a transaction without note
-3. Add note text
-4. Submit changes
+**Objective:** Verify user can add transaction with past date
 
-**Expected Result**: Transaction is updated with note, note is visible in transaction details
+**Steps:**
+1. Mở app
+2. Tap nút thêm giao dịch mới
+3. Chọn loại giao dịch
+4. Nhập số tiền hợp lệ
+5. Chọn category
+6. Chọn ngày trong quá khứ (ví dụ: 1 tuần trước)
+7. Lưu giao dịch
 
----
-
-#### TC-F2-005: Edit Transaction - Invalid Amount
-**Objective**: Verify validation during edit operation
-
-**Steps**:
-1. Open application with existing transactions
-2. Select a transaction from list
-3. Change amount to invalid value (e.g., 0 or negative)
-4. Attempt to submit changes
-
-**Expected Result**: System displays validation error, original transaction data remains unchanged
+**Expected Result:**
+- Giao dịch được lưu thành công với ngày đã chọn
+- Giao dịch xuất hiện đúng vị trí theo thứ tự thời gian trong danh sách
 
 ---
 
-#### TC-F2-006: Edit Multiple Fields Simultaneously
-**Objective**: Verify user can modify multiple transaction fields at once
+### TC_F1_009: Thêm giao dịch với ngày trong tương lai
 
-**Steps**:
-1. Open application with existing transactions
-2. Select a transaction from list
-3. Change amount, category, and note
-4. Submit changes
+**Objective:** Verify system behavior when selecting future date
 
-**Expected Result**: All modified fields are updated correctly, balance and statistics reflect changes
+**Steps:**
+1. Mở app
+2. Tap nút thêm giao dịch mới
+3. Chọn loại giao dịch
+4. Nhập số tiền hợp lệ
+5. Chọn category
+6. Chọn ngày trong tương lai
+7. Lưu giao dịch
 
----
-
-#### TC-F2-007: Edit Transaction - No Changes Made
-**Objective**: Verify system handles submission without modifications
-
-**Steps**:
-1. Open application with existing transactions
-2. Select a transaction from list
-3. Do not modify any fields
-4. Submit
-
-**Expected Result**: System returns to Home screen without error, transaction data remains unchanged
+**Expected Result:**
+- Hệ thống cho phép lưu hoặc hiển thị cảnh báo tùy business rule
+- Nếu cho phép: giao dịch được lưu với ngày tương lai
 
 ---
 
-### Flow 3: Delete Transaction
+## Flow 2: Sửa giao dịch
 
-#### TC-F3-001: Delete Transaction - Happy Path
-**Objective**: Verify user can successfully delete a transaction
+### TC_F2_001: Sửa số tiền của giao dịch thành công
 
-**Steps**:
-1. Open application with existing transactions
-2. Select a transaction from list
-3. Initiate delete action
-4. Confirm deletion in popup
+**Objective:** Verify user can successfully edit transaction amount
 
-**Expected Result**: Transaction is removed from database, user returns to Home screen, transaction no longer appears in list, balance is recalculated
+**Steps:**
+1. Mở app
+2. Chọn một giao dịch từ danh sách
+3. Thay đổi số tiền thành giá trị hợp lệ khác
+4. Lưu thay đổi
 
----
-
-#### TC-F3-002: Delete Transaction - Cancel Deletion
-**Objective**: Verify user can cancel delete operation
-
-**Steps**:
-1. Open application with existing transactions
-2. Select a transaction from list
-3. Initiate delete action
-4. Cancel deletion in confirmation popup
-
-**Expected Result**: Transaction is not deleted, user remains on Detail screen or returns to Home screen, transaction still exists in list
+**Expected Result:**
+- Giao dịch được cập nhật với số tiền mới
+- Số dư được tính toán lại chính xác
+- Danh sách giao dịch hiển thị số tiền mới
 
 ---
 
-#### TC-F3-003: Delete Income Transaction - Balance Update
-**Objective**: Verify balance decreases when income transaction is deleted
+### TC_F2_002: Sửa category của giao dịch
 
-**Steps**:
-1. Open application with existing income transaction
-2. Note current balance
-3. Select income transaction
-4. Delete transaction and confirm
+**Objective:** Verify user can change transaction category
 
-**Expected Result**: Balance decreases by deleted income amount, transaction list updates correctly
+**Steps:**
+1. Mở app
+2. Chọn một giao dịch từ danh sách
+3. Thay đổi category sang category khác
+4. Lưu thay đổi
 
----
-
-#### TC-F3-004: Delete Expense Transaction - Balance Update
-**Objective**: Verify balance increases when expense transaction is deleted
-
-**Steps**:
-1. Open application with existing expense transaction
-2. Note current balance
-3. Select expense transaction
-4. Delete transaction and confirm
-
-**Expected Result**: Balance increases by deleted expense amount, transaction list updates correctly
+**Expected Result:**
+- Giao dịch được cập nhật với category mới
+- Biểu đồ thống kê được cập nhật theo category mới
 
 ---
 
-#### TC-F3-005: Delete Last Transaction
-**Objective**: Verify system handles deletion of only remaining transaction
+### TC_F2_003: Sửa ngày của giao dịch
 
-**Steps**:
-1. Open application with single transaction
-2. Select the transaction
-3. Delete transaction and confirm
+**Objective:** Verify user can change transaction date
 
-**Expected Result**: Transaction is deleted, Home screen shows empty state or zero balance, no errors occur
+**Steps:**
+1. Mở app
+2. Chọn một giao dịch từ danh sách
+3. Thay đổi ngày thành ngày khác
+4. Lưu thay đổi
 
----
-
-### Flow 4: View Default Categories
-
-#### TC-F4-001: View Default Categories - Happy Path
-**Objective**: Verify default categories are displayed correctly
-
-**Steps**:
-1. Open application
-2. Navigate to Add Transaction screen
-3. Open category dropdown
-
-**Expected Result**: System displays default category list including Food, Travel, Shopping, and other predefined categories
+**Expected Result:**
+- Giao dịch được cập nhật với ngày mới
+- Giao dịch được sắp xếp lại trong danh sách theo thứ tự thời gian
 
 ---
 
-#### TC-F4-002: View Categories on Edit Screen
-**Objective**: Verify categories are accessible during edit operation
+### TC_F2_004: Sửa ghi chú của giao dịch
 
-**Steps**:
-1. Open application with existing transaction
-2. Select transaction to edit
-3. Open category dropdown
+**Objective:** Verify user can edit transaction note
 
-**Expected Result**: System displays complete category list including defaults and custom categories
+**Steps:**
+1. Mở app
+2. Chọn một giao dịch từ danh sách
+3. Thay đổi nội dung ghi chú
+4. Lưu thay đổi
 
----
-
-#### TC-F4-003: View Categories - First Time User
-**Objective**: Verify default categories exist for new users
-
-**Steps**:
-1. Open application for first time (no data)
-2. Navigate to Add Transaction screen
-3. Open category dropdown
-
-**Expected Result**: System displays default categories even with no prior usage
+**Expected Result:**
+- Giao dịch được cập nhật với ghi chú mới
+- Ghi chú mới hiển thị trong chi tiết giao dịch
 
 ---
 
-### Flow 5: Create New Category
+### TC_F2_005: Sửa giao dịch với số tiền không hợp lệ
 
-#### TC-F5-001: Create New Category - Happy Path
-**Objective**: Verify user can successfully create custom category
+**Objective:** Verify validation when editing with invalid amount
 
-**Steps**:
-1. Navigate to Add Transaction screen
-2. Open category dropdown
-3. Select "Add new category" option
-4. Enter unique category name (e.g., "Utilities")
-5. Submit category
+**Steps:**
+1. Mở app
+2. Chọn một giao dịch từ danh sách
+3. Thay đổi số tiền thành giá trị không hợp lệ (0 hoặc âm)
+4. Lưu thay đổi
 
-**Expected Result**: Category is saved to database, user returns to previous screen, new category appears in dropdown list
-
----
-
-#### TC-F5-002: Create Category - Duplicate Name
-**Objective**: Verify system prevents duplicate category names
-
-**Steps**:
-1. Navigate to Add Transaction screen
-2. Open category dropdown
-3. Select "Add new category" option
-4. Enter name of existing category (e.g., "Food")
-5. Attempt to submit
-
-**Expected Result**: System displays validation error indicating duplicate name, category is not saved
+**Expected Result:**
+- Hệ thống hiển thị thông báo lỗi validation
+- Giao dịch không được cập nhật
+- Giá trị cũ được giữ nguyên
 
 ---
 
-#### TC-F5-003: Create Category - Empty Name
-**Objective**: Verify system validates required category name
+### TC_F2_006: Sửa nhiều trường cùng lúc
 
-**Steps**:
-1. Navigate to Add Transaction screen
-2. Open category dropdown
-3. Select "Add new category" option
-4. Leave name field empty
-5. Attempt to submit
+**Objective:** Verify user can edit multiple fields simultaneously
 
-**Expected Result**: System displays validation error, category is not saved
+**Steps:**
+1. Mở app
+2. Chọn một giao dịch từ danh sách
+3. Thay đổi số tiền, category, ngày và ghi chú
+4. Lưu thay đổi
 
----
-
-#### TC-F5-004: Create Category - Whitespace Only
-**Objective**: Verify system rejects invalid category names
-
-**Steps**:
-1. Navigate to Add Transaction screen
-2. Open category dropdown
-3. Select "Add new category" option
-4. Enter only whitespace characters
-5. Attempt to submit
-
-**Expected Result**: System displays validation error, category is not saved
+**Expected Result:**
+- Tất cả các trường được cập nhật chính xác
+- Số dư được tính toán lại đúng
+- Giao dịch hiển thị đúng vị trí trong danh sách
 
 ---
 
-#### TC-F5-005: Create Category - Very Long Name
-**Objective**: Verify system handles boundary value for category name length
+### TC_F2_007: Hủy sửa giao dịch
 
-**Steps**:
-1. Navigate to Add Transaction screen
-2. Open category dropdown
-3. Select "Add new category" option
-4. Enter very long category name (e.g., 100+ characters)
-5. Attempt to submit
+**Objective:** Verify changes are not saved when user cancels edit
 
-**Expected Result**: System either accepts name if within limit, or displays error if exceeds maximum length
+**Steps:**
+1. Mở app
+2. Chọn một giao dịch từ danh sách
+3. Thay đổi một số thông tin
+4. Hủy thao tác (back hoặc cancel)
 
----
-
-#### TC-F5-006: Create Multiple Custom Categories
-**Objective**: Verify user can create multiple custom categories
-
-**Steps**:
-1. Create first custom category successfully
-2. Create second custom category with different name
-3. Open category dropdown
-
-**Expected Result**: Both custom categories appear in dropdown along with default categories
+**Expected Result:**
+- Thay đổi không được lưu
+- Giao dịch giữ nguyên thông tin ban đầu
+- Hệ thống quay về màn hình Home
 
 ---
 
-### Flow 6: Assign Category to Transaction
+## Flow 3: Xóa giao dịch
 
-#### TC-F6-001: Assign Default Category - Happy Path
-**Objective**: Verify user can assign default category to transaction
+### TC_F3_001: Xóa giao dịch thành công
 
-**Steps**:
-1. Open Add Transaction screen
-2. Open category dropdown
-3. Select default category (e.g., "Food")
-4. Continue with transaction save
+**Objective:** Verify user can successfully delete a transaction
 
-**Expected Result**: Selected category is assigned to transaction, transaction saves successfully with category
+**Steps:**
+1. Mở app
+2. Chọn một giao dịch từ danh sách
+3. Tap nút Delete
+4. Xác nhận xóa trong popup
 
----
-
-#### TC-F6-002: Assign Custom Category
-**Objective**: Verify user can assign custom category to transaction
-
-**Steps**:
-1. Create custom category first
-2. Open Add Transaction screen
-3. Open category dropdown
-4. Select custom category
-5. Continue with transaction save
-
-**Expected Result**: Custom category is assigned to transaction, transaction saves successfully
+**Expected Result:**
+- Giao dịch bị xóa khỏi database
+- Giao dịch không còn xuất hiện trong danh sách
+- Số dư được cập nhật chính xác
+- Hệ thống quay về màn hình Home
 
 ---
 
-#### TC-F6-003: Change Category Selection
-**Objective**: Verify user can change category before saving
+### TC_F3_002: Hủy xóa giao dịch
 
-**Steps**:
-1. Open Add Transaction screen
-2. Open category dropdown and select category A
-3. Open category dropdown again and select category B
-4. Continue with transaction save
+**Objective:** Verify transaction is not deleted when user cancels
 
-**Expected Result**: Transaction is saved with category B (most recent selection)
+**Steps:**
+1. Mở app
+2. Chọn một giao dịch từ danh sách
+3. Tap nút Delete
+4. Chọn Cancel trong popup xác nhận
 
----
-
-#### TC-F6-004: Assign Category During Edit
-**Objective**: Verify category can be changed during edit operation
-
-**Steps**:
-1. Open existing transaction with category A
-2. Open category dropdown
-3. Select category B
-4. Submit changes
-
-**Expected Result**: Transaction is updated with category B, statistics reflect new category assignment
+**Expected Result:**
+- Giao dịch không bị xóa
+- Giao dịch vẫn hiển thị trong danh sách
+- Số dư không thay đổi
 
 ---
 
-### Flow 7: View Pie Chart
+### TC_F3_003: Xóa giao dịch Income và kiểm tra số dư
 
-#### TC-F7-001: View Pie Chart - Happy Path
-**Objective**: Verify pie chart displays expense distribution correctly
+**Objective:** Verify balance is correctly updated when deleting income transaction
 
-**Steps**:
-1. Open application with multiple expense transactions across different categories
-2. Navigate to Statistics tab
-3. Ensure Pie Chart is selected
+**Steps:**
+1. Mở app
+2. Ghi nhận số dư hiện tại
+3. Chọn một giao dịch Income
+4. Xóa giao dịch và xác nhận
 
-**Expected Result**: Pie chart renders showing expense distribution by category, each category has proportional slice
-
----
-
-#### TC-F7-002: View Pie Chart - No Data
-**Objective**: Verify system handles empty data state
-
-**Steps**:
-1. Open application with no transactions
-2. Navigate to Statistics tab
-
-**Expected Result**: System displays empty state message or blank chart, no errors occur
+**Expected Result:**
+- Số dư giảm đi đúng bằng số tiền của giao dịch Income đã xóa
 
 ---
 
-#### TC-F7-003: View Pie Chart - Single Category
-**Objective**: Verify chart displays correctly with single category
+### TC_F3_004: Xóa giao dịch Expense và kiểm tra số dư
 
-**Steps**:
-1. Open application with transactions in only one category
-2. Navigate to Statistics tab
+**Objective:** Verify balance is correctly updated when deleting expense transaction
 
-**Expected Result**: Pie chart shows single slice representing 100% of expenses
+**Steps:**
+1. Mở app
+2. Ghi nhận số dư hiện tại
+3. Chọn một giao dịch Expense
+4. Xóa giao dịch và xác nhận
 
----
-
-#### TC-F7-004: View Pie Chart - Income Only
-**Objective**: Verify chart behavior with only income transactions
-
-**Steps**:
-1. Open application with only income transactions (no expenses)
-2. Navigate to Statistics tab
-
-**Expected Result**: System displays appropriate message or empty chart since pie chart shows expense distribution
+**Expected Result:**
+- Số dư tăng lên đúng bằng số tiền của giao dịch Expense đã xóa
 
 ---
 
-#### TC-F7-005: View Pie Chart After Adding Transaction
-**Objective**: Verify chart updates dynamically
+### TC_F3_005: Xóa giao dịch và kiểm tra biểu đồ
 
-**Steps**:
-1. Navigate to Statistics tab and view current pie chart
-2. Add new expense transaction in different category
-3. Return to Statistics tab
+**Objective:** Verify charts are updated after deleting transaction
 
-**Expected Result**: Pie chart updates to include new transaction data, proportions recalculate correctly
+**Steps:**
+1. Mở app
+2. Xóa một giao dịch
+3. Navigate tới màn hình Statistics
 
----
-
-### Flow 8: View Bar Chart
-
-#### TC-F8-001: View Bar Chart - Happy Path
-**Objective**: Verify bar chart displays income/expense over time
-
-**Steps**:
-1. Open application with transactions across multiple time periods
-2. Navigate to Statistics screen
-3. Select Bar Chart option
-
-**Expected Result**: Bar chart renders showing income and expense data aggregated by time period
+**Expected Result:**
+- Biểu đồ được cập nhật, không còn hiển thị giao dịch đã xóa
+- Tỷ lệ phần trăm trong Pie Chart được tính toán lại
 
 ---
 
-#### TC-F8-002: View Bar Chart - No Data
-**Objective**: Verify system handles empty data state
+## Flow 4: Xem danh mục mặc định
 
-**Steps**:
-1. Open application with no transactions
-2. Navigate to Statistics screen
-3. Select Bar Chart option
+### TC_F4_001: Hiển thị danh sách category mặc định
 
-**Expected Result**: System displays empty state or blank chart, no errors occur
+**Objective:** Verify default categories are displayed correctly
 
----
+**Steps:**
+1. Mở app
+2. Vào màn hình Add Transaction
+3. Tap dropdown category
 
-#### TC-F8-003: View Bar Chart - Single Period
-**Objective**: Verify chart displays correctly with data in single time period
-
-**Steps**:
-1. Open application with all transactions in same day/week/month
-2. Navigate to Statistics screen
-3. Select Bar Chart option
-
-**Expected Result**: Bar chart shows single bar or period with aggregated data
+**Expected Result:**
+- Hệ thống hiển thị danh sách category mặc định
+- Các category như Food, Travel, Shopping xuất hiện trong danh sách
 
 ---
 
-#### TC-F8-004: View Bar Chart - Income and Expense Comparison
-**Objective**: Verify chart distinguishes between income and expense
+### TC_F4_002: Kiểm tra category mặc định cho Income
 
-**Steps**:
-1. Open application with both income and expense transactions
-2. Navigate to Statistics screen
-3. Select Bar Chart option
+**Objective:** Verify appropriate categories are shown for income transactions
 
-**Expected Result**: Bar chart clearly differentiates income vs expense, possibly with different colors or grouped bars
+**Steps:**
+1. Mở app
+2. Vào màn hình Add Transaction
+3. Chọn loại giao dịch là Income
+4. Tap dropdown category
 
----
-
-### Flow 9: Toggle Chart Type
-
-#### TC-F9-001: Toggle from Pie to Bar Chart
-**Objective**: Verify user can switch from pie to bar chart
-
-**Steps**:
-1. Navigate to Statistics screen (Pie Chart displayed by default)
-2. Activate chart type toggle to Bar
-
-**Expected Result**: Display switches to Bar Chart, data updates accordingly
+**Expected Result:**
+- Hệ thống hiển thị các category phù hợp với Income (nếu có phân biệt)
 
 ---
 
-#### TC-F9-002: Toggle from Bar to Pie Chart
-**Objective**: Verify user can switch from bar to pie chart
+### TC_F4_003: Kiểm tra category mặc định cho Expense
 
-**Steps**:
-1. Navigate to Statistics screen with Bar Chart displayed
-2. Activate chart type toggle to Pie
+**Objective:** Verify appropriate categories are shown for expense transactions
 
-**Expected Result**: Display switches to Pie Chart, data updates accordingly
+**Steps:**
+1. Mở app
+2. Vào màn hình Add Transaction
+3. Chọn loại giao dịch là Expense
+4. Tap dropdown category
 
----
-
-#### TC-F9-003: Toggle Multiple Times
-**Objective**: Verify toggle works consistently with repeated use
-
-**Steps**:
-1. Navigate to Statistics screen
-2. Toggle to Bar Chart
-3. Toggle back to Pie Chart
-4. Toggle to Bar Chart again
-
-**Expected Result**: Each toggle switches chart type correctly, no errors or performance issues
+**Expected Result:**
+- Hệ thống hiển thị các category phù hợp với Expense (nếu có phân biệt)
 
 ---
 
-#### TC-F9-004: Toggle with No Data
-**Objective**: Verify toggle works in empty state
+## Flow 5: Tạo category mới
 
-**Steps**:
-1. Open application with no transactions
-2. Navigate to Statistics screen
-3. Toggle between chart types
+### TC_F5_001: Tạo category mới thành công
 
-**Expected Result**: Toggle switches between chart types, both show empty state appropriately
+**Objective:** Verify user can create a new category
+
+**Steps:**
+1. Vào màn hình Add Transaction
+2. Tap dropdown category
+3. Chọn "Add new category"
+4. Nhập tên category hợp lệ (ví dụ: "Healthcare")
+5. Lưu category
+
+**Expected Result:**
+- Category mới được lưu vào database
+- Category mới xuất hiện trong dropdown
+- User có thể chọn category mới cho giao dịch
 
 ---
 
-### Flow 10: Filter by Date Range
+### TC_F5_002: Tạo category với tên trùng lặp
 
-#### TC-F10-001: Filter by Custom Date Range - Happy Path
-**Objective**: Verify user can filter transactions by custom date range
+**Objective:** Verify validation when creating duplicate category name
 
-**Steps**:
-1. Open application with transactions across multiple dates
-2. Select filter action
-3. Select start date (e.g., 7 days ago)
-4. Select end date (e.g., today)
+**Steps:**
+1. Vào màn hình Add Transaction
+2. Tap dropdown category
+3. Chọn "Add new category"
+4. Nhập tên category đã tồn tại (ví dụ: "Food")
+5. Lưu category
+
+**Expected Result:**
+- Hệ thống hiển thị thông báo lỗi validation
+- Category không được tạo
+- User vẫn ở màn hình tạo category
+
+---
+
+### TC_F5_003: Tạo category với tên rỗng
+
+**Objective:** Verify validation when category name is empty
+
+**Steps:**
+1. Vào màn hình Add Transaction
+2. Tap dropdown category
+3. Chọn "Add new category"
+4. Không nhập tên category
+5. Lưu category
+
+**Expected Result:**
+- Hệ thống hiển thị thông báo lỗi validation
+- Category không được tạo
+
+---
+
+### TC_F5_004: Tạo category với tên chỉ chứa khoảng trắng
+
+**Objective:** Verify validation when category name contains only spaces
+
+**Steps:**
+1. Vào màn hình Add Transaction
+2. Tap dropdown category
+3. Chọn "Add new category"
+4. Nhập tên category chỉ chứa khoảng trắng
+5. Lưu category
+
+**Expected Result:**
+- Hệ thống hiển thị thông báo lỗi validation
+- Category không được tạo
+
+---
+
+### TC_F5_005: Tạo category với tên rất dài
+
+**Objective:** Verify system handles long category names
+
+**Steps:**
+1. Vào màn hình Add Transaction
+2. Tap dropdown category
+3. Chọn "Add new category"
+4. Nhập tên category rất dài (ví dụ: 100 ký tự)
+5. Lưu category
+
+**Expected Result:**
+- Hệ thống chấp nhận hoặc giới hạn độ dài tên category
+- Nếu chấp nhận: category được lưu và hiển thị đầy đủ hoặc rút gọn trong UI
+
+---
+
+### TC_F5_006: Hủy tạo category mới
+
+**Objective:** Verify category is not created when user cancels
+
+**Steps:**
+1. Vào màn hình Add Transaction
+2. Tap dropdown category
+3. Chọn "Add new category"
+4. Nhập tên category
+5. Hủy thao tác (back hoặc cancel)
+
+**Expected Result:**
+- Category không được tạo
+- Hệ thống quay về màn hình trước
+- Dropdown category không có category mới
+
+---
+
+## Flow 6: Gán category cho giao dịch
+
+### TC_F6_001: Gán category cho giao dịch mới
+
+**Objective:** Verify user can assign category to new transaction
+
+**Steps:**
+1. Mở màn hình Add Transaction
+2. Tap dropdown category
+3. Chọn một category
+4. Hoàn thành các trường khác
+5. Lưu giao dịch
+
+**Expected Result:**
+- Giao dịch được lưu với category đã chọn
+- Category hiển thị chính xác trong danh sách giao dịch
+
+---
+
+### TC_F6_002: Thay đổi category đã chọn trước khi lưu
+
+**Objective:** Verify user can change selected category before saving
+
+**Steps:**
+1. Mở màn hình Add Transaction
+2. Chọn category A
+3. Thay đổi sang category B
+4. Lưu giao dịch
+
+**Expected Result:**
+- Giao dịch được lưu với category B (category cuối cùng được chọn)
+
+---
+
+### TC_F6_003: Gán category cho giao dịch đang sửa
+
+**Objective:** Verify user can change category when editing transaction
+
+**Steps:**
+1. Mở màn hình Edit Transaction
+2. Thay đổi category sang category khác
+3. Lưu giao dịch
+
+**Expected Result:**
+- Giao dịch được cập nhật với category mới
+- Biểu đồ thống kê phản ánh thay đổi category
+
+---
+
+## Flow 7: Xem Pie Chart
+
+### TC_F7_001: Hiển thị Pie Chart với dữ liệu
+
+**Objective:** Verify Pie Chart displays correctly with transaction data
+
+**Steps:**
+1. Mở app (đảm bảo có dữ liệu giao dịch)
+2. Navigate tới tab Statistics
+3. Xem Pie Chart
+
+**Expected Result:**
+- Pie Chart được render thành công
+- Mỗi category hiển thị với tỷ lệ phần trăm chính xác
+- Màu sắc phân biệt rõ ràng giữa các category
+
+---
+
+### TC_F7_002: Hiển thị Pie Chart khi không có dữ liệu
+
+**Objective:** Verify Pie Chart behavior when no transactions exist
+
+**Steps:**
+1. Mở app (đảm bảo không có giao dịch nào)
+2. Navigate tới tab Statistics
+
+**Expected Result:**
+- Hệ thống hiển thị thông báo "No data" hoặc Pie Chart trống
+- Không có lỗi hiển thị
+
+---
+
+### TC_F7_003: Kiểm tra tính toán tỷ lệ phần trăm trong Pie Chart
+
+**Objective:** Verify percentage calculation accuracy in Pie Chart
+
+**Steps:**
+1. Tạo các giao dịch với số tiền cụ thể cho các category khác nhau
+2. Navigate tới tab Statistics
+3. Xem Pie Chart
+
+**Expected Result:**
+- Tỷ lệ phần trăm của mỗi category được tính toán chính xác
+- Tổng tỷ lệ phần trăm = 100%
+
+---
+
+### TC_F7_004: Hiển thị Pie Chart với một category duy nhất
+
+**Objective:** Verify Pie Chart displays correctly with single category
+
+**Steps:**
+1. Tạo nhiều giao dịch nhưng tất cả cùng một category
+2. Navigate tới tab Statistics
+
+**Expected Result:**
+- Pie Chart hiển thị 100% cho category duy nhất đó
+
+---
+
+## Flow 8: Xem Bar Chart
+
+### TC_F8_001: Hiển thị Bar Chart với dữ liệu theo thời gian
+
+**Objective:** Verify Bar Chart displays correctly with time-based data
+
+**Steps:**
+1. Mở app (đảm bảo có dữ liệu giao dịch)
+2. Navigate tới tab Statistics
+3. Chọn Bar Chart
+
+**Expected Result:**
+- Bar Chart được render thành công
+- Dữ liệu được aggregate theo thời gian (ngày/tuần/tháng)
+- Trục X hiển thị thời gian, trục Y hiển thị số tiền
+
+---
+
+### TC_F8_002: Hiển thị Bar Chart khi không có dữ liệu
+
+**Objective:** Verify Bar Chart behavior when no transactions exist
+
+**Steps:**
+1. Mở app (đảm bảo không có giao dịch nào)
+2. Navigate tới tab Statistics
+3. Chọn Bar Chart
+
+**Expected Result:**
+- Hệ thống hiển thị thông báo "No data" hoặc Bar Chart trống
+- Không có lỗi hiển thị
+
+---
+
+### TC_F8_003: Kiểm tra aggregation dữ liệu trong Bar Chart
+
+**Objective:** Verify data aggregation accuracy in Bar Chart
+
+**Steps:**
+1. Tạo nhiều giao dịch trong cùng một khoảng thời gian
+2. Navigate tới tab Statistics
+3. Chọn Bar Chart
+
+**Expected Result:**
+- Các giao dịch trong cùng khoảng thời gian được tổng hợp chính xác
+- Chiều cao của bar phản ánh đúng tổng số tiền
+
+---
+
+## Flow 9: Toggle chart type
+
+### TC_F9_001: Chuyển đổi từ Pie Chart sang Bar Chart
+
+**Objective:** Verify user can switch from Pie Chart to Bar Chart
+
+**Steps:**
+1. Navigate tới tab Statistics (mặc định hiển thị Pie Chart)
+2. Sử dụng toggle để chuyển sang Bar Chart
+
+**Expected Result:**
+- UI chuyển đổi sang hiển thị Bar Chart
+- Dữ liệu được render lại theo định dạng Bar Chart
+
+---
+
+### TC_F9_002: Chuyển đổi từ Bar Chart sang Pie Chart
+
+**Objective:** Verify user can switch from Bar Chart to Pie Chart
+
+**Steps:**
+1. Navigate tới tab Statistics
+2. Chọn Bar Chart
+3. Sử dụng toggle để chuyển về Pie Chart
+
+**Expected Result:**
+- UI chuyển đổi sang hiển thị Pie Chart
+- Dữ liệu được render lại theo định dạng Pie Chart
+
+---
+
+### TC_F9_003: Toggle nhiều lần liên tiếp
+
+**Objective:** Verify system stability when toggling chart type multiple times
+
+**Steps:**
+1. Navigate tới tab Statistics
+2. Toggle giữa Pie Chart và Bar Chart nhiều lần liên tiếp
+
+**Expected Result:**
+- Hệ thống chuyển đổi mượt mà không có lỗi
+- Dữ liệu hiển thị chính xác sau mỗi lần toggle
+
+---
+
+## Flow 10: Lọc theo khoảng thời gian
+
+### TC_F10_001: Lọc dữ liệu theo khoảng thời gian hợp lệ
+
+**Objective:** Verify user can filter transactions by date range
+
+**Steps:**
+1. Mở app
+2. Tap icon filter
+3. Chọn start_date (ví dụ: 01/01/2026)
+4. Chọn end_date (ví dụ: 31/01/2026)
 5. Apply filter
 
-**Expected Result**: Transaction list and charts update to show only data within specified range
+**Expected Result:**
+- Hệ thống query dữ liệu trong khoảng thời gian đã chọn
+- Danh sách giao dịch chỉ hiển thị các giao dịch trong khoảng thời gian
+- Biểu đồ được cập nhật theo dữ liệu đã lọc
 
 ---
 
-#### TC-F10-002: Filter - Start Date After End Date
-**Objective**: Verify system validates date range logic
+### TC_F10_002: Lọc với start_date sau end_date
 
-**Steps**:
-1. Open application
-2. Select filter action
-3. Select start date (e.g., today)
-4. Select end date (e.g., yesterday)
-5. Attempt to apply filter
+**Objective:** Verify validation when start date is after end date
 
-**Expected Result**: System displays validation error, filter is not applied
-
----
-
-#### TC-F10-003: Filter - Same Start and End Date
-**Objective**: Verify system handles single day filter
-
-**Steps**:
-1. Open application
-2. Select filter action
-3. Select same date for start and end
+**Steps:**
+1. Mở app
+2. Tap icon filter
+3. Chọn start_date sau end_date (ví dụ: start = 31/01/2026, end = 01/01/2026)
 4. Apply filter
 
-**Expected Result**: System displays transactions from selected date only
+**Expected Result:**
+- Hệ thống hiển thị thông báo lỗi validation
+- Filter không được áp dụng
 
 ---
 
-#### TC-F10-004: Filter - No Data in Range
-**Objective**: Verify system handles empty result set
+### TC_F10_003: Lọc với start_date = end_date
 
-**Steps**:
-1. Open application with transactions
-2. Select filter action
-3. Select date range with no transactions
+**Objective:** Verify filtering works when start and end dates are the same
+
+**Steps:**
+1. Mở app
+2. Tap icon filter
+3. Chọn start_date = end_date (ví dụ: 15/01/2026)
 4. Apply filter
 
-**Expected Result**: System displays empty state, no transactions shown, charts show no data
+**Expected Result:**
+- Hệ thống hiển thị các giao dịch trong ngày đã chọn
+- Nếu không có giao dịch: hiển thị danh sách trống
 
 ---
 
-#### TC-F10-005: Filter - Very Wide Date Range
-**Objective**: Verify system handles large data sets
+### TC_F10_004: Lọc khoảng thời gian không có dữ liệu
 
-**Steps**:
-1. Open application with many transactions
-2. Select filter action
-3. Select very wide date range (e.g., entire year)
+**Objective:** Verify system behavior when filtering date range with no transactions
+
+**Steps:**
+1. Mở app
+2. Tap icon filter
+3. Chọn khoảng thời gian không có giao dịch nào
 4. Apply filter
 
-**Expected Result**: System loads and displays all transactions within range, performance remains acceptable
+**Expected Result:**
+- Danh sách giao dịch trống
+- Biểu đồ hiển thị "No data"
+- Không có lỗi hiển thị
 
 ---
 
-#### TC-F10-006: Clear Date Range Filter
-**Objective**: Verify user can remove date filter
+### TC_F10_005: Hủy filter
 
-**Steps**:
-1. Apply custom date range filter
-2. Clear or reset filter
+**Objective:** Verify user can cancel filter without applying
 
-**Expected Result**: System displays all transactions regardless of date, charts update to show complete data
+**Steps:**
+1. Mở app
+2. Tap icon filter
+3. Chọn start_date và end_date
+4. Hủy thao tác (back hoặc cancel)
 
----
-
-### Flow 11: Quick Filter
-
-#### TC-F11-001: Apply "Today" Quick Filter
-**Objective**: Verify Today filter shows current day transactions
-
-**Steps**:
-1. Open application with transactions from multiple days
-2. Select "Today" quick filter option
-
-**Expected Result**: System displays only transactions from current date, charts update accordingly
+**Expected Result:**
+- Filter không được áp dụng
+- Danh sách và biểu đồ giữ nguyên trạng thái trước đó
 
 ---
 
-#### TC-F11-002: Apply "This Week" Quick Filter
-**Objective**: Verify This Week filter shows current week transactions
+### TC_F10_006: Lọc khoảng thời gian rất dài
 
-**Steps**:
-1. Open application with transactions from multiple weeks
-2. Select "This Week" quick filter option
+**Objective:** Verify system handles filtering large date ranges
 
-**Expected Result**: System displays only transactions from current week, charts update accordingly
+**Steps:**
+1. Mở app
+2. Tap icon filter
+3. Chọn khoảng thời gian rất dài (ví dụ: 1 năm)
+4. Apply filter
 
----
-
-#### TC-F11-003: Apply "This Month" Quick Filter
-**Objective**: Verify This Month filter shows current month transactions
-
-**Steps**:
-1. Open application with transactions from multiple months
-2. Select "This Month" quick filter option
-
-**Expected Result**: System displays only transactions from current month, charts update accordingly
+**Expected Result:**
+- Hệ thống query và hiển thị dữ liệu thành công
+- Performance vẫn chấp nhận được
 
 ---
 
-#### TC-F11-004: Quick Filter - No Data in Period
-**Objective**: Verify system handles empty result for quick filter
+## Flow 11: Quick filter
 
-**Steps**:
-1. Open application with no transactions today
-2. Select "Today" quick filter option
+### TC_F11_001: Áp dụng quick filter "Today"
 
-**Expected Result**: System displays empty state, no errors occur
+**Objective:** Verify "Today" quick filter works correctly
 
----
+**Steps:**
+1. Mở app
+2. Tap quick filter "Today"
 
-#### TC-F11-005: Switch Between Quick Filters
-**Objective**: Verify user can change quick filter selection
-
-**Steps**:
-1. Apply "Today" quick filter
-2. Switch to "This Week" quick filter
-3. Switch to "This Month" quick filter
-
-**Expected Result**: Each filter change updates display correctly, showing appropriate date range data
+**Expected Result:**
+- Hệ thống hiển thị các giao dịch trong ngày hôm nay
+- Biểu đồ được cập nhật theo dữ liệu ngày hôm nay
 
 ---
 
-#### TC-F11-006: Quick Filter After Custom Range
-**Objective**: Verify quick filter overrides custom date range
+### TC_F11_002: Áp dụng quick filter "This Week"
 
-**Steps**:
-1. Apply custom date range filter
-2. Select quick filter option (e.g., "Today")
+**Objective:** Verify "This Week" quick filter works correctly
 
-**Expected Result**: Quick filter replaces custom range, displays data for selected quick filter period
+**Steps:**
+1. Mở app
+2. Tap quick filter "This Week"
 
----
-
-### Flow 12: Persist Filter State
-
-#### TC-F12-001: Persist Custom Date Range Filter
-**Objective**: Verify custom date filter persists across sessions
-
-**Steps**:
-1. Apply custom date range filter
-2. Close application
-3. Reopen application
-
-**Expected Result**: Application loads with previously selected date range filter active, displays filtered data
+**Expected Result:**
+- Hệ thống hiển thị các giao dịch trong tuần hiện tại
+- Khoảng thời gian được map chính xác (từ đầu tuần đến cuối tuần)
 
 ---
 
-#### TC-F12-002: Persist Quick Filter Selection
-**Objective**: Verify quick filter persists across sessions
+### TC_F11_003: Áp dụng quick filter "This Month"
 
-**Steps**:
-1. Apply quick filter (e.g., "This Week")
-2. Close application
-3. Reopen application
+**Objective:** Verify "This Month" quick filter works correctly
 
-**Expected Result**: Application loads with "This Week" filter active, displays current week data
+**Steps:**
+1. Mở app
+2. Tap quick filter "This Month"
 
----
-
-#### TC-F12-003: Persist Filter - No Filter Applied
-**Objective**: Verify system handles no filter state
-
-**Steps**:
-1. Open application without applying any filter
-2. Close application
-3. Reopen application
-
-**Expected Result**: Application loads showing all transactions (no filter applied)
+**Expected Result:**
+- Hệ thống hiển thị các giao dịch trong tháng hiện tại
+- Khoảng thời gian được map chính xác (từ ngày 1 đến ngày cuối tháng)
 
 ---
 
-#### TC-F12-004: Persist Filter After Multiple Changes
-**Objective**: Verify most recent filter state is saved
+### TC_F11_004: Chuyển đổi giữa các quick filter
 
-**Steps**:
-1. Apply "Today" filter
-2. Change to "This Month" filter
-3. Close application
-4. Reopen application
+**Objective:** Verify user can switch between different quick filters
 
-**Expected Result**: Application loads with "This Month" filter active (last applied filter)
+**Steps:**
+1. Mở app
+2. Tap quick filter "Today"
+3. Tap quick filter "This Week"
+4. Tap quick filter "This Month"
 
----
-
-#### TC-F12-005: Persist Filter - Date Boundary Change
-**Objective**: Verify persisted quick filter updates to current date context
-
-**Steps**:
-1. Apply "Today" quick filter on Day 1
-2. Close application
-3. Reopen application on Day 2
-
-**Expected Result**: "Today" filter is still active but shows Day 2 transactions (filter type persists, date range updates to current context)
+**Expected Result:**
+- Mỗi lần chuyển đổi, dữ liệu được cập nhật chính xác theo filter mới
+- Không có lỗi hiển thị
 
 ---
 
-#### TC-F12-006: Persist Filter After Data Changes
-**Objective**: Verify filter state persists even when underlying data changes
-
-**Steps**:
-1. Apply date range filter
-2. Add new transaction within filter range
-3. Close application
-4. Reopen application
-
-**Expected Result**: Filter remains active, new transaction appears in filtered view if within range
+### TC_F11_005: Quick filter khi không có dữ liệ
