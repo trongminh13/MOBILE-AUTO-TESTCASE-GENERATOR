@@ -18,9 +18,9 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 -
 
 ### AI tool đã dùng
-| Tool | Dùng để làm gì | Kết quả |
-|---|---|---|
-| Claude Code | | |
+| Tool        | Dùng để làm gì | Kết quả |
+| ----------- | -------------- | ------- |
+| Claude Code |                |         |
 
 ### Học được
 -
@@ -51,10 +51,10 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 - Lần đầu dùng TypeScript nên type error khá nhiều, phải học cách dùng `as` và generic.
 
 #### AI tool đã dùng
-| Tool | Dùng để làm gì | Kết quả |
-|---|---|---|
+| Tool        | Dùng để làm gì                                          | Kết quả                           |
+| ----------- | ------------------------------------------------------- | --------------------------------- |
 | Claude Code | Giải thích Anthropic tool use API, debug message format | Giải quyết được bug trong 15 phút |
-| Cursor | Autocomplete TypeScript types | Tiết kiệm khoảng 30% thời gian gõ |
+| Cursor      | Autocomplete TypeScript types                           | Tiết kiệm khoảng 30% thời gian gõ |
 
 #### Học được
 - Tool use trong Claude hoạt động theo vòng lặp: model gọi tool → app trả kết quả → model tiếp tục. Cần giữ đúng message history.
@@ -87,10 +87,10 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 - Agent đôi khi loop vô hạn khi tool trả lỗi — chưa có stop condition tốt.
 
 #### AI tool đã dùng
-| Tool | Dùng để làm gì | Kết quả |
-|---|---|---|
-| Claude Code | Thiết kế sliding window memory, review code agent loop | Phát hiện thêm edge case khi tool throw exception |
-| Gemini CLI | So sánh approach lưu memory: file JSON vs SQLite | Tư vấn dùng JSON cho prototype, SQLite khi cần query |
+| Tool        | Dùng để làm gì                                         | Kết quả                                              |
+| ----------- | ------------------------------------------------------ | ---------------------------------------------------- |
+| Claude Code | Thiết kế sliding window memory, review code agent loop | Phát hiện thêm edge case khi tool throw exception    |
+| Gemini CLI  | So sánh approach lưu memory: file JSON vs SQLite       | Tư vấn dùng JSON cho prototype, SQLite khi cần query |
 
 #### Học được
 - Context window là resource có hạn — cần thiết kế memory strategy từ sớm.
