@@ -1,195 +1,446 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TopBar } from '@/components/layout/TopBar';
+import { useAppStore } from '@/store';
+import * as api from '@/services/api';
+import type { DocumentItem } from '@/services/api';
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+const TEXT_TYPES = ['text/plain', 'text/markdown', 'application/json', 'text/yaml', 'text/x-yaml'];
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/svg+xml'];
+const PDF_TYPE = 'application/pdf';
+
+function isTextType(type: string) {
+  return TEXT_TYPES.includes(type) || /\.(txt|md|json|yaml|yml)$/i.test(type);
+}
+
+function isImageType(type: string) {
+  return IMAGE_TYPES.includes(type);
+}
+
+function isPdfType(type: string) {
+  return type.includes('pdf') || /\.pdf$/i.test(type);
+}
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const ALLOWED_TYPES = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
+  'image/jpeg',
+  'text/plain',
+  'text/markdown',
+];
+
+const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
+
+function fileIcon(type: string) {
+  if (type.includes('pdf')) return 'picture_as_pdf';
+  if (type.includes('word') || type.includes('document')) return 'description';
+  if (type.includes('image')) return 'image';
+  if (type.includes('text')) return 'text_snippet';
+  return 'insert_drive_file';
+}
+
+function fileColor(type: string) {
+  if (type.includes('pdf')) return 'text-red-500';
+  if (type.includes('word') || type.includes('document')) return 'text-blue-500';
+  if (type.includes('image')) return 'text-green-600';
+  if (type.includes('text')) return 'text-amber-600';
+  return 'text-on-surface-variant';
+}
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function formatSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function statusBadge(status: string) {
+  const map: Record<string, { bg: string; text: string; label: string }> = {
+    uploaded: { bg: 'bg-primary/10', text: 'text-primary', label: 'Uploaded' },
+    processing: { bg: 'bg-tertiary-fixed/20', text: 'text-tertiary', label: 'Processing' },
+    processed: { bg: 'bg-primary/10', text: 'text-primary', label: 'Ready' },
+    failed: { bg: 'bg-error/10', text: 'text-error', label: 'Failed' },
+  };
+  const s = map[status] ?? map.uploaded;
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${s.bg} ${s.text}`}>
+      {s.label}
+    </span>
+  );
+}
+
+// =============================================================================
+// Component
+// =============================================================================
 
 export const DocumentManagement: React.FC = () => {
+  const {
+    documents,
+    documentsLoading,
+    fetchDocuments,
+    setCurrentDocument,
+  } = useAppStore();
+
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+
+  // Preview state
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewText, setPreviewText] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Load documents on mount
+  useEffect(() => {
+    fetchDocuments();
+  }, []);
+
+  // ---- Preview ----
+
+  const fetchPreview = async (doc: DocumentItem) => {
+    setPreviewUrl(null);
+    setPreviewText(null);
+    setPreviewLoading(true);
+    setPreviewError(null);
+
+    try {
+      const res = await api.getDocumentPreview(doc.document_id);
+      const url = res.data.url;
+      setPreviewUrl(url);
+
+      // For text files, fetch content
+      if (isTextType(doc.file_type)) {
+        try {
+          const textRes = await fetch(url);
+          const text = await textRes.text();
+          setPreviewText(text);
+        } catch {
+          setPreviewError('Không thể tải nội dung tệp');
+        }
+      }
+    } catch {
+      setPreviewError('Không thể tạo link xem trước');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  // ---- Upload ----
+
+  const handleUpload = async (file: File) => {
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setUploadError(`Unsupported file type: ${file.type}`);
+      return;
+    }
+    if (file.size > MAX_SIZE) {
+      setUploadError(`File too large (max ${formatSize(MAX_SIZE)})`);
+      return;
+    }
+
+    setUploading(true);
+    setUploadError(null);
+    try {
+      await api.uploadDocument(file);
+      await fetchDocuments(); // refresh list
+    } catch (e: unknown) {
+      setUploadError(e instanceof Error ? e.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const onFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) handleUpload(file);
+    // reset so same file can be re-selected
+    if (e.target) e.target.value = '';
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleUpload(file);
+  };
+
+  // ---- Delete ----
+
+  const handleDelete = async (docId: string) => {
+    setDeletingId(docId);
+    try {
+      await api.deleteDocument(docId);
+      if (selectedDoc?.document_id === docId) setSelectedDoc(null);
+      await fetchDocuments(); // refresh
+    } catch {
+      // error handled by interceptor
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // ---- Select for preview ----
+
+  const handleSelectDoc = (doc: DocumentItem) => {
+    setSelectedDoc(doc);
+    setCurrentDocument(doc.document_id);
+    fetchPreview(doc);
+  };
+
+  // =============================================================================
+  // Render
+  // =============================================================================
+
   return (
     <>
       <TopBar />
+
       <div className="pt-20 px-6 pb-6 h-screen flex flex-col gap-6 overflow-hidden">
+        {/* Header */}
         <div className="flex items-center justify-between shrink-0">
           <div>
-            <h2 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight">Quản lý tài liệu</h2>
-            <p className="text-sm text-on-surface-variant mt-1">Cơ sở tri thức cho các tác nhân AI phân tích hệ thống.</p>
+            <h2 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight">
+              Quản lý tài liệu
+            </h2>
+            <p className="text-sm text-on-surface-variant mt-1">
+              Cơ sở tri thức cho các tác nhân AI phân tích hệ thống.
+            </p>
           </div>
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-opacity"
+          >
+            <span className="material-symbols-outlined text-lg">upload_file</span>
+            {uploading ? 'Đang tải lên...' : 'Tải tài liệu mới'}
+          </button>
         </div>
 
         <div className="flex-1 flex gap-6 overflow-hidden min-h-0">
-          {/* Left: Folder Tree & Navigation */}
-          <div className="w-[30%] flex flex-col gap-6 overflow-hidden">
-            <section className="bg-surface-container-low rounded-2xl p-6 border-2 border-dashed border-outline-variant/30 flex flex-col items-center justify-center text-center group hover:border-primary transition-colors cursor-pointer shrink-0">
-              <div className="w-12 h-12 rounded-full bg-primary-fixed flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                <span className="material-symbols-outlined text-primary text-2xl">cloud_upload</span>
+          {/* Left: Upload Zone + Document List */}
+          <div className="w-[35%] flex flex-col gap-6 overflow-hidden">
+            {/* Upload Drop Zone */}
+            <section
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={onDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className={`rounded-2xl p-6 border-2 border-dashed flex flex-col items-center justify-center text-center cursor-pointer transition-all shrink-0
+                ${dragOver
+                  ? 'border-primary bg-primary/5 scale-[1.01]'
+                  : 'border-outline-variant/30 hover:border-primary bg-surface-container-low'
+                }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.png,.jpg,.jpeg,.txt,.md"
+                onChange={onFileInputChange}
+                className="hidden"
+              />
+              <div className="w-12 h-12 rounded-full bg-primary-fixed flex items-center justify-center mb-3 transition-transform">
+                <span className="material-symbols-outlined text-primary text-2xl">
+                  {uploading ? 'hourglass_top' : 'cloud_upload'}
+                </span>
               </div>
-              <h3 className="font-headline font-bold text-sm mb-1">Tải tài liệu mới</h3>
-              <p className="text-on-surface-variant text-[10px] uppercase tracking-wide mb-4">PDF, DOCX, PNG hoặc TXT</p>
-              <button className="bg-surface-container-highest px-4 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-primary hover:text-white transition-all">
-                Browse Files
-              </button>
+              <h3 className="font-headline font-bold text-sm mb-1">
+                {uploading ? 'Đang xử lý...' : 'Tải tài liệu mới'}
+              </h3>
+              <p className="text-on-surface-variant text-[10px] uppercase tracking-wide mb-4">
+                PDF, DOCX, PNG, JPG, TXT hoặc MD
+              </p>
+              {uploadError && (
+                <p className="text-[10px] text-error font-bold mb-2">{uploadError}</p>
+              )}
             </section>
 
+            {/* Document List */}
             <section className="flex-1 bg-surface-container-low rounded-2xl p-5 border border-outline-variant/10 flex flex-col overflow-hidden">
               <div className="flex items-center justify-between mb-4 shrink-0">
-                <h3 className="text-[10px] text-on-surface-variant font-label tracking-widest uppercase font-bold">Thư mục dự án</h3>
-                <button className="text-primary hover:bg-primary-fixed p-1 rounded-lg transition-colors">
-                  <span className="material-symbols-outlined text-lg">create_new_folder</span>
+                <h3 className="text-[10px] text-on-surface-variant font-label tracking-widest uppercase font-bold">
+                  Tài liệu ({documents.length})
+                </h3>
+                <button
+                  onClick={fetchDocuments}
+                  className="text-primary hover:bg-primary-fixed p-1 rounded-lg transition-colors"
+                  title="Refresh"
+                >
+                  <span className="material-symbols-outlined text-lg">refresh</span>
                 </button>
               </div>
+
               <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2">
-                <div className="flex items-center gap-3 p-3 bg-primary/5 rounded-xl shadow-sm border border-primary/20 ring-1 ring-primary/10">
-                  <span className="material-symbols-outlined text-primary">folder_open</span>
-                  <div className="flex-1 overflow-hidden">
-                    <p className="text-xs font-bold text-primary truncate">Project Alpha</p>
-                    <p className="text-[9px] text-primary/60 uppercase">12 Files • 4.5 MB</p>
+                {documentsLoading && (
+                  <div className="flex items-center justify-center py-8 text-on-surface-variant text-xs">
+                    <span className="material-symbols-outlined animate-spin mr-2">progress_activity</span>
+                    Đang tải...
                   </div>
-                  <span className="material-symbols-outlined text-primary text-sm">chevron_right</span>
-                </div>
-                <div className="flex items-center gap-3 p-3 hover:bg-surface-container-high rounded-xl transition-colors cursor-pointer group">
-                  <span className="material-symbols-outlined text-outline group-hover:text-primary transition-colors">folder</span>
-                  <div className="flex-1 overflow-hidden">
-                    <p className="text-xs font-medium truncate">Requirement Specs</p>
-                    <p className="text-[9px] text-on-surface-variant uppercase">8 Files • 2.1 MB</p>
+                )}
+
+                {!documentsLoading && documents.length === 0 && (
+                  <div className="flex flex-col items-center justify-center py-8 text-on-surface-variant opacity-60">
+                    <span className="material-symbols-outlined text-4xl mb-2">folder_open</span>
+                    <p className="text-xs">Chưa có tài liệu nào</p>
                   </div>
-                </div>
-                <div className="flex items-center gap-3 p-3 hover:bg-surface-container-high rounded-xl transition-colors cursor-pointer group">
-                  <span className="material-symbols-outlined text-outline group-hover:text-primary transition-colors">folder</span>
-                  <div className="flex-1 overflow-hidden">
-                    <p className="text-xs font-medium truncate">Design Assets</p>
-                    <p className="text-[9px] text-on-surface-variant uppercase">15 Files • 8.2 MB</p>
-                  </div>
-                </div>
+                )}
+
+                {documents.map((doc) => {
+                  const isActive = selectedDoc?.document_id === doc.document_id;
+                  const isDeleting = deletingId === doc.document_id;
+                  return (
+                    <div
+                      key={doc.document_id}
+                      className={`flex items-center gap-3 p-3 rounded-xl transition-all cursor-pointer group
+                        ${isActive
+                          ? 'bg-primary/5 rounded-xl shadow-sm border border-primary/20 ring-1 ring-primary/10'
+                          : 'hover:bg-surface-container-high'
+                        }`}
+                      onClick={() => handleSelectDoc(doc)}
+                    >
+                      <span className={`material-symbols-outlined text-lg shrink-0 ${fileColor(doc.file_type)}`}>
+                        {fileIcon(doc.file_type)}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium truncate">{doc.file_name}</p>
+                        <p className="text-[9px] text-on-surface-variant uppercase">
+                          {formatSize(doc.file_size)} • {formatDate(doc.created_at)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {statusBadge(doc.status)}
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleDelete(doc.document_id); }}
+                          disabled={isDeleting}
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-error/10 text-on-surface-variant hover:text-error transition-all disabled:opacity-50"
+                          title="Xóa"
+                        >
+                          <span className="material-symbols-outlined text-sm">
+                            {isDeleting ? 'hourglass_top' : 'delete'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           </div>
 
-          {/* Right: Content Panels */}
+          {/* Right: Document Preview */}
           <div className="flex-1 flex flex-col gap-6 overflow-hidden">
-            <section className="h-[45%] bg-surface-container-low rounded-2xl shadow-sm overflow-hidden border border-outline-variant/10 flex flex-col">
-              <div className="px-5 py-4 bg-surface-container flex items-center justify-between shrink-0 border-b border-outline-variant/10">
-                <div className="flex items-center gap-4">
-                  <h2 className="font-headline font-bold text-sm uppercase tracking-wider">Danh sách tài liệu</h2>
-                  <span className="text-[9px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">Project Alpha</span>
-                </div>
-                <div className="flex gap-2">
-                  <button className="p-1.5 rounded-lg hover:bg-surface-container-highest transition-colors" title="Filter">
-                    <span className="material-symbols-outlined text-on-surface-variant text-lg">filter_list</span>
-                  </button>
-                  <button className="p-1.5 rounded-lg hover:bg-surface-container-highest transition-colors" title="Grid View">
-                    <span className="material-symbols-outlined text-on-surface-variant text-lg">grid_view</span>
-                  </button>
-                </div>
-              </div>
-              <div className="flex-1 overflow-y-auto custom-scrollbar">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="text-[9px] text-on-surface-variant font-label tracking-widest uppercase bg-surface-container/50 sticky top-0 z-10">
-                      <th className="px-6 py-3 font-bold">Tên tệp</th>
-                      <th className="px-6 py-3 font-bold">Loại</th>
-                      <th className="px-6 py-3 font-bold">Ngày tạo</th>
-                      <th className="px-6 py-3 font-bold">Trạng thái</th>
-                      <th className="px-6 py-3"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant/5 text-xs">
-                    <tr className="hover:bg-primary/5 transition-colors group cursor-pointer bg-primary/5">
-                      <td className="px-6 py-3 font-medium flex items-center gap-3">
-                        <span className="material-symbols-outlined text-red-500 text-lg">picture_as_pdf</span>
-                        Product_Spec_v1.pdf
-                      </td>
-                      <td className="px-6 py-3 text-on-surface-variant">PDF Document</td>
-                      <td className="px-6 py-3 text-on-surface-variant">Oct 24, 2023</td>
-                      <td className="px-6 py-3">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary uppercase">Ready</span>
-                      </td>
-                      <td className="px-6 py-3 text-right">
-                        <button className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-surface-container transition-all">
-                          <span className="material-symbols-outlined text-lg">more_vert</span>
-                        </button>
-                      </td>
-                    </tr>
-                    <tr className="hover:bg-primary/5 transition-colors group cursor-pointer">
-                      <td className="px-6 py-3 font-medium flex items-center gap-3">
-                        <span className="material-symbols-outlined text-blue-500 text-lg">description</span>
-                        User_Flow_v2.docx
-                      </td>
-                      <td className="px-6 py-3 text-on-surface-variant">Word Doc</td>
-                      <td className="px-6 py-3 text-on-surface-variant">Oct 23, 2023</td>
-                      <td className="px-6 py-3">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-tertiary-fixed text-on-tertiary-fixed-variant uppercase">Processing</span>
-                      </td>
-                      <td className="px-6 py-3 text-right">
-                        <button className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-surface-container transition-all">
-                          <span className="material-symbols-outlined text-lg">more_vert</span>
-                        </button>
-                      </td>
-                    </tr>
-                    <tr className="hover:bg-primary/5 transition-colors group cursor-pointer">
-                      <td className="px-6 py-3 font-medium flex items-center gap-3">
-                        <span className="material-symbols-outlined text-green-600 text-lg">image</span>
-                        System_Architecture.png
-                      </td>
-                      <td className="px-6 py-3 text-on-surface-variant">PNG Image</td>
-                      <td className="px-6 py-3 text-on-surface-variant">Oct 20, 2023</td>
-                      <td className="px-6 py-3">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary uppercase">Ready</span>
-                      </td>
-                      <td className="px-6 py-3 text-right">
-                        <button className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-surface-container transition-all">
-                          <span className="material-symbols-outlined text-lg">more_vert</span>
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
             <section className="flex-1 bg-surface-container-low rounded-2xl overflow-hidden border border-outline-variant/10 flex flex-col relative">
+              {/* Preview header */}
               <div className="px-5 py-3 bg-surface-container flex items-center justify-between shrink-0 z-10">
                 <div className="flex items-center gap-3">
                   <span className="material-symbols-outlined text-primary text-lg">visibility</span>
-                  <h3 className="font-headline font-bold text-sm uppercase tracking-wider">Bản xem trước tài liệu</h3>
-                </div>
-                <div className="flex gap-2">
-                  <button className="p-1.5 rounded-lg bg-surface-container-lowest shadow-sm hover:scale-105 transition-transform" title="Export">
-                    <span className="material-symbols-outlined text-sm">download</span>
-                  </button>
-                  <button className="p-1.5 rounded-lg bg-surface-container-lowest shadow-sm hover:scale-105 transition-transform">
-                    <span className="material-symbols-outlined text-sm">open_in_full</span>
-                  </button>
+                  <h3 className="font-headline font-bold text-sm uppercase tracking-wider">
+                    Bản xem trước tài liệu
+                  </h3>
                 </div>
               </div>
-              <div className="flex-1 bg-white m-4 rounded-xl shadow-inner overflow-hidden flex flex-col z-10 border border-outline-variant/5">
-                <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
-                  <div className="max-w-3xl mx-auto space-y-6">
-                    <div className="flex items-center gap-4 mb-4 pb-4 border-b border-outline-variant/10">
-                      <div className="w-12 h-12 rounded-lg bg-red-50 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-red-500 text-3xl">picture_as_pdf</span>
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-base">Product_Spec_v1.pdf</h4>
-                        <p className="text-[10px] text-on-surface-variant font-label uppercase tracking-widest">PDF Document • 1.2 MB</p>
-                      </div>
-                    </div>
-                    <div className="space-y-4 text-sm text-on-surface-variant leading-relaxed">
-                      <h1 className="text-xl font-extrabold text-on-surface font-headline">1. Introduction</h1>
-                      <p>This document outlines the technical specifications for Project Alpha. The goal is to build a robust system architecture that supports high scalability and modular development.</p>
-                      <h2 className="text-lg font-bold text-on-surface mt-6 font-headline">2. Business Requirements</h2>
-                      <ul className="list-disc pl-5 space-y-2">
-                        <li>Multi-tenant support with data isolation.</li>
-                        <li>Real-time data synchronization across nodes.</li>
-                        <li>Automated testing pipeline for YAML schema validation.</li>
-                      </ul>
-                      <div className="aspect-video w-full bg-surface-container-low rounded-xl relative overflow-hidden mt-8 border border-outline-variant/10">
-                        <img alt="Document illustration" className="w-full h-full object-cover opacity-20 grayscale" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCPrk1hOr0aMulKhmGt_aUOjfdTf-r19LJ9-lhWmGZpt0Y8DwMmlcoHHbeDHNj9L_xuidY5Y9S5H9Ojo042ZuM7wi24yvUzFQLVPp5G9nyafqLm9iIuM3028WWXm5vS6WUwJPjJvZ3usq0UzmRNaVp5gKnfSLMUkmFuuRReQ_QKMqKlSbome1IzWiczWH2wbLeS_k6zBBg_EPeClvpaYEDX7BjiBS4ZBenJnZTiRXpEBYIg7JHm5XPZnTz3zd3L3kVimm7YSvOsmvs" />
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <span className="text-[10px] font-label uppercase tracking-widest text-on-surface-variant bg-white/90 px-4 py-2 rounded-full backdrop-blur-sm border border-outline-variant/20 shadow-sm font-bold">PDF Content Visualized</span>
-                        </div>
-                      </div>
-                    </div>
+
+              {/* Preview body */}
+              <div className="flex-1 m-4 rounded-xl shadow-inner overflow-hidden flex flex-col z-10 border border-outline-variant/5 bg-white">
+                {!selectedDoc ? (
+                  <div className="flex-1 flex flex-col items-center justify-center opacity-40">
+                    <span className="material-symbols-outlined text-6xl mb-4">description</span>
+                    <p className="text-sm font-medium">Chọn một tài liệu từ danh sách bên trái để xem trước.</p>
                   </div>
-                </div>
+                ) : previewLoading ? (
+                  <div className="flex-1 flex flex-col items-center justify-center text-on-surface-variant">
+                    <span className="material-symbols-outlined text-4xl animate-spin mb-3">progress_activity</span>
+                    <p className="text-sm">Đang tải bản xem trước...</p>
+                  </div>
+                ) : previewError ? (
+                  <div className="flex-1 flex flex-col items-center justify-center text-error">
+                    <span className="material-symbols-outlined text-4xl mb-2">error</span>
+                    <p className="text-sm font-bold">{previewError}</p>
+                  </div>
+                ) : (
+                  <div className="flex-1 overflow-y-auto custom-scrollbar">
+                    {/* Image preview */}
+                    {isImageType(selectedDoc.file_type) && previewUrl && (
+                      <div className="flex-1 flex items-center justify-center p-8">
+                        <img
+                          src={previewUrl}
+                          alt={selectedDoc.file_name}
+                          className="max-w-full max-h-full object-contain rounded-lg shadow-lg"
+                        />
+                      </div>
+                    )}
+
+                    {/* PDF preview */}
+                    {isPdfType(selectedDoc.file_type) && previewUrl && (
+                      <iframe
+                        src={previewUrl}
+                        className="w-full h-full border-0"
+                        title={selectedDoc.file_name}
+                      />
+                    )}
+
+                    {/* Text file preview */}
+                    {isTextType(selectedDoc.file_type) && previewText !== null && (
+                      <div className="p-6">
+                        <div className="flex items-center gap-3 mb-4 pb-3 border-b border-outline-variant/10">
+                          <span className={`material-symbols-outlined text-lg ${fileColor(selectedDoc.file_type)}`}>
+                            {fileIcon(selectedDoc.file_type)}
+                          </span>
+                          <div>
+                            <h4 className="font-bold text-sm">{selectedDoc.file_name}</h4>
+                            <p className="text-[10px] text-on-surface-variant font-label uppercase">
+                              {formatSize(selectedDoc.file_size)} • {selectedDoc.file_type}
+                            </p>
+                          </div>
+                        </div>
+                        <pre className="font-mono text-xs leading-relaxed text-on-surface whitespace-pre-wrap break-words">
+                          {previewText}
+                        </pre>
+                      </div>
+                    )}
+
+                    {/* Unsupported type fallback */}
+                    {!isImageType(selectedDoc.file_type) && !isPdfType(selectedDoc.file_type) && !isTextType(selectedDoc.file_type) && (
+                      <div className="flex-1 flex flex-col items-center justify-center opacity-60 p-8">
+                        <div className={`w-16 h-16 rounded-xl flex items-center justify-center mb-4 ${fileColor(selectedDoc.file_type).replace('text-', 'bg-').replace('500', '50').replace('600', '100')}`}>
+                          <span className={`material-symbols-outlined text-4xl ${fileColor(selectedDoc.file_type)}`}>
+                            {fileIcon(selectedDoc.file_type)}
+                          </span>
+                        </div>
+                        <h4 className="font-bold text-base mb-1">{selectedDoc.file_name}</h4>
+                        <p className="text-xs text-on-surface-variant mb-4">
+                          {selectedDoc.file_type} • {formatSize(selectedDoc.file_size)}
+                        </p>
+                        <p className="text-[11px] text-on-surface-variant text-center max-w-sm">
+                          Xem trước không khả dụng cho loại tệp này.
+                          Nội dung sẽ được trích xuất khi chạy Agent phân tích.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              <div className="absolute -right-20 -bottom-20 w-80 h-80 bg-primary/5 rounded-full blur-3xl pointer-events-none"></div>
+
+              {/* Decorative blur */}
+              <div className="absolute -right-20 -bottom-20 w-80 h-80 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
             </section>
           </div>
         </div>

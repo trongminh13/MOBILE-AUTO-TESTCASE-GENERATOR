@@ -1,31 +1,452 @@
 import axios from 'axios';
 
+// =============================================================================
+// Base config
+// =============================================================================
+
 const api = axios.create({
-  baseURL: '/api', // This would be configured to point to the actual backend
-  timeout: 10000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  baseURL: '/api/v1',
+  timeout: 30_000,
+  headers: { 'Content-Type': 'application/json' },
 });
 
-// Request interceptor
-api.interceptors.request.use(
-  (config) => {
-    // Add auth token here if needed
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
+// =============================================================================
+// TypeScript interfaces — matching API contract & Backend responses
+// =============================================================================
 
-// Response interceptor
+// --- Documents ---
+
+export interface UploadDocumentResponse {
+  status: 'success';
+  data: {
+    document_id: string;
+    file_name: string;
+    file_type: string;
+  };
+}
+
+export interface DocumentItem {
+  document_id: string;
+  file_name: string;
+  file_type: string;
+  file_size: number;
+  status: 'uploaded' | 'processing' | 'processed' | 'failed';
+  created_at: string;
+}
+
+export interface ListDocumentsResponse {
+  status: 'success';
+  data: DocumentItem[];
+  total: number;
+}
+
+// --- Tasks / Workflows ---
+
+export type TaskType =
+  | 'extract-flows'
+  | 'generate-testcases'
+  | 'generate-automation';
+
+export type TaskStatus = 'pending' | 'processing' | 'completed' | 'failed';
+
+export interface TaskItem {
+  task_id: string;
+  type: TaskType;
+  status: TaskStatus;
+  result: Record<string, unknown> | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+  document?: {
+    id: string;
+    fileName: string;
+    fileType: string;
+  };
+  testcases?: TestcaseItem[];
+}
+
+export interface TestcaseItem {
+  id: string;
+  taskId: string;
+  featureName: string;
+  flowName: string;
+  scenarioData: Record<string, unknown> | null;
+  automationYaml: string | null;
+  yamlFilename: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// --- Agent 1: Extract Flows ---
+
+export interface ExtractFlowsRequest {
+  document_id: string;
+  prompt_profile?: string;
+}
+
+export interface ExtractFlowsResponse {
+  task_id: string;
+  status: TaskStatus;
+}
+
+// --- Agent 1: Resolve Unknowns ---
+
+export interface UnknownResolution {
+  unknown_text: string;
+  user_feedback: string;
+}
+
+export interface ResolveUnknownsRequest {
+  task_id: string;
+  resolutions: UnknownResolution[];
+}
+
+export interface ResolveUnknownsResponse {
+  status: 'success';
+  data: {
+    task_id: string;
+    status: TaskStatus;
+    result: Record<string, unknown>;
+  };
+}
+
+// --- Agent 2: Generate Testcases ---
+
+export interface GenerateTestcasesRequest {
+  task_id: string;
+}
+
+export interface GenerateTestcasesResponse {
+  task_id: string;
+  status: TaskStatus;
+}
+
+// --- Agent 3: Generate Automation ---
+
+export interface GenerateAutomationRequest {
+  task_id: string;
+}
+
+export interface GenerateAutomationResponse {
+  task_id: string;
+  status: TaskStatus;
+}
+
+export interface YamlFile {
+  filename: string;
+  content: string;
+}
+
+// --- SSE Events (parsed from event-stream) ---
+
+export interface SSEProgressEvent {
+  event: 'progress';
+  data: {
+    step: string;
+    status?: string;
+    log?: string;
+  };
+}
+
+export interface SSECompletedEvent {
+  event: 'completed';
+  data: Record<string, unknown>;
+}
+
+export interface SSEErrorEvent {
+  event: 'error';
+  data: {
+    message: string;
+  };
+}
+
+export type SSEEvent = SSEProgressEvent | SSECompletedEvent | SSEErrorEvent;
+
+// =============================================================================
+// API functions
+// =============================================================================
+
+// --- Document Management ---
+
+/**
+ * Upload a document file to Supabase Storage via Backend.
+ * POST /api/v1/documents/upload
+ */
+export async function uploadDocument(
+  file: File,
+  folderId?: string
+): Promise<UploadDocumentResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  if (folderId) formData.append('folder_id', folderId);
+
+  const { data } = await api.post<UploadDocumentResponse>(
+    '/documents/upload',
+    formData,
+    { headers: { 'Content-Type': 'multipart/form-data' } }
+  );
+  return data;
+}
+
+/**
+ * List all documents with pagination.
+ * GET /api/v1/documents
+ */
+export async function listDocuments(
+  params?: { limit?: number; offset?: number }
+): Promise<ListDocumentsResponse> {
+  const { data } = await api.get<ListDocumentsResponse>('/documents', {
+    params: { limit: params?.limit ?? 50, offset: params?.offset ?? 0 },
+  });
+  return data;
+}
+
+/**
+ * Get a single document by ID.
+ * GET /api/v1/documents/:id
+ */
+export async function getDocument(
+  documentId: string
+): Promise<DocumentItem> {
+  const { data } = await api.get<{ status: string; data: DocumentItem }>(
+    `/documents/${documentId}`
+  );
+  return data.data;
+}
+
+/**
+ * Delete a document.
+ * DELETE /api/v1/documents/:id
+ */
+export async function deleteDocument(documentId: string): Promise<void> {
+  await api.delete(`/documents/${documentId}`);
+}
+
+// --- Document Preview ---
+
+export interface DocumentPreviewResponse {
+  status: 'success';
+  data: {
+    url: string;
+    file_type: string;
+    file_name: string;
+  };
+}
+
+/**
+ * Get a signed URL to preview/download a document file.
+ * GET /api/v1/documents/:id/preview
+ */
+export async function getDocumentPreview(
+  documentId: string
+): Promise<DocumentPreviewResponse> {
+  const { data } = await api.get<DocumentPreviewResponse>(
+    `/documents/${documentId}/preview`
+  );
+  return data;
+}
+
+// --- Workflow: Agent 1 — Extract Flows ---
+
+/**
+ * Start Agent 1 to extract UX flows from a document.
+ * Returns immediately; listen to SSE for progress.
+ * POST /api/v1/workflows/extract-flows
+ */
+export async function extractFlows(
+  payload: ExtractFlowsRequest
+): Promise<ExtractFlowsResponse> {
+  const { data } = await api.post<ExtractFlowsResponse>(
+    '/workflows/extract-flows',
+    payload
+  );
+  return data;
+}
+
+/**
+ * Send BA/QC resolutions for unknowns from Agent 1 output.
+ * POST /api/v1/workflows/resolve-unknowns
+ */
+export async function resolveUnknowns(
+  payload: ResolveUnknownsRequest
+): Promise<ResolveUnknownsResponse> {
+  const { data } = await api.post<ResolveUnknownsResponse>(
+    '/workflows/resolve-unknowns',
+    payload
+  );
+  return data;
+}
+
+// --- Workflow: Agent 2 — Generate Test Scenarios ---
+
+/**
+ * Start Agent 2 to generate QA scenarios from Agent 1 results.
+ * POST /api/v1/workflows/generate-testcases
+ */
+export async function generateTestcases(
+  payload: GenerateTestcasesRequest
+): Promise<GenerateTestcasesResponse> {
+  const { data } = await api.post<GenerateTestcasesResponse>(
+    '/workflows/generate-testcases',
+    payload
+  );
+  return data;
+}
+
+// --- Workflow: Agent 3 — Generate Automation YAML ---
+
+/**
+ * Start Agent 3 to generate YAML automation scripts.
+ * POST /api/v1/workflows/generate-automation
+ */
+export async function generateAutomation(
+  payload: GenerateAutomationRequest
+): Promise<GenerateAutomationResponse> {
+  const { data } = await api.post<GenerateAutomationResponse>(
+    '/workflows/generate-automation',
+    payload
+  );
+  return data;
+}
+
+// --- Task Status (polling + SSE) ---
+
+/**
+ * Get task status as a one-time JSON response.
+ * GET /api/v1/workflows/tasks/:task_id
+ */
+export async function getTaskStatus(taskId: string): Promise<TaskItem> {
+  const { data } = await api.get<{ status: string; data: TaskItem }>(
+    `/workflows/tasks/${taskId}`
+  );
+  return data.data;
+}
+
+/**
+ * Subscribe to task status via Server-Sent Events (SSE).
+ * GET /api/v1/workflows/status/:task_id
+ *
+ * Returns an EventSource for streaming. The caller should attach
+ * `onmessage`, `addEventListener('progress')`, etc.
+ *
+ * For programmatic parsing, use `subscribeTaskSSE()` below which
+ * returns an AbortController + callback.
+ */
+export function createTaskEventSource(taskId: string): EventSource {
+  return new EventSource(`/api/v1/workflows/status/${taskId}`);
+}
+
+/**
+ * Subscribe to task SSE stream with a callback.
+ * Returns an AbortController — call `.abort()` to unsubscribe.
+ *
+ * Usage:
+ *   const ctrl = subscribeTaskSSE(taskId, {
+ *     onProgress: (e) => console.log(e.data.step, e.data.log),
+ *     onCompleted: (e) => console.log('Done', e.data),
+ *     onError: (e) => console.error(e.data.message),
+ *   });
+ *   // later: ctrl.abort();
+ */
+export function subscribeTaskSSE(
+  taskId: string,
+  handlers: {
+    onProgress?: (event: SSEProgressEvent) => void;
+    onCompleted?: (event: SSECompletedEvent) => void;
+    onError?: (event: SSEErrorEvent) => void;
+  }
+): AbortController {
+  const es = createTaskEventSource(taskId);
+  const ctrl = new AbortController();
+
+  es.addEventListener('progress', (raw) => {
+    try {
+      const data = JSON.parse((raw as MessageEvent).data);
+      handlers.onProgress?.({ event: 'progress', data });
+    } catch {
+      /* skip malformed */
+    }
+  });
+
+  es.addEventListener('completed', (raw) => {
+    try {
+      const data = JSON.parse((raw as MessageEvent).data);
+      handlers.onCompleted?.({ event: 'completed', data });
+      es.close();
+    } catch {
+      /* skip malformed */
+    }
+  });
+
+  es.addEventListener('error', (raw) => {
+    try {
+      const data = JSON.parse((raw as MessageEvent).data);
+      handlers.onError?.({ event: 'error', data });
+    } catch {
+      /* skip malformed */
+    }
+    es.close();
+  });
+
+  es.onerror = () => {
+    es.close();
+  };
+
+  ctrl.signal.addEventListener('abort', () => es.close(), { once: true });
+
+  return ctrl;
+}
+
+// =============================================================================
+// Polling helper (fallback when SSE is not available)
+// =============================================================================
+
+/**
+ * Poll task status until it reaches a terminal state.
+ * Returns the final task or rejects on timeout/error.
+ */
+export async function pollTaskStatus(
+  taskId: string,
+  options?: {
+    intervalMs?: number;
+    timeoutMs?: number;
+    terminalStates?: TaskStatus[];
+  }
+): Promise<TaskItem> {
+  const interval = options?.intervalMs ?? 3_000;
+  const timeout = options?.timeoutMs ?? 5 * 60 * 1_000; // 5 min default
+  const terminals = options?.terminalStates ?? ['completed', 'failed'];
+
+  const start = Date.now();
+
+  while (Date.now() - start < timeout) {
+    const task = await getTaskStatus(taskId);
+
+    if (terminals.includes(task.status)) {
+      if (task.status === 'failed') {
+        throw new Error(task.error ?? 'Task failed with unknown error');
+      }
+      return task;
+    }
+
+    await new Promise((r) => setTimeout(r, interval));
+  }
+
+  throw new Error(`Task ${taskId} timed out after ${timeout}ms`);
+}
+
+// =============================================================================
+// Interceptors
+// =============================================================================
+
+api.interceptors.request.use((config) => config);
+
 api.interceptors.response.use(
-  (response) => {
-    return response;
-  },
+  (res) => res,
   (error) => {
-    // Handle global errors here
+    const message =
+      error.response?.data?.message ?? error.message ?? 'Unknown error';
+    console.error('[API Error]', message, error.response?.status);
     return Promise.reject(error);
   }
 );
