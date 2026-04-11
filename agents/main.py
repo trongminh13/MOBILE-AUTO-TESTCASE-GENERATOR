@@ -1,0 +1,228 @@
+"""
+FastAPI server — AI Agents Service
+Exposes HTTP + SSE endpoints to trigger LangGraph agents.
+This is the bridge between the Backend (Node.js) and the AI Agents (Python).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from contextlib import asynccontextmanager
+from typing import AsyncGenerator
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import ValidationError
+
+from src.agents.automobile_gen_agent import run_agent_1, stream_agent_1
+from src.agents.qa_logic_agent import run_agent_2, stream_agent_2
+from src.agents.scenario_agent import run_agent_3, stream_agent_3
+from src.schemas import (
+    Agent1Input,
+    Agent2Input,
+    Agent3Input,
+    RunAgentRequest,
+)
+from src.workflows.main_pipeline import get_graph
+
+load_dotenv(override=True)
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("agents-server")
+
+
+# =============================================================================
+# App lifecycle
+# =============================================================================
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("🤖 AI Agents server starting...")
+    # Pre-initialize the graph
+    try:
+        get_graph()
+        logger.info("✅ LangGraph pipeline initialized")
+    except Exception as e:
+        logger.warning("⚠️  LangGraph init warning: %s", e)
+    yield
+    logger.info("👋 AI Agents server shutting down")
+
+
+app = FastAPI(
+    title="Mobile Auto Testcase — AI Agents",
+    description="LangGraph-based AI agent service for testcase generation",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# =============================================================================
+# Helper: dispatch to the right agent
+# =============================================================================
+
+def _parse_agent_input(node_target: str, context: dict):
+    """Parse context dict into the correct agent input schema."""
+    if node_target == "agent_1_extraction":
+        return Agent1Input(
+            raw_text=context.get("raw_text", ""),
+            prompt_profile=context.get("prompt_profile", ""),
+        )
+    elif node_target == "agent_2_scenarios":
+        from src.schemas import UXFlow
+        # Try raw markdown text first (Markdown mode)
+        raw_text = context.get("normalized_flows", "") or context.get("normalized_flows_text", "")
+        return Agent2Input(
+            feature_name=context.get("feature_name", "Unknown"),
+            flows=[UXFlow(**f) if isinstance(f, dict) else f for f in context.get("flows", [])],
+            normalized_flows_text=raw_text,
+            unknowns_resolved=context.get("unknowns_resolved", True),
+        )
+    elif node_target == "agent_3_automation":
+        raw_text = context.get("test_scenarios", "") or context.get("test_scenarios_text", "")
+        return Agent3Input(
+            feature_name=context.get("feature_name", "Unknown"),
+            scenarios_by_flow=context.get("scenarios_by_flow", {}),
+            test_scenarios_text=raw_text,
+            ui_description=context.get("ui_description", ""),
+            framework=context.get("framework", "appium"),
+        )
+    else:
+        raise ValueError(f"Unknown node_target: {node_target}")
+
+
+async def _run_agent(node_target: str, input_data):
+    """Run the appropriate agent with the parsed input. Returns markdown string."""
+    if node_target == "agent_1_extraction":
+        return await run_agent_1(input_data)
+    elif node_target == "agent_2_scenarios":
+        return await run_agent_2(input_data)
+    elif node_target == "agent_3_automation":
+        return await run_agent_3(input_data)
+    else:
+        raise ValueError(f"Unknown node_target: {node_target}")
+
+
+async def _stream_agent(node_target: str, input_data) -> AsyncGenerator[dict, None]:
+    """Stream the appropriate agent with the parsed input."""
+    if node_target == "agent_1_extraction":
+        async for chunk in stream_agent_1(input_data):
+            yield chunk
+    elif node_target == "agent_2_scenarios":
+        async for chunk in stream_agent_2(input_data):
+            yield chunk
+    elif node_target == "agent_3_automation":
+        async for chunk in stream_agent_3(input_data):
+            yield chunk
+    else:
+        yield {"event": "error", "data": {"message": f"Unknown node_target: {node_target}"}}
+
+
+# =============================================================================
+# Routes
+# =============================================================================
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "service": "ai-agents"}
+
+
+@app.post("/v1/agent/run")
+async def run_agent(request: RunAgentRequest):
+    """
+    Run a specific agent node and return the result as JSON stream (SSE).
+
+    The response is streamed as Server-Sent Events:
+    - event: progress  → streaming tokens
+    - event: completed → final parsed result
+    - event: error     → error message
+    """
+    try:
+        input_data = _parse_agent_input(request.node_target, request.context)
+    except (ValueError, ValidationError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    async def event_stream() -> AsyncGenerator[str, None]:
+        try:
+            async for chunk in _stream_agent(request.node_target, input_data):
+                # Debug logging
+                if chunk.get("event") == "completed":
+                    logger.info(f"Agent completed with: {chunk.get('data', {}).keys()}")
+                    if "flows" in chunk.get("data", {}):
+                        logger.info(f"Flows count: {len(chunk['data']['flows'])}")
+                        if chunk['data']['flows']:
+                            logger.info(f"First flow: {chunk['data']['flows'][0]}")
+                
+                event_line = (
+                    f"event: {chunk['event']}\n"
+                    f"data: {json.dumps(chunk['data'], ensure_ascii=False)}\n\n"
+                )
+                yield event_line
+        except Exception as e:
+            logger.error(f"Agent streaming error: {e}", exc_info=True)
+            error_line = (
+                f"event: error\n"
+                f"data: {json.dumps({'message': str(e)}, ensure_ascii=False)}\n\n"
+            )
+            yield error_line
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.post("/v1/agent/run-sync")
+async def run_agent_sync(request: RunAgentRequest):
+    """
+    Run a specific agent and return the complete JSON result (no streaming).
+    Useful for simple cases where the caller just wants the final output.
+    """
+    try:
+        input_data = _parse_agent_input(request.node_target, request.context)
+    except (ValueError, ValidationError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    try:
+        result = await _run_agent(request.node_target, input_data)
+        return {
+            "session_id": request.session_id,
+            "node_target": request.node_target,
+            "result": result,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Agent execution failed: {str(e)}")
+
+
+@app.get("/v1/agent/stream/{session_id}")
+async def stream_agent_ws(session_id: str):
+    """
+    WebSocket endpoint for real-time agent trace streaming.
+    (Placeholder — full WS implementation requires uvicorn wsproto)
+    """
+    return {"session_id": session_id, "message": "WebSocket streaming available via SSE at /v1/agent/run"}
+
+
+# =============================================================================
+# Run with uvicorn
+# =============================================================================
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000, log_level="info")

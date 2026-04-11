@@ -1,0 +1,204 @@
+"""
+Agent 1 — UX Flow Extraction
+Extracts structured UX flows from raw document text.
+Supports multi-feature documents by processing each feature separately.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from typing import Any
+
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_openai import ChatOpenAI
+
+from src.prompts import AGENT_1_EXTRACTION
+from src.schemas import Agent1Input, Agent1Output, UXFlow
+
+
+def _split_by_big_features(raw_text: str) -> list[tuple[str, str]]:
+    """
+    Split document content by Big Features.
+    Returns list of (feature_name, content) tuples.
+    """
+    # Match pattern: ## BIG FEATURE N: Feature Name
+    pattern = r'##\s*BIG\s+FEATURE\s+\d+[:\s]+([^\n]+)'
+    
+    # Find all big feature headers
+    matches = list(re.finditer(pattern, raw_text, re.IGNORECASE))
+    
+    if not matches:
+        # No big features found, treat entire document as one feature
+        return [("Unknown Feature", raw_text)]
+    
+    features = []
+    for i, match in enumerate(matches):
+        feature_name = match.group(1).strip()
+        start = match.start()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(raw_text)
+        content = raw_text[start:end].strip()
+        features.append((feature_name, content))
+    
+    return features
+
+
+def _build_prompt_for_feature(feature_name: str, feature_content: str, prompt_profile: str) -> str:
+    """Build prompt for a specific feature."""
+    prompt = AGENT_1_EXTRACTION
+    
+    context_parts = [
+        f"\n\n--- FEATURE CONTEXT ---\n{feature_name}",
+        f"\n\n--- CONTENT ---\n{feature_content[:10000]}",  # Limit context per feature
+    ]
+    
+    return prompt + "\n".join(context_parts) + (
+        "\n\nIMPORTANT: Output ONLY the flows in the specified format. "
+        "Do NOT add any extra text, descriptions, or summaries."
+    )
+
+
+def _get_llm(model: str | None = None) -> ChatOpenAI:
+    """Create the LLM instance."""
+    model_name = model or os.getenv("DEFAULT_MODEL", "kr/claude-sonnet-4.5")
+    api_base = os.getenv("OPENAI_API_BASE")
+    return ChatOpenAI(
+        model=model_name,
+        temperature=0.2,
+        api_key=os.getenv("OPENAI_API_KEY", ""),
+        base_url=api_base if api_base else None,
+    )
+
+
+def _parse_flows_from_markdown(markdown: str) -> list[UXFlow]:
+    """Parse flows from markdown output."""
+    flows = []
+    
+    # Split by flow headers
+    flow_regex = r'^#{2,3}\s+Flow\s+\d+[:\s]+(.+)$'
+    matches = list(re.finditer(flow_regex, markdown, re.MULTILINE))
+    
+    for i, match in enumerate(matches):
+        flow_name = match.group(1).strip()
+        start = match.start()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(markdown)
+        section = markdown[start:end]
+        
+        # Extract source
+        source_match = re.search(r'\*\*Source\*\*[:\s]+(.+?)(?:\r?\n|$)', section)
+        source = source_match.group(1).strip() if source_match else ''
+        
+        # Extract steps
+        steps = re.findall(r'^\d+\.\s+(.+)$', section, re.MULTILINE)
+        
+        if steps:  # Only add if has steps
+            flows.append(UXFlow(
+                name=flow_name,
+                source=source,
+                steps=[s.strip() for s in steps]
+            ))
+    
+    return flows
+
+
+async def run_agent_1(input_data: Agent1Input, model: str | None = None) -> Agent1Output:
+    """
+    Run Agent 1: Extract UX flows from document text.
+    Supports multi-feature documents by processing each feature separately.
+    """
+    # Split document by big features
+    features = _split_by_big_features(input_data.raw_text)
+    
+    all_flows = []
+    all_markdown_parts = []
+    
+    for feature_name, feature_content in features:
+        # Build prompt for this feature
+        prompt_text = _build_prompt_for_feature(
+            feature_name, 
+            feature_content, 
+            input_data.prompt_profile
+        )
+        
+        llm = _get_llm(model)
+        messages = [
+            SystemMessage(content=prompt_text),
+            HumanMessage(content=f"Extract all flows from: {feature_name}"),
+        ]
+        
+        response = await llm.ainvoke(messages)
+        feature_markdown = response.content
+        
+        # Parse flows from this feature
+        feature_flows = _parse_flows_from_markdown(feature_markdown)
+        all_flows.extend(feature_flows)
+        all_markdown_parts.append(feature_markdown)
+    
+    # Combine all results
+    combined_markdown = "\n\n---\n\n".join(all_markdown_parts)
+    
+    return Agent1Output(
+        flows=all_flows,
+        raw_markdown=combined_markdown,
+        feature_count=len(features)
+    )
+
+
+async def stream_agent_1(
+    input_data: Agent1Input,
+    model: str | None = None,
+) -> Any:
+    """
+    Stream Agent 1 output token by token.
+    Processes features sequentially for simplicity in streaming mode.
+    """
+    features = _split_by_big_features(input_data.raw_text)
+    
+    all_flows = []
+    all_markdown_parts = []
+    
+    for feature_idx, (feature_name, feature_content) in enumerate(features):
+        prompt_text = _build_prompt_for_feature(
+            feature_name,
+            feature_content,
+            input_data.prompt_profile
+        )
+        
+        llm = _get_llm(model)
+        messages = [
+            SystemMessage(content=prompt_text),
+            HumanMessage(content=f"Extracting flows from: {feature_name}"),
+        ]
+        
+        feature_markdown = ""
+        async for chunk in llm.astream(messages):
+            if chunk.content:
+                feature_markdown += chunk.content
+                yield {
+                    "event": "progress",
+                    "data": {
+                        "step": "agent_1",
+                        "token": chunk.content,
+                        "feature": f"{feature_idx + 1}/{len(features)}: {feature_name}",
+                    },
+                }
+        
+        # Parse flows from this feature
+        feature_flows = _parse_flows_from_markdown(feature_markdown)
+        all_flows.extend(feature_flows)
+        all_markdown_parts.append(feature_markdown)
+    
+    # Combine results
+    combined_markdown = "\n\n---\n\n".join(all_markdown_parts)
+    
+    # Convert flows to dict for JSON serialization
+    flows_dict = [flow.model_dump() for flow in all_flows]
+    
+    yield {
+        "event": "completed",
+        "data": {
+            "flows": flows_dict,
+            "raw_markdown": combined_markdown,
+            "feature_count": len(features),
+        },
+    }
