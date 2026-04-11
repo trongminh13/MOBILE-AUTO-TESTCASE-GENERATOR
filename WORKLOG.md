@@ -30,8 +30,9 @@ Ghi lại các quyết định kỹ thuật, phân công, và brainstorming củ
 ### Sprint N — DD/MM → DD/MM/YYYY
 
 | Task | Người làm | Deadline | Trạng thái |
-| ---- | --------- | -------- | ---------- |
-|      |           |          |            |
+| Agent 2 | Đỗ Trọng Minh | 13/04/2026 | ⏳ Chờ |
+| Agent 3 | Nguyễn Hoàng Anh | 13/04/2026 | ⏳ Chờ |
+| Agent 4 | Nguyễn Minh Đức | 13/04/2026 | ⏳ Chờ |
 ```
 
 ### Brainstorming
