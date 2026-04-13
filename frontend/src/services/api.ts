@@ -351,7 +351,9 @@ export async function getLatestTask(documentId: string): Promise<TaskItem | null
  * returns an AbortController + callback.
  */
 export function createTaskEventSource(taskId: string): EventSource {
-  return new EventSource(`/api/v1/workflows/status/${taskId}`);
+  const baseURL = getBaseURL();
+  const url = `${baseURL}/workflows/status/${taskId}`;
+  return new EventSource(url);
 }
 
 /**
