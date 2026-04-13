@@ -39,39 +39,37 @@ class Agent1Input(BaseModel):
 
 class TestStep(BaseModel):
     """Một bước trong test scenario."""
-    step_number: int = Field(..., description="Số thứ tự bước")
+    id: str = Field(..., description="ID bước, VD: step_1")
     action: str = Field(..., description="Hành động cần thực hiện")
     expected_result: str = Field(..., description="Kết quả mong đợi")
 
 
 class TestScenario(BaseModel):
     """Một test scenario."""
-    id: str = Field(..., description="Unique ID")
-    scenario_name: str = Field(..., description="Tên scenario")
+    id: str = Field(..., description="Unique ID, VD: TC_001")
+    name: str = Field(..., description="Tên scenario")
     priority: str = Field(default="Medium", description="Priority: High / Medium / Low")
+    type: str = Field(default="Functional", description="Loại: Functional / UI / Security")
     preconditions: list[str] = Field(default_factory=list, description="Điều kiện tiên quyết")
     steps: list[TestStep] = Field(default_factory=list, description="Các bước test")
     test_data: dict[str, str] = Field(default_factory=dict, description="Dữ liệu test")
+    expected_outcome: str = Field(default="", description="Kết luận cuối cùng mong đợi")
 
 
 class Agent2Output(BaseModel):
     """Output schema cho Agent 2 (QA Scenario Generation)."""
     feature_name: str = Field(..., description="Tên tính năng")
-    scenarios_by_flow: dict[str, list[TestScenario]] = Field(
-        default_factory=dict,
-        description="Key = flow name, Value = list of scenarios"
-    )
+    scenarios: list[TestScenario] = Field(default_factory=list, description="Danh sách test scenarios")
     markdown: str = Field(default="", description="Markdown representation của scenarios")
 
 
 class Agent2Input(BaseModel):
     """Input cho Agent 2."""
     feature_name: str = Field(default="Unknown", description="Tên tính năng")
-    # Structured flows from Agent 1 (optional, for future use)
+    # Structured flows from Agent 1 (Primary input now!)
     flows: list[UXFlow] = Field(default_factory=list, description="UX flows từ Agent 1")
-    # Raw markdown from Agent 1 (primary input)
+    # Raw markdown (Secondary/Legacy)
     normalized_flows_text: str = Field(default="", description="Agent 1 output as raw Markdown")
-    unknowns_resolved: bool = Field(default=True, description="Có phải đã resolve unknowns chưa")
 
 
 # =============================================================================
@@ -87,21 +85,18 @@ class AutomationFile(BaseModel):
 class Agent3Output(BaseModel):
     """Output schema cho Agent 3 (Automation Code Generation)."""
     yaml_files: list[AutomationFile] = Field(default_factory=list, description="Danh sách file YAML")
-    summary: str = Field(default="", description="Tóm tắt")
+    summary: str = Field(default="", description="Tóm tắt công việc")
 
 
 class Agent3Input(BaseModel):
     """Input cho Agent 3."""
     feature_name: str = Field(default="Unknown", description="Tên tính năng")
-    # Structured input (legacy)
-    scenarios_by_flow: dict[str, list[TestScenario]] = Field(
-        default_factory=dict,
-        description="Scenarios từ Agent 2"
-    )
-    # Raw text input (Markdown mode)
+    # Structured input (Primary)
+    scenarios: list[TestScenario] = Field(default_factory=list, description="Scenarios từ Agent 2")
+    # Raw text input (Secondary)
     test_scenarios_text: str = Field(default="", description="Agent 2 output as raw Markdown")
-    ui_description: str = Field(default="", description="UI description for automation")
-    framework: str = Field(default="appium", description="Framework: appium / detox / flutter_driver")
+    ui_description: str = Field(default="", description="Mô tả UI chi tiết (elements, selectors)")
+    framework: str = Field(default="appium", description="Framework: appium / playright / detox")
 
 
 # =============================================================================
