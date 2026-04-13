@@ -87,13 +87,13 @@ def _parse_agent_input(node_target: str, context: dict):
             feature_name=context.get("feature_name", "Unknown"),
             flows=[UXFlow(**f) if isinstance(f, dict) else f for f in context.get("flows", [])],
             normalized_flows_text=raw_text,
-            unknowns_resolved=context.get("unknowns_resolved", True),
         )
     elif node_target == "agent_3_automation":
+        from src.schemas import TestScenario
         raw_text = context.get("test_scenarios", "") or context.get("test_scenarios_text", "")
         return Agent3Input(
             feature_name=context.get("feature_name", "Unknown"),
-            scenarios_by_flow=context.get("scenarios_by_flow", {}),
+            scenarios=[TestScenario(**s) if isinstance(s, dict) else s for s in context.get("scenarios", [])],
             test_scenarios_text=raw_text,
             ui_description=context.get("ui_description", ""),
             framework=context.get("framework", "appium"),

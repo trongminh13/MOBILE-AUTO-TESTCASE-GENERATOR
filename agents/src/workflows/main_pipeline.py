@@ -87,11 +87,9 @@ async def node_agent_2_scenarios(state: PipelineState) -> dict:
             feature_name = ctx.get("feature_name", "Unknown")
         elif agent_1_data:
             flows_data = agent_1_data.get("flows", [])
-            feature_name = agent_1_data.get("feature_name", "Unknown")
+            feature_name = ctx.get("feature_name") or "Extracted Feature"
         else:
             raise ValueError("No flows available: run agent_1 first or provide flows in context")
-
-        flows = [type("UXFlow", (), {"model_dump": lambda: f})().model_dump() if isinstance(f, dict) else f for f in flows_data]
 
         # Build flows as proper objects for the agent
         from src.schemas import UXFlow
@@ -100,12 +98,12 @@ async def node_agent_2_scenarios(state: PipelineState) -> dict:
         input_data = Agent2Input(
             feature_name=feature_name,
             flows=typed_flows,
-            unknowns_resolved=len(ctx.get("resolutions", [])) > 0,
         )
         result = await run_agent_2(input_data)
         return {"agent_2_result": result.model_dump(), "agent_2_error": None}
     except Exception as e:
-        return {"agent_2_result": None, "agent_2_error": str(e)}
+        import traceback
+        return {"agent_2_result": None, "agent_2_error": f"{str(e)}\n{traceback.format_exc()}"}
 
 
 async def node_agent_3_automation(state: PipelineState) -> dict:
@@ -114,18 +112,22 @@ async def node_agent_3_automation(state: PipelineState) -> dict:
         ctx = state.get("context", {})
         agent_2_data = state.get("agent_2_result")
 
-        if ctx.get("scenarios_by_flow"):
-            scenarios = ctx["scenarios_by_flow"]
+        if ctx.get("scenarios"):
+            scenarios_data = ctx["scenarios"]
             feature_name = ctx.get("feature_name", "Unknown")
         elif agent_2_data:
-            scenarios = agent_2_data.get("scenarios_by_flow", {})
+            scenarios_data = agent_2_data.get("scenarios", [])
             feature_name = agent_2_data.get("feature_name", "Unknown")
         else:
             raise ValueError("No scenarios available: run agent_2 first or provide scenarios in context")
 
+        from src.schemas import TestScenario
+        typed_scenarios = [TestScenario(**s) if isinstance(s, dict) else s for s in scenarios_data]
+
         input_data = Agent3Input(
             feature_name=feature_name,
-            scenarios_by_flow=scenarios,
+            scenarios=typed_scenarios,
+            ui_description=ctx.get("ui_description", ""),
             framework=ctx.get("framework", "appium"),
         )
         result = await run_agent_3(input_data)
