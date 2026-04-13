@@ -18,9 +18,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
-from src.agents.automobile_gen_agent import run_agent_1, stream_agent_1
-from src.agents.qa_logic_agent import run_agent_2, stream_agent_2
-from src.agents.scenario_agent import run_agent_3, stream_agent_3
+from src.agents.agent_1 import run_agent_1, stream_agent_1
+from src.agents.agent_2 import run_agent_2, stream_agent_2
+from src.agents.agent_3 import run_agent_3, stream_agent_3
 from src.schemas import (
     Agent1Input,
     Agent2Input,
