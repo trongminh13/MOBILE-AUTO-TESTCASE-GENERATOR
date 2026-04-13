@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { TopBar } from '@/components/layout/TopBar';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
-import type { DocumentItem } from '@/services/api';
+import type { DocumentItem, SessionState } from '@/services/api';
 
 // =============================================================================
 // Types
@@ -65,6 +65,8 @@ export const FlowAnalysis: React.FC = () => {
     sseTokenCount,
     sseStartTime,
     runExtractFlows,
+    setTaskResult,
+    setCurrentTaskId,
   } = useAppStore();
 
   const [selectedFeature, setSelectedFeature] = useState<string | null>(null);
@@ -87,28 +89,39 @@ export const FlowAnalysis: React.FC = () => {
     return () => clearInterval(interval);
   }, [sseActive, sseStartTime]);
 
-  // Load documents on mount
+  // Load documents and session state on mount
   useEffect(() => {
     fetchDocuments();
-  }, []);
-
-  // Load task result from DB if there's a current task
-  useEffect(() => {
-    if (currentTaskId && !taskResult) {
-      api.getTaskStatus(currentTaskId).then((task) => {
-        if (task.result) {
-          const store = useAppStore.getState();
-          store.setTaskResult(task.result as unknown as Record<string, unknown>);
+    
+    // Load session state
+    api.getSessionState('flow_analysis').then((session) => {
+      if (session) {
+        console.log('[FlowAnalysis] Loaded session state:', session);
+        
+        // Auto-select documents from session
+        if (session.selectedDocIds && session.selectedDocIds.length > 0) {
+          setSelectedDocIds(session.selectedDocIds);
         }
-      }).catch(() => { /* silent */ });
-    }
+        
+        // Fetch task result if taskId exists
+        if (session.taskId) {
+          api.getTaskStatus(session.taskId).then((task) => {
+            if (task && task.result && task.status === 'completed') {
+              console.log('[FlowAnalysis] Setting task result from session');
+              setTaskResult(task.result as unknown as Record<string, unknown>);
+              setCurrentTaskId(task.id);
+            }
+          }).catch(() => { /* Task not found, will clear session */ });
+        }
+      }
+    }).catch(() => { /* No session state, continue with empty state */ });
   }, []);
 
   // Load parsed result from DB when task completes
   const parsedFlows: ParsedFlow[] = (() => {
     if (!taskResult) return [];
-    const r = taskResult as unknown as { 
-      flows: ParsedFlow[]; 
+    const r = taskResult as unknown as {
+      flows: ParsedFlow[];
       rawMarkdown: string;
       featureCount?: number;
     };
@@ -129,6 +142,28 @@ export const FlowAnalysis: React.FC = () => {
     
     return flows;
   })();
+
+  // Validate session state: clear if docs or task are invalid
+  useEffect(() => {
+    if (taskResult && selectedDocIds.length > 0) {
+      // Check if all selected docs still exist
+      const existingDocIds = documents.map(d => d.document_id);
+      const missingDocs = selectedDocIds.filter(id => !existingDocIds.includes(id));
+      
+      if (missingDocs.length > 0) {
+        console.log('[FlowAnalysis] Clearing session: missing docs', missingDocs);
+        setSelectedDocIds(prev => prev.filter(id => existingDocIds.includes(id)));
+        
+        // If no docs left, clear everything
+        const remainingDocs = selectedDocIds.filter(id => existingDocIds.includes(id));
+        if (remainingDocs.length === 0) {
+          setTaskResult(null);
+          setCurrentTaskId(null);
+          api.deleteSessionState('flow_analysis').catch(() => {});
+        }
+      }
+    }
+  }, [documents, taskResult, selectedDocIds]);
 
   const flowGroups = groupFlowsByFeature(parsedFlows);
 
@@ -259,6 +294,12 @@ export const FlowAnalysis: React.FC = () => {
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-tertiary/10 text-tertiary rounded-full text-[10px] font-bold uppercase tracking-widest">
                   <span className="material-symbols-outlined text-sm">category</span>
                   {(taskResult as any).featureCount} features
+                </div>
+              )}
+              {selectedDocIds.length > 0 && (
+                <div className="flex items-center gap-2 px-3 py-1.5 bg-secondary/10 text-secondary rounded-full text-[10px] font-bold uppercase tracking-widest">
+                  <span className="material-symbols-outlined text-sm">description</span>
+                  {selectedDocIds.length} docs
                 </div>
               )}
             </div>

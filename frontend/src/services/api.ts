@@ -324,6 +324,17 @@ export async function getTaskStatus(taskId: string): Promise<TaskItem> {
 }
 
 /**
+ * Get the latest completed task for a document.
+ * GET /api/v1/workflows/latest/:documentId
+ */
+export async function getLatestTask(documentId: string): Promise<TaskItem | null> {
+  const { data } = await api.get<{ status: string; data: TaskItem | null }>(
+    `/workflows/latest/${documentId}`
+  );
+  return data.data;
+}
+
+/**
  * Subscribe to task status via Server-Sent Events (SSE).
  * GET /api/v1/workflows/status/:task_id
  *
@@ -453,3 +464,60 @@ api.interceptors.response.use(
 );
 
 export default api;
+
+// =============================================================================
+// Session State (for persisting UI state between sessions)
+// =============================================================================
+
+export interface SessionState {
+  id: string;
+  page: string;
+  selectedDocIds: string[];
+  taskId: string | null;
+  metadata: {
+    lastRunAt?: string;
+    flowCount?: number;
+    featureCount?: number;
+    docCount?: number;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Save session state
+ * POST /api/v1/sessions/:page
+ */
+export async function saveSessionState(
+  page: string,
+  data: {
+    selectedDocIds: string[];
+    taskId?: string;
+    metadata?: Record<string, any>;
+  }
+): Promise<SessionState> {
+  const { data: response } = await api.post<{ status: string; data: SessionState }>(
+    `/sessions/${page}`,
+    data
+  );
+  return response.data;
+}
+
+/**
+ * Get session state
+ * GET /api/v1/sessions/:page
+ */
+export async function getSessionState(page: string): Promise<SessionState | null> {
+  const { data: response } = await api.get<{ status: string; data: SessionState | null }>(
+    `/sessions/${page}`
+  );
+  return response.data;
+}
+
+/**
+ * Delete session state
+ * DELETE /api/v1/sessions/:page
+ */
+export async function deleteSessionState(page: string): Promise<void> {
+  await api.delete(`/sessions/${page}`);
+}

@@ -1,5 +1,6 @@
 const { v4: uuidv4 } = require('uuid');
 const { Document } = require('../models');
+const SessionState = require('../models/SessionState');
 const supabase = require('../config/database');
 const { MAX_FILE_SIZE, SUPABASE_STORAGE_BUCKET } = require('../config/environment');
 
@@ -154,7 +155,52 @@ class DocumentService {
       console.warn('[DocumentService] File not found in storage:', document.filePath);
     }
 
+    // Delete all tasks that reference this document
+    // This handles the FK constraint: tasks.document_id → documents.id
+    await supabase
+      .from('tasks')
+      .delete()
+      .eq('document_id', documentId);
+
+    // Also remove this document from any document_ids arrays in remaining tasks
+    // (for multi-document tasks)
+    const { data: tasksWithDoc } = await supabase
+      .from('tasks')
+      .select('id')
+      .contains('document_ids', [documentId]);
+
+    if (tasksWithDoc && tasksWithDoc.length > 0) {
+      for (const task of tasksWithDoc) {
+        // Remove documentId from the array
+        const { data: taskData } = await supabase
+          .from('tasks')
+          .select('document_ids')
+          .eq('id', task.id)
+          .single();
+
+        if (taskData?.document_ids) {
+          const updatedIds = taskData.document_ids.filter(id => id !== documentId);
+          if (updatedIds.length > 0) {
+            await supabase
+              .from('tasks')
+              .update({ document_ids: updatedIds })
+              .eq('id', task.id);
+          } else {
+            // If no docs left, delete the task
+            await supabase
+              .from('tasks')
+              .delete()
+              .eq('id', task.id);
+          }
+        }
+      }
+    }
+
     await Document.delete(documentId);
+    
+    // Auto-clear session state if this document was part of saved selection
+    await SessionState.removeDocIds([documentId]);
+    
     return true;
   }
 }

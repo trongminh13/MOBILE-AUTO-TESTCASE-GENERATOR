@@ -144,6 +144,15 @@ class WorkflowService {
   }
 
   /**
+   * Get the latest completed task for a document
+   * @param {string} documentId
+   * @returns {Promise<Object|null>} Latest completed task
+   */
+  async getLatestCompletedTask(documentId) {
+    return Task.findLatestByDocument(documentId, 'completed');
+  }
+
+  /**
    * Internal: Run Agent 1 extraction
    * @private
    */

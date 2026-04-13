@@ -50,6 +50,7 @@ interface AppState {
 
   // --- Actions: Task result ---
   setTaskResult: (result: Record<string, unknown>) => void;
+  setCurrentTaskId: (taskId: string) => void;
   fetchTaskResult: (taskId: string) => Promise<void>;
   clearTaskState: () => void;
 
@@ -104,6 +105,21 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   runExtractFlows: async (documentIds: string[]) => {
     const res = await api.extractFlows({ document_ids: documentIds });
+    
+    // Save session state
+    try {
+      await api.saveSessionState('flow_analysis', {
+        selectedDocIds: documentIds,
+        taskId: res.task_id,
+        metadata: {
+          lastRunAt: new Date().toISOString(),
+          docCount: documentIds.length,
+        },
+      });
+    } catch (e) {
+      console.error('Failed to save session state:', e);
+    }
+    
     set({
       currentTaskId: res.task_id,
       taskStatus: res.status,
@@ -212,6 +228,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   // --- Task helpers ---
 
   setTaskResult: (result) => set({ taskResult: result }),
+  setCurrentTaskId: (taskId) => set({ currentTaskId: taskId }),
 
   fetchTaskResult: async (taskId: string) => {
     try {

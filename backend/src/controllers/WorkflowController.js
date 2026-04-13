@@ -223,6 +223,47 @@ class WorkflowController {
       next(error);
     }
   }
+
+  /**
+   * Get the latest completed task for a document
+   * GET /api/v1/workflows/latest/:documentId
+   */
+  async getLatestTask(req, res, next) {
+    try {
+      const { documentId } = req.params;
+
+      if (!documentId) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'documentId is required',
+        });
+      }
+
+      const task = await WorkflowService.getLatestCompletedTask(documentId);
+
+      if (!task) {
+        return res.json({
+          status: 'success',
+          data: null,
+        });
+      }
+
+      return res.json({
+        status: 'success',
+        data: {
+          task_id: task.id,
+          type: task.type,
+          status: task.status,
+          result: task.result,
+          error: task.error,
+          created_at: task.createdAt,
+          updated_at: task.updatedAt,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 module.exports = new WorkflowController();

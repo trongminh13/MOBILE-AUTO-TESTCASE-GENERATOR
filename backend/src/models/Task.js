@@ -91,6 +91,33 @@ class TaskModel {
   }
 
   /**
+   * Find the latest task by document ID and status
+   * @param {string} documentId
+   * @param {string} status - Filter by status (e.g. 'completed')
+   * @returns {Promise<Object|null>} Latest task or null
+   */
+  static async findLatestByDocument(documentId, status = null) {
+    let query = supabase
+      .from('tasks')
+      .select('*')
+      .eq('document_id', documentId)
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    if (status) {
+      query = query.eq('status', status);
+    }
+
+    const { data, error } = await query.single();
+
+    if (error) {
+      if (error.code === 'PGRST116') return null; // No rows found
+      throw error;
+    }
+    return this._map(data);
+  }
+
+  /**
    * Map DB columns to camelCase
    */
   static _map(row) {
