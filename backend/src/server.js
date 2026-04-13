@@ -8,8 +8,12 @@ const { requestLogger } = require('./middleware/logger');
 
 const app = express();
 
-// Global middleware
-app.use(cors());
+// CORS configuration
+const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+app.use(cors({
+  origin: [frontendUrl, 'http://localhost:5173', 'http://localhost:3000'],
+  credentials: true,
+}));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true }));
 
