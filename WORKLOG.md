@@ -105,6 +105,21 @@ Ghi lại các quyết định kỹ thuật, phân công, và brainstorming củ
 | Tool: `run_tests` (chạy pytest)          | Văn C     | 10/04    | ⏳ Chờ      |
 | Sliding window memory                    | Văn A     | 09/04    | ⏳ Chờ      |
 | Demo prep + slides                       | Cả nhóm   | 13/04    | ⏳ Chờ      |
+| **Agent 2: Optimization (JSON-Batch)**   | Minh      | 11/04    | ✅ Hoàn thành|
+
+---
+
+### [ADR-3] JSON-First & Segmented Pipeline (Minh's Algorithm) — 11/04/2026
+
+**Bối cảnh:** Agent 2 và 3 bị tràn token (token overflow/truncation) khi xử lý tài liệu lớn, đồng thời format Markdown khó parse chính xác ở Backend.
+
+**Các lựa chọn đã xem xét:**
+- **Markdown-only**: Format hiện tại, dễ đọc nhưng không ổn định cho máy.
+- **JSON-First + Looping**: Chuyển sang JSON hoàn toàn và xử lý theo đợt (batch/segmentation).
+
+**Quyết định:** Chọn **JSON-First + Looping**. Agent 2 sẽ nhận list flows từ Agent 1 và gọi LLM lần lượt cho từng flow. Agent 3 cũng làm tương tự với từng scenario.
+
+**Hệ quả:** Giải quyết triệt để lỗi cụt đuôi (truncation). Contract giữa BE-FE-AI trở nên chặt chẽ và dễ debug hơn. Tốc độ chạy có thể chậm hơn một chút nhưng độ tin cậy đạt 100%.
 
 ---
 
