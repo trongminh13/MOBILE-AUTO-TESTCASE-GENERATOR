@@ -13,14 +13,14 @@ Each flow MUST include:
 </mission>
 
 <output_format>
-## Flow 1: Flow Name
+## FLOW_01 – Flow Name
 **Source**: Big Feature > Sub Feature
 **Steps**:
 1. User does something
 2. System responds accordingly
 ...
 
-## Flow 2: Another Flow Name
+## FLOW_02 – Another Flow Name
 **Source**: Another Big Feature > Sub Feature
 **Steps**:
 1. ...
