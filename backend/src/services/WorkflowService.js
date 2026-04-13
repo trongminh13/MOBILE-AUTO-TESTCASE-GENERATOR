@@ -205,24 +205,28 @@ class WorkflowService {
 
       response.data.on('data', (chunk) => {
         buffer += chunk.toString();
-        
+
         // Parse SSE events from buffer
         const lines = buffer.split('\n');
         buffer = lines.pop() || ''; // Keep incomplete line in buffer
-        
+
         let currentEvent = null;
-        
+
         for (const line of lines) {
           if (line.startsWith('event: ')) {
             currentEvent = line.slice(7).trim();
+            // DEBUG: Log event type
+            console.log('[WorkflowService] SSE event received:', currentEvent);
           } else if (line.startsWith('data: ') && currentEvent) {
             try {
               const data = JSON.parse(line.slice(6));
-              
+
               if (currentEvent === 'progress' && data.token) {
                 // Accumulate tokens for Agent 1 markdown output
                 result += data.token;
               } else if (currentEvent === 'completed') {
+                // DEBUG: Log completed data keys
+                console.log('[WorkflowService] SSE completed event keys:', Object.keys(data));
                 // Agent completed - capture structured data
                 completedData = data;
               } else if (currentEvent === 'error') {
@@ -240,6 +244,10 @@ class WorkflowService {
 
       response.data.on('end', async () => {
         try {
+          // DEBUG: Log raw completed event
+          console.log('[WorkflowService] Raw completedData:', JSON.stringify(completedData, null, 2));
+          console.log('[WorkflowService] Accumulated result length:', result.length);
+          
           // Use completed data from agent (already structured)
           if (completedData) {
             console.log('[WorkflowService] Agent 1 completed with structured data:', {
