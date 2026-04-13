@@ -4,8 +4,14 @@ import axios from 'axios';
 // Base config
 // =============================================================================
 
+const getBaseURL = () => {
+  // Production: use env variable
+  // Development: use relative path (proxied by Vite)
+  return import.meta.env.VITE_API_URL || '/api/v1';
+};
+
 const api = axios.create({
-  baseURL: '/api/v1',
+  baseURL: getBaseURL(),
   timeout: 30_000,
   headers: { 'Content-Type': 'application/json' },
 });
