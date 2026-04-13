@@ -1,55 +1,16 @@
-"""
-Agent 2 — QA Scenario Generation
-Converts UX flows into detailed QA Manual Test Scenarios.
-"""
-
-from __future__ import annotations
-
 import json
 import os
-from typing import Any
+import logging
+from typing import Any, AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_openai import ChatOpenAI
 
 from src.prompts import AGENT_2_SCENARIOS
-from src.schemas import Agent2Input, Agent2Output
+from src.schemas import Agent2Input, Agent2Output, TestScenario
 
-
-def _extract_json(text: str) -> str:
-    """Strip markdown code fences and return raw JSON string."""
-    text = text.strip()
-    if text.startswith("```"):
-        lines = text.split("\n")
-        if lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        text = "\n".join(lines)
-    return text
-
-
-def _build_prompt(input_data: Agent2Input) -> str:
-    """Build the prompt string from template."""
-    prompt = AGENT_2_SCENARIOS
-
-    # Prefer raw markdown text from Agent 1
-    flows_text = input_data.normalized_flows_text
-
-    # Fallback to structured flows if no raw text
-    if not flows_text and input_data.flows:
-        flows_text = "\n".join(
-            f"\n--- Flow: {f.name} ---\n{f.description}\nSteps: {f.steps}\nActors: {f.actors}\nEdge Cases: {f.edge_cases}"
-            for f in input_data.flows
-        )
-
-    context_parts = [
-        f"\n\n--- FEATURE NAME ---\n{input_data.feature_name}",
-        f"\n\n--- NORMALIZED FLOWS (from Agent 1) ---\n{flows_text}",
-    ]
-
-    return prompt + "\n".join(context_parts)
+logger = logging.getLogger(__name__)
 
 
 def _get_llm(model: str | None = None) -> ChatOpenAI:
@@ -58,52 +19,131 @@ def _get_llm(model: str | None = None) -> ChatOpenAI:
     api_base = os.getenv("OPENAI_API_BASE")
     return ChatOpenAI(
         model=model_name,
-        temperature=0.3,
+        temperature=0.2,
         api_key=os.getenv("OPENAI_API_KEY", ""),
         base_url=api_base if api_base else None,
     )
 
 
-async def run_agent_2(input_data: Agent2Input, model: str | None = None) -> str:
+async def run_agent_2(input_data: Agent2Input, model: str | None = None) -> Agent2Output:
     """
-    Run Agent 2: Generate QA scenarios from UX flows.
-    Returns raw Markdown text (AGENT_2_OUT.md format).
+    Run Agent 2: Processes flows one by one to generate QA scenarios.
+    This prevents token overflow by using a segmentation strategy.
     """
-    prompt_text = _build_prompt(input_data)
     llm = _get_llm(model)
+    parser = JsonOutputParser(pydantic_object=Agent2Output)
+    
+    all_scenarios = []
+    
+    # If we have structured flows, process them one by one
+    if input_data.flows:
+        logger.info(f"Agent 2: Processing {len(input_data.flows)} flows sequentially.")
+        for i, flow in enumerate(input_data.flows):
+            logger.info(f"Agent 2: Processing flow {i+1}/{len(input_data.flows)}: {flow.name}")
+            
+            messages = [
+                SystemMessage(content=AGENT_2_SCENARIOS),
+                HumanMessage(content=f"Feature: {input_data.feature_name}\nFlow to process: {json.dumps(flow.model_dump(), indent=2)}")
+            ]
+            
+            try:
+                response = await llm.ainvoke(messages)
+                # Parse the response chunk
+                chunk_data = parser.parse(response.content)
+                if "scenarios" in chunk_data:
+                    all_scenarios.extend([TestScenario(**s) for s in chunk_data["scenarios"]])
+            except Exception as e:
+                logger.error(f"Error processing flow {flow.name}: {e}")
+                # Continue with next flow even if one fails
+                continue
+    else:
+        # Fallback for raw text (not recommended but kept for compatibility)
+        logger.warning("Agent 2: No structured flows provided. Falling back to single-turn processing.")
+        messages = [
+            SystemMessage(content=AGENT_2_SCENARIOS),
+            HumanMessage(content=f"Feature: {input_data.feature_name}\nFlows text: {input_data.normalized_flows_text}")
+        ]
+        response = await llm.ainvoke(messages)
+        chunk_data = parser.parse(response.content)
+        if "scenarios" in chunk_data:
+            all_scenarios.extend([TestScenario(**s) for s in chunk_data["scenarios"]])
 
-    messages = [
-        SystemMessage(content=prompt_text),
-        HumanMessage(content="Respond with Markdown text only. Do NOT wrap in code fences."),
-    ]
+    # Convert to markdown for UI display compatibility if needed
+    markdown = "# QA Test Scenarios\n\n"
+    for ts in all_scenarios:
+        markdown += f"## {ts.id}: {ts.name}\n"
+        markdown += f"**Priority:** {ts.priority} | **Type:** {ts.type}\n\n"
+        if ts.preconditions:
+            markdown += "**Preconditions:**\n"
+            for p in ts.preconditions: markdown += f"- {p}\n"
+            markdown += "\n"
+        markdown += "**Steps:**\n"
+        for step in ts.steps:
+            markdown += f"{step['id'] if isinstance(step, dict) else step.id}. {step['action'] if isinstance(step, dict) else step.action} -> {step['expected_result'] if isinstance(step, dict) else step.expected_result}\n"
+        markdown += f"\n**Expected Outcome:** {ts.expected_outcome}\n\n---\n\n"
 
-    response = await llm.ainvoke(messages)
-    return _extract_json(response.content)
+    return Agent2Output(
+        feature_name=input_data.feature_name,
+        scenarios=all_scenarios,
+        markdown=markdown
+    )
 
 
 async def stream_agent_2(
     input_data: Agent2Input,
     model: str | None = None,
-) -> Any:
-    """Stream Agent 2 output token by token."""
-    prompt_text = _build_prompt(input_data)
+) -> AsyncGenerator[dict[str, Any], None]:
+    """
+    Stream Agent 2 output feature-by-feature.
+    """
     llm = _get_llm(model)
+    parser = JsonOutputParser()
+    
+    accumulated_scenarios = []
+    
+    if not input_data.flows:
+        # Single turn fallback
+        messages = [
+            SystemMessage(content=AGENT_2_SCENARIOS),
+            HumanMessage(content=f"Feature: {input_data.feature_name}\nFlows: {input_data.normalized_flows_text}")
+        ]
+        async for chunk in llm.astream(messages):
+             yield {"event": "progress", "data": {"token": chunk.content}}
+        return
 
-    messages = [
-        SystemMessage(content=prompt_text),
-        HumanMessage(content="Respond with Markdown text only. Do NOT wrap in code fences."),
-    ]
-
-    accumulated = ""
-    async for chunk in llm.astream(messages):
-        if chunk.content:
-            accumulated += chunk.content
+    total = len(input_data.flows)
+    for i, flow in enumerate(input_data.flows):
+        yield {
+            "event": "progress", 
+            "data": {"status": f"Processing flow {i+1}/{total}: {flow.name}", "percentage": int((i/total)*100)}
+        }
+        
+        messages = [
+            SystemMessage(content=AGENT_2_SCENARIOS),
+            HumanMessage(content=f"Feature: {input_data.feature_name}\nFlow: {json.dumps(flow.model_dump())}")
+        ]
+        
+        response = await llm.ainvoke(messages)
+        try:
+            data = parser.parse(response.content)
+            scenarios = data.get("scenarios", [])
+            accumulated_scenarios.extend(scenarios)
+            
             yield {
                 "event": "progress",
-                "data": {"step": "agent_2", "token": chunk.content},
+                "data": {
+                    "new_scenarios": scenarios,
+                    "count": len(scenarios)
+                }
             }
+        except:
+            continue
 
     yield {
         "event": "completed",
-        "data": {"markdown": _extract_json(accumulated)},
+        "data": {
+            "feature_name": input_data.feature_name,
+            "scenarios": accumulated_scenarios,
+            "count": len(accumulated_scenarios)
+        }
     }

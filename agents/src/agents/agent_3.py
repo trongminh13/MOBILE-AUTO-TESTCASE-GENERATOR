@@ -7,57 +7,17 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any
+import logging
+from typing import Any, AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_openai import ChatOpenAI
 
 from src.prompts import AGENT_3_AUTOMATION
-from src.schemas import Agent3Input, Agent3Output
+from src.schemas import Agent3Input, Agent3Output, AutomationFile
 
-
-def _extract_json(text: str) -> str:
-    """Strip markdown code fences and return raw JSON string."""
-    text = text.strip()
-    if text.startswith("```"):
-        lines = text.split("\n")
-        if lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        text = "\n".join(lines)
-    return text
-
-
-def _build_prompt(input_data: Agent3Input) -> str:
-    """Build the prompt string from template."""
-    prompt = AGENT_3_AUTOMATION
-
-    # Prefer raw markdown text from Agent 2
-    scenarios_text = input_data.test_scenarios_text
-
-    # Fallback to structured scenarios if no raw text
-    if not scenarios_text and input_data.scenarios_by_flow:
-        scenarios_text = "\n".join(
-            f"\n--- Flow: {flow_name} ---\n"
-            + "\n".join(
-                f"Scenario: {s.scenario_name} | Priority: {s.priority}\n"
-                f"Preconditions: {s.preconditions}\n"
-                f"Steps: {[f'{st.step_number}. {st.action} -> {st.expected_result}' for st in s.steps]}"
-                for s in scenarios
-            )
-            for flow_name, scenarios in input_data.scenarios_by_flow.items()
-        )
-
-    context_parts = [
-        f"\n\n--- FRAMEWORK ---\n{input_data.framework}",
-    ]
-    if input_data.ui_description:
-        context_parts.append(f"\n\n--- UI DESCRIPTION ---\n{input_data.ui_description}")
-    context_parts.append(f"\n\n--- TEST SCENARIOS ---\n{scenarios_text}")
-
-    return prompt + "\n".join(context_parts)
+logger = logging.getLogger(__name__)
 
 
 def _get_llm(model: str | None = None) -> ChatOpenAI:
@@ -66,52 +26,105 @@ def _get_llm(model: str | None = None) -> ChatOpenAI:
     api_base = os.getenv("OPENAI_API_BASE")
     return ChatOpenAI(
         model=model_name,
-        temperature=0.1,
+        temperature=0.1,  # Lower temperature for code generation
         api_key=os.getenv("OPENAI_API_KEY", ""),
         base_url=api_base if api_base else None,
     )
 
 
-async def run_agent_3(input_data: Agent3Input, model: str | None = None) -> str:
+async def run_agent_3(input_data: Agent3Input, model: str | None = None) -> Agent3Output:
     """
-    Run Agent 3: Generate automation YAML from test scenarios.
-    Returns raw Markdown text (AGENT_3_OUT.md format).
+    Run Agent 3: Generate Automation YAMLs from QA Scenarios.
+    Processes scenarios one by one to ensure accuracy and prevent overflow.
     """
-    prompt_text = _build_prompt(input_data)
     llm = _get_llm(model)
+    parser = JsonOutputParser(pydantic_object=Agent3Output)
+    
+    all_yaml_files = []
+    
+    # Process structured scenarios
+    if input_data.scenarios:
+        logger.info(f"Agent 3: Processing {len(input_data.scenarios)} scenarios sequentially.")
+        for i, scenario in enumerate(input_data.scenarios):
+            logger.info(f"Agent 3: Converting scenario {i+1}/{len(input_data.scenarios)}: {scenario.name}")
+            
+            messages = [
+                SystemMessage(content=AGENT_3_AUTOMATION),
+                HumanMessage(content=(
+                    f"Feature: {input_data.feature_name}\n"
+                    f"Framework: {input_data.framework}\n"
+                    f"UI Description Context: {input_data.ui_description}\n"
+                    f"Scenario to convert: {json.dumps(scenario.model_dump(), indent=2)}"
+                ))
+            ]
+            
+            try:
+                response = await llm.ainvoke(messages)
+                chunk_data = parser.parse(response.content)
+                if "yaml_files" in chunk_data:
+                    for f in chunk_data["yaml_files"]:
+                        all_yaml_files.append(AutomationFile(**f))
+            except Exception as e:
+                logger.error(f"Error converting scenario {scenario.id}: {e}")
+                continue
+    else:
+        # Fallback for raw text
+        logger.warning("Agent 3: No structured scenarios provided. Falling back to single-turn processing.")
+        messages = [
+            SystemMessage(content=AGENT_3_AUTOMATION),
+            HumanMessage(content=(
+                f"Feature: {input_data.feature_name}\n"
+                f"UI Context: {input_data.ui_description}\n"
+                f"Test Scenarios Text: {input_data.test_scenarios_text}"
+            ))
+        ]
+        response = await llm.ainvoke(messages)
+        chunk_data = parser.parse(response.content)
+        if "yaml_files" in chunk_data:
+            for f in chunk_data["yaml_files"]:
+                all_yaml_files.append(AutomationFile(**f))
 
-    messages = [
-        SystemMessage(content=prompt_text),
-        HumanMessage(content="Respond with Markdown text only. Do NOT wrap in code fences."),
-    ]
-
-    response = await llm.ainvoke(messages)
-    return _extract_json(response.content)
+    return Agent3Output(
+        yaml_files=all_yaml_files,
+        summary=f"Successfully generated {len(all_yaml_files)} automation scripts for {input_data.feature_name}."
+    )
 
 
 async def stream_agent_3(
     input_data: Agent3Input,
     model: str | None = None,
-) -> Any:
-    """Stream Agent 3 output token by token."""
-    prompt_text = _build_prompt(input_data)
+) -> AsyncGenerator[dict[str, Any], None]:
+    """
+    Stream Agent 3 progress scenario-by-scenario.
+    """
     llm = _get_llm(model)
+    
+    if not input_data.scenarios:
+        messages = [
+            SystemMessage(content=AGENT_3_AUTOMATION),
+            HumanMessage(content=f"Scenarios: {input_data.test_scenarios_text}")
+        ]
+        async for chunk in llm.astream(messages):
+            yield {"event": "progress", "data": {"token": chunk.content}}
+        return
 
-    messages = [
-        SystemMessage(content=prompt_text),
-        HumanMessage(content="Respond with Markdown text only. Do NOT wrap in code fences."),
-    ]
+    total = len(input_data.scenarios)
+    for i, scenario in enumerate(input_data.scenarios):
+        yield {
+            "event": "progress",
+            "data": {"status": f"Converting scenario {i+1}/{total}", "percentage": int((i/total)*100)}
+        }
+        
+        messages = [
+            SystemMessage(content=AGENT_3_AUTOMATION),
+            HumanMessage(content=f"Scenario: {json.dumps(scenario.model_dump())}\nUI: {input_data.ui_description}")
+        ]
+        
+        response = await llm.ainvoke(messages)
+        # Assuming we just yield individual completed files
+        yield {
+            "event": "progress",
+            "data": {"scenario_id": scenario.id, "result": response.content}
+        }
 
-    accumulated = ""
-    async for chunk in llm.astream(messages):
-        if chunk.content:
-            accumulated += chunk.content
-            yield {
-                "event": "progress",
-                "data": {"step": "agent_3", "token": chunk.content},
-            }
-
-    yield {
-        "event": "completed",
-        "data": {"markdown": _extract_json(accumulated)},
-    }
+    yield {"event": "completed", "data": {"done": True}}

@@ -74,8 +74,8 @@ def _parse_flows_from_markdown(markdown: str) -> list[UXFlow]:
     """Parse flows from markdown output."""
     flows = []
     
-    # Split by flow headers
-    flow_regex = r'^#{2,3}\s+Flow\s+\d+[:\s]+(.+)$'
+    # Split by flow headers (Support both 'Flow 1' and 'FLOW_01')
+    flow_regex = r'^#{2,3}\s+(?:Flow|FLOW)[\d_\s–-]+(.+)$'
     matches = list(re.finditer(flow_regex, markdown, re.MULTILINE))
     
     for i, match in enumerate(matches):
