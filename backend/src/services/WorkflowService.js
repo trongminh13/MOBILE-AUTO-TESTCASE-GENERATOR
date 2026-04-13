@@ -321,20 +321,20 @@ class WorkflowService {
         nodeTarget: 'agent_2_scenarios',
         context: {
           flows: sourceTask.result?.flows || [],
-          feature_name: sourceTask.result?.feature_name,
+          feature_name: sourceTask.result?.feature_name || 'Extracted Feature',
         },
       });
 
       // Collect stream response - parse SSE events
       let result = '';
       let buffer = '';
+      let completedData = null;
 
       response.data.on('data', (chunk) => {
         buffer += chunk.toString();
         
-        // Parse SSE events from buffer
         const lines = buffer.split('\n');
-        buffer = lines.pop() || ''; // Keep incomplete line in buffer
+        buffer = lines.pop() || ''; 
         
         let currentEvent = null;
         
@@ -348,9 +348,7 @@ class WorkflowService {
               if (currentEvent === 'progress' && data.token) {
                 result += data.token;
               } else if (currentEvent === 'completed') {
-                if (data.markdown) {
-                  result = data.markdown;
-                }
+                completedData = data;
               } else if (currentEvent === 'error') {
                 throw new Error(data.message || 'Agent execution error');
               }
@@ -365,28 +363,37 @@ class WorkflowService {
 
       response.data.on('end', async () => {
         try {
-          if (!result || result.trim().length === 0) {
+          if (!completedData && (!result || result.trim().length === 0)) {
             throw new Error('Agent returned empty result');
           }
           
+          const finalScenarios = completedData?.scenarios || [];
+          const featureName = completedData?.feature_name || sourceTask.result?.feature_name || 'Unknown';
+          const markdown = completedData?.markdown || result;
+
           await Task.update(task.id, {
-            result: { markdown: result },
+            result: { 
+                scenarios: finalScenarios,
+                feature_name: featureName,
+                markdown: markdown
+            },
             status: 'completed',
           });
 
-          // Save testcases
-          if (sourceTask.result?.flows) {
-            for (const flow of sourceTask.result.flows) {
+          // Save testcases to database
+          if (finalScenarios.length > 0) {
+            for (const scenario of finalScenarios) {
               await Testcase.create({
                 id: uuidv4(),
                 taskId: task.id,
-                featureName: sourceTask.result.feature_name || 'Unknown',
-                flowName: flow.name || 'Unnamed Flow',
-                scenarioData: flow.scenarios || [],
+                featureName: featureName,
+                flowName: scenario.name || 'Unnamed Scenario',
+                scenarioData: scenario, // Store the whole structured scenario
               });
             }
           }
         } catch (parseError) {
+          console.error('[WorkflowService] Agent 2 Save Error:', parseError);
           await Task.update(task.id, {
             error: `Failed to parse agent response: ${parseError.message}`,
             status: 'failed',
@@ -420,20 +427,23 @@ class WorkflowService {
         sessionId: task.id,
         nodeTarget: 'agent_3_automation',
         context: {
-          testcases: sourceTask.result,
+          feature_name: sourceTask.result?.feature_name,
+          scenarios: sourceTask.result?.scenarios || [],
+          ui_description: sourceTask.ui_description || '', // If task has it
+          framework: 'appium',
         },
       });
 
       // Collect stream response - parse SSE events
       let result = '';
       let buffer = '';
+      let completedData = null;
 
       response.data.on('data', (chunk) => {
         buffer += chunk.toString();
         
-        // Parse SSE events from buffer
         const lines = buffer.split('\n');
-        buffer = lines.pop() || ''; // Keep incomplete line in buffer
+        buffer = lines.pop() || ''; 
         
         let currentEvent = null;
         
@@ -447,9 +457,7 @@ class WorkflowService {
               if (currentEvent === 'progress' && data.token) {
                 result += data.token;
               } else if (currentEvent === 'completed') {
-                if (data.markdown) {
-                  result = data.markdown;
-                }
+                completedData = data;
               } else if (currentEvent === 'error') {
                 throw new Error(data.message || 'Agent execution error');
               }
@@ -464,17 +472,15 @@ class WorkflowService {
 
       response.data.on('end', async () => {
         try {
-          if (!result || result.trim().length === 0) {
-            throw new Error('Agent returned empty result');
-          }
+          // Agent 3 should return JSON with yaml_files list
+          const yamlFiles = completedData?.yaml_files || this._parseYamlResponse(result);
           
-          const yamlFiles = this._parseYamlResponse(result);
           await Task.update(task.id, {
-            result: { yaml_files: yamlFiles },
+            result: { yaml_files: yamlFiles, summary: completedData?.summary || '' },
             status: 'completed',
           });
 
-          // Save automation files
+          // Save automation files to DB
           for (const yamlFile of yamlFiles) {
             await Testcase.create({
               id: uuidv4(),
