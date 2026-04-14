@@ -48,13 +48,15 @@ async def run_agent_2(input_data: Agent2Input, model: str | None = None) -> Agen
             
             try:
                 response = await llm.ainvoke(messages)
-                # Parse the response chunk
                 chunk_data = parser.parse(response.content)
                 if "scenarios" in chunk_data:
+                    feature_name_from_source = flow.source.split('>')[0].strip() if flow.source else input_data.feature_name
+                    for s in chunk_data["scenarios"]:
+                        s['flow_name'] = flow.name
+                        s['feature_name'] = feature_name_from_source
                     all_scenarios.extend([TestScenario(**s) for s in chunk_data["scenarios"]])
             except Exception as e:
                 logger.error(f"Error processing flow {flow.name}: {e}")
-                # Continue with next flow even if one fails
                 continue
     else:
         # Fallback for raw text (not recommended but kept for compatibility)
@@ -127,8 +129,13 @@ async def stream_agent_2(
         try:
             data = parser.parse(response.content)
             scenarios = data.get("scenarios", [])
+            # Tag each scenario with its source flow and feature
+            feature_name_from_source = flow.source.split('>')[0].strip() if flow.source else input_data.feature_name
+            for scenario in scenarios:
+                scenario['flow_name'] = flow.name
+                scenario['feature_name'] = feature_name_from_source
             accumulated_scenarios.extend(scenarios)
-            
+
             yield {
                 "event": "progress",
                 "data": {
