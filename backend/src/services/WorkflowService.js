@@ -162,20 +162,25 @@ class WorkflowService {
     // Download and concatenate all documents
     let rawText = '';
     try {
-      for (let i = 0; i < documentIds.length; i++) {
-        const docId = documentIds[i];
+      const docPromises = documentIds.map(async (docId, i) => {
         const document = await Document.findById(docId);
         if (!document) {
           throw new Error(`Document not found: ${docId}`);
         }
-        
         const content = await DocumentService.getContent(docId);
-        
+        return { document, content, index: i };
+      });
+      
+      const results = await Promise.all(docPromises);
+      // Ensure absolute ordering as provided in documentIds
+      results.sort((a, b) => a.index - b.index);
+      
+      for (const res of results) {
         if (documentIds.length > 1) {
           // Add separator for multi-doc
-          rawText += `\n\n--- DOCUMENT ${i + 1}: ${document.fileName} ---\n\n${content}`;
+          rawText += `\n\n--- DOCUMENT ${res.index + 1}: ${res.document.fileName} ---\n\n${res.content}`;
         } else {
-          rawText = content;
+          rawText = res.content;
         }
       }
     } catch (error) {
@@ -380,17 +385,16 @@ class WorkflowService {
             status: 'completed',
           });
 
-          // Save testcases to database
+          // Save testcases to database via bulk insert to solve N+1 problem
           if (finalScenarios.length > 0) {
-            for (const scenario of finalScenarios) {
-              await Testcase.create({
-                id: uuidv4(),
-                taskId: task.id,
-                featureName: featureName,
-                flowName: scenario.name || 'Unnamed Scenario',
-                scenarioData: scenario, // Store the whole structured scenario
-              });
-            }
+            const testcasesToCreate = finalScenarios.map(scenario => ({
+              id: uuidv4(),
+              taskId: task.id,
+              featureName: featureName,
+              flowName: scenario.name || 'Unnamed Scenario',
+              scenarioData: scenario, // Store the whole structured scenario
+            }));
+            await Testcase.bulkCreate(testcasesToCreate);
           }
         } catch (parseError) {
           console.error('[WorkflowService] Agent 2 Save Error:', parseError);
@@ -480,16 +484,17 @@ class WorkflowService {
             status: 'completed',
           });
 
-          // Save automation files to DB
-          for (const yamlFile of yamlFiles) {
-            await Testcase.create({
+          // Save automation files to DB via bulk insert
+          if (yamlFiles && yamlFiles.length > 0) {
+            const automationsToCreate = yamlFiles.map(yamlFile => ({
               id: uuidv4(),
               taskId: task.id,
               featureName: yamlFile.filename.replace('.yaml', ''),
               flowName: 'automation',
               automationYaml: yamlFile.content,
               yamlFilename: yamlFile.filename,
-            });
+            }));
+            await Testcase.bulkCreate(automationsToCreate);
           }
         } catch (parseError) {
           await Task.update(task.id, {
