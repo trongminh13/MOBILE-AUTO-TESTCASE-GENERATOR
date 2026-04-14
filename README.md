@@ -39,105 +39,128 @@ Hệ thống sử dụng 3 loại tài liệu chính:
 Hệ thống gồm 3 agent xử lý tuần tự:
 
 ```
-PRD + User Flow + UI Design
+    PRD + USER_FLOW
            ↓
-        Agent 1
+        Agent 1  (Flow Normalization)
            ↓
-        Agent 2
+        Agent 2  (Test Scenario Design)
            ↓
-        Agent 3
+        Agent 3  (AutoMobile YAML Generation)
+  ↑ UI_Description + YAML spec          ↑
            ↓
     Automation YAML
 ```
 
 ---
 
-## 🤖 Agent 1 – Scenario Spec
+## 🧠 Agent 1 – Flow Normalization
 
 ### 🎯 Vai trò
 
-Chuẩn hóa và trích xuất **user flow có cấu trúc** từ tài liệu sản phẩm.
+**Chuẩn hóa (normalize) các flow từ tài liệu nguồn** — mapping 1-1 từ flow gốc sang flow chuẩn hóa để làm input cho Agent 2.
+
+Agent 1 không làm test design.
 
 ### 📥 Input
 
 * PRD
-* User Flow 
+* USER_FLOW
 
 ### 📤 Output
 
-* User flow đã được normalize (structured scenario)
-* Chỉ mô tả **behavior của user**
+* Tập flow đã được chuẩn hóa — rõ ràng, nhất quán, machine-readable
+* Mô tả theo **user behavior / system behavior**
 
 ### 📌 Đặc điểm
 
-* Không chứa:
+* Được phép:
 
-  * Test case
-  * Expected result
-  * UI action (tap, input…) 
+  * Đổi format, chuẩn hóa cấu trúc
+  * Nhóm lại thông tin liên quan đến cùng một flow
+
+* Không được:
+
+  * Sinh test case
+  * Thêm happy path / negative case / edge case
+  * Thêm expected result
+  * Thêm validation ngoài tài liệu
+  * Thêm UI action chi tiết (touch, input, swipe…)
 
 ---
 
-## ⚙️ Agent 2 – Test Scenario
+## ⚙️ Agent 2 – Test Scenario Design
 
 ### 🎯 Vai trò
 
-Sinh **test scenario ở mức logic (QA level)** từ output của Agent 1.
+**Sáng tạo / thiết kế các test case ở mức logic QA** từ mỗi flow nhận được từ Agent 1.
+
+Đây là agent chịu trách nhiệm **thinking nhiều nhất** trong pipeline.
 
 ### 📥 Input
 
-* Output của Agent 1 
+* Output của Agent 1
 
 ### 📤 Output
 
-* Danh sách test case gồm:
+* Danh sách test case (manual test scenario) gồm:
 
-  * Steps (logic)
+  * Testcase ID / name
+  * Mục tiêu kiểm thử
+  * Steps (mức logic)
   * Expected result
 
 ### 📌 Đặc điểm
 
-* Viết như manual test
-* Có:
+* Viết dưới dạng manual test scenario
+* Được phép suy luận và thiết kế:
 
   * Happy path
   * Negative case
+  * Edge case
+  * Validation case
+  * Business rule case
+
 * Không chứa:
 
-  * UI action
-  * Selector 
+  * UI action cụ thể (touch, input, swipe…)
+  * Selector kỹ thuật (text_contains, resource_id, xpath…)
 
 ---
 
-## 🤖 Agent 3 – AutoMobile YAML
+## 🤖 Agent 3 – AutoMobile YAML Generation
 
 ### 🎯 Vai trò
 
-Chuyển đổi test scenario thành **automation script có thể chạy được**.
+**Chuyển (translate) từng test case của Agent 2 thành YAML testcase hoàn chỉnh**, có thể chạy trực tiếp trên AutoMobile tool.
+
+Agent 3 không thiết kế thêm logic test mới.
 
 ### 📥 Input
 
 * Output của Agent 2
-* UI Description 
+* UI_Description
+* AutoMobile YAML spec / writing rules
 
 ### 📤 Output
 
-* File YAML test case theo chuẩn AutoMobile
+* File YAML test case theo đúng spec AutoMobile
 
 ### 📌 Đặc điểm
 
 * Mỗi step là **UI action cụ thể**
-* Mapping từ logic step → UI action 
+* Được phép sử dụng: action, selector, assertion, setup, metadata — theo đúng rule AutoMobile
+* Phải bám vào: logic test từ Agent 2, UI thực tế từ UI_Description, rule YAML từ tài liệu hướng dẫn
+* Không tự ý tạo thêm test logic ngoài scope test case đầu vào
 
 ---
 
 ## 🔄 Pipeline xử lý
 
-| Bước | Agent   | Input               | Output               |
-| ---- | ------- | ------------------- | -------------------- |
-| 1    | Agent 1 | PRD + User Flow     | Structured User Flow |
-| 2    | Agent 2 | Agent 1 Output      | Test Scenarios       |
-| 3    | Agent 3 | Agent 2 Output + UI | Automation YAML      |
+| Bước | Agent   | Vai trò chính                   | Input                                             | Output                |
+| ---- | ------- | ------------------------------- | ------------------------------------------------- | --------------------- |
+| 1    | Agent 1 | Chuẩn hóa flow từ tài liệu      | PRD + USER_FLOW                                   | Flow normalized       |
+| 2    | Agent 2 | Thiết kế test case từ từng flow | Agent 1 output                                    | Test scenarios        |
+| 3    | Agent 3 | Chuyển test case thành YAML     | Agent 2 output + UI_Description + AutoMobile spec | AutoMobile YAML       |
 
 ---
 
