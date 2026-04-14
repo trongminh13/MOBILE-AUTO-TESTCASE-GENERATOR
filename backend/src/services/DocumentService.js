@@ -3,6 +3,8 @@ const { Document } = require('../models');
 const SessionState = require('../models/SessionState');
 const supabase = require('../config/database');
 const { MAX_FILE_SIZE, SUPABASE_STORAGE_BUCKET } = require('../config/environment');
+const mammoth = require('mammoth');
+const pdfParse = require('pdf-parse');
 
 class DocumentService {
   /**
@@ -101,13 +103,39 @@ class DocumentService {
       throw new Error(`Failed to generate signed URL: ${signError.message}`);
     }
 
-    // Fetch content
+    // Fetch content as buffer
     const res = await fetch(signedData.signedUrl);
     if (!res.ok) {
       throw new Error(`Failed to download file: ${res.status} ${res.statusText}`);
     }
 
-    return await res.text();
+    const fileType = document.fileType?.toLowerCase() || '';
+    const fileName = document.fileName?.toLowerCase() || '';
+
+    console.log(`[DocumentService.getContent] fileType="${fileType}" fileName="${fileName}"`);
+
+    // DOCX: extract text via mammoth
+    if (fileType.includes('docx') || fileType.includes('wordprocessingml') || fileName.endsWith('.docx')) {
+      const arrayBuffer = await res.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      const result = await mammoth.extractRawText({ buffer });
+      console.log(`[DocumentService.getContent] mammoth extracted ${result.value.length} chars, preview: ${result.value.slice(0, 200)}`);
+      return result.value;
+    }
+
+    // PDF: extract text via pdf-parse
+    if (fileType.includes('pdf') || fileName.endsWith('.pdf')) {
+      const arrayBuffer = await res.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      const result = await pdfParse(buffer);
+      console.log(`[DocumentService.getContent] pdf-parse extracted ${result.text.length} chars`);
+      return result.text;
+    }
+
+    // Plain text / markdown
+    const text = await res.text();
+    console.log(`[DocumentService.getContent] plain text ${text.length} chars, preview: ${text.slice(0, 200)}`);
+    return text;
   }
 
   /**

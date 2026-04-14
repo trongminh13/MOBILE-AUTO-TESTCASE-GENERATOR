@@ -188,6 +188,8 @@ class WorkflowService {
 
     await Task.update(task.id, { status: 'processing' });
 
+    console.log(`[WorkflowService._runAgent1Extraction] raw_text length=${rawText.length}, preview:\n${rawText.slice(0, 500)}`);
+
     try {
       const response = await AgentService.runAgent({
         sessionId: task.id,
@@ -202,6 +204,7 @@ class WorkflowService {
       let result = '';
       let buffer = '';
       let completedData = null;
+      let agentError = null;
 
       response.data.on('data', (chunk) => {
         buffer += chunk.toString();
@@ -218,22 +221,28 @@ class WorkflowService {
             // DEBUG: Log event type
             console.log('[WorkflowService] SSE event received:', currentEvent);
           } else if (line.startsWith('data: ') && currentEvent) {
-            try {
-              const data = JSON.parse(line.slice(6));
+            if (currentEvent === 'error') {
+              // Handle error event outside try-catch so it's not swallowed
+              let errorMsg = 'Agent execution error';
+              try { errorMsg = JSON.parse(line.slice(6)).message || errorMsg; } catch (_) {}
+              console.error('[WorkflowService] Agent returned error:', errorMsg);
+              agentError = errorMsg;
+            } else {
+              try {
+                const data = JSON.parse(line.slice(6));
 
-              if (currentEvent === 'progress' && data.token) {
-                // Accumulate tokens for Agent 1 markdown output
-                result += data.token;
-              } else if (currentEvent === 'completed') {
-                // DEBUG: Log completed data keys
-                console.log('[WorkflowService] SSE completed event keys:', Object.keys(data));
-                // Agent completed - capture structured data
-                completedData = data;
-              } else if (currentEvent === 'error') {
-                throw new Error(data.message || 'Agent execution error');
+                if (currentEvent === 'progress' && data.token) {
+                  // Accumulate tokens for Agent 1 markdown output
+                  result += data.token;
+                } else if (currentEvent === 'completed') {
+                  // DEBUG: Log completed data keys
+                  console.log('[WorkflowService] SSE completed event keys:', Object.keys(data));
+                  // Agent completed - capture structured data
+                  completedData = data;
+                }
+              } catch (parseError) {
+                // Skip malformed JSON
               }
-            } catch (parseError) {
-              // Skip malformed JSON
             }
           } else if (line === '' && currentEvent) {
             // Empty line marks end of event
@@ -247,7 +256,11 @@ class WorkflowService {
           // DEBUG: Log raw completed event
           console.log('[WorkflowService] Raw completedData:', JSON.stringify(completedData, null, 2));
           console.log('[WorkflowService] Accumulated result length:', result.length);
-          
+
+          if (agentError) {
+            throw new Error(`Agent error: ${agentError}`);
+          }
+
           // Use completed data from agent (already structured)
           if (completedData) {
             console.log('[WorkflowService] Agent 1 completed with structured data:', {
@@ -315,45 +328,70 @@ class WorkflowService {
   async _runAgent2Generation(task, sourceTask) {
     await Task.update(task.id, { status: 'processing' });
 
+    const flows = (sourceTask.result?.flows || []).map(f => ({
+      name: f.flowName || f.name || 'Unknown',
+      source: f.source || '',
+      steps: f.steps || [],
+    }));
+
+    console.log(`[Agent2] Starting task=${task.id}, flows=${flows.length}`);
+    flows.forEach((f, i) => console.log(`[Agent2]   flow[${i}]: "${f.name}" (${f.steps.length} steps)`));
+
     try {
       const response = await AgentService.runAgent({
         sessionId: task.id,
         nodeTarget: 'agent_2_scenarios',
         context: {
-          flows: sourceTask.result?.flows || [],
+          flows,
           feature_name: sourceTask.result?.feature_name || 'Extracted Feature',
         },
       });
+
+      console.log(`[Agent2] SSE stream opened for task=${task.id}`);
 
       // Collect stream response - parse SSE events
       let result = '';
       let buffer = '';
       let completedData = null;
+      let agentError = null;
 
+      let chunkCount = 0;
       response.data.on('data', (chunk) => {
+        chunkCount++;
         buffer += chunk.toString();
-        
+
         const lines = buffer.split('\n');
-        buffer = lines.pop() || ''; 
-        
+        buffer = lines.pop() || '';
+
         let currentEvent = null;
-        
+
         for (const line of lines) {
           if (line.startsWith('event: ')) {
             currentEvent = line.slice(7).trim();
+            if (currentEvent !== 'progress') {
+              console.log(`[Agent2] SSE event="${currentEvent}" (chunk #${chunkCount})`);
+            }
           } else if (line.startsWith('data: ') && currentEvent) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              
-              if (currentEvent === 'progress' && data.token) {
-                result += data.token;
-              } else if (currentEvent === 'completed') {
-                completedData = data;
-              } else if (currentEvent === 'error') {
-                throw new Error(data.message || 'Agent execution error');
+            if (currentEvent === 'error') {
+              let errorMsg = 'Agent 2 execution error';
+              try { errorMsg = JSON.parse(line.slice(6)).message || errorMsg; } catch (_) {}
+              console.error(`[Agent2] ERROR from agent: ${errorMsg}`);
+              agentError = errorMsg;
+            } else {
+              try {
+                const data = JSON.parse(line.slice(6));
+                if (currentEvent === 'progress') {
+                  // Log meaningful progress messages (not raw tokens)
+                  const msg = data.status || data.step || data.log || '';
+                  if (msg && !data.token) console.log(`[Agent2] progress: ${msg}`);
+                  if (data.token) result += data.token;
+                } else if (currentEvent === 'completed') {
+                  console.log(`[Agent2] completed — scenarios=${data.scenarios?.length ?? 0}, feature="${data.feature_name}"`);
+                  completedData = data;
+                }
+              } catch (parseError) {
+                // Skip malformed JSON
               }
-            } catch (parseError) {
-              // Skip malformed JSON
             }
           } else if (line === '' && currentEvent) {
             currentEvent = null;
@@ -362,46 +400,54 @@ class WorkflowService {
       });
 
       response.data.on('end', async () => {
+        console.log(`[Agent2] Stream ended — chunks=${chunkCount}, agentError=${agentError}, hasCompleted=${!!completedData}`);
         try {
+          if (agentError) {
+            throw new Error(`Agent error: ${agentError}`);
+          }
           if (!completedData && (!result || result.trim().length === 0)) {
             throw new Error('Agent returned empty result');
           }
-          
+
           const finalScenarios = completedData?.scenarios || [];
           const featureName = completedData?.feature_name || sourceTask.result?.feature_name || 'Unknown';
           const markdown = completedData?.markdown || result;
 
-          await Task.update(task.id, {
-            result: { 
-                scenarios: finalScenarios,
-                feature_name: featureName,
-                markdown: markdown
-            },
-            status: 'completed',
-          });
+          console.log(`[Agent2] Saving ${finalScenarios.length} scenarios to task=${task.id}`);
 
-          // Save testcases to database
+          // Save testcases FIRST before marking completed,
+          // so frontend fetch doesn't get empty array
           if (finalScenarios.length > 0) {
             for (const scenario of finalScenarios) {
               await Testcase.create({
                 id: uuidv4(),
                 taskId: task.id,
-                featureName: featureName,
-                flowName: scenario.name || 'Unnamed Scenario',
-                scenarioData: scenario, // Store the whole structured scenario
+                featureName: scenario.feature_name || featureName,
+                flowName: scenario.flow_name || scenario.name || 'Unnamed Scenario',
+                scenarioData: scenario,
               });
             }
+            console.log(`[Agent2] Saved ${finalScenarios.length} testcases for task=${task.id}`);
+          } else {
+            console.warn(`[Agent2] No scenarios returned — task=${task.id}, completedData keys: ${Object.keys(completedData || {}).join(', ')}`);
           }
-        } catch (parseError) {
-          console.error('[WorkflowService] Agent 2 Save Error:', parseError);
+
+          // Mark completed AFTER testcases are persisted
           await Task.update(task.id, {
-            error: `Failed to parse agent response: ${parseError.message}`,
+            result: { scenarios: finalScenarios, feature_name: featureName, markdown },
+            status: 'completed',
+          });
+        } catch (parseError) {
+          console.error(`[Agent2] Save error for task=${task.id}:`, parseError.message);
+          await Task.update(task.id, {
+            error: `Failed to save agent response: ${parseError.message}`,
             status: 'failed',
           });
         }
       });
 
       response.data.on('error', async (error) => {
+        console.error(`[Agent2] Stream error for task=${task.id}:`, error.message);
         await Task.update(task.id, {
           status: 'failed',
           error: `Stream error: ${error.message}`,

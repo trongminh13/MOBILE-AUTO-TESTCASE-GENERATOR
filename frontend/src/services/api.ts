@@ -408,7 +408,11 @@ export function subscribeTaskSSE(
     es.close();
   });
 
-  es.onerror = () => {
+  es.onerror = (raw) => {
+    // Only fire user error handler when connection is truly closed (not reconnecting)
+    if (es.readyState === EventSource.CLOSED) {
+      handlers.onError?.({ event: 'error', data: { message: 'SSE connection closed unexpectedly' } });
+    }
     es.close();
   };
 
