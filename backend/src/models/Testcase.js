@@ -24,11 +24,11 @@ class TestcaseModel {
   }
 
   /**
-   * Bulk create new testcase records
+   * Bulk create new testcase in records
    */
   static async bulkCreate(dataArray) {
     if (!dataArray || dataArray.length === 0) return [];
-    
+
     const payload = dataArray.map(data => ({
       id: data.id,
       task_id: data.taskId,
