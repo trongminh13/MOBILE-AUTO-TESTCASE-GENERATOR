@@ -24,6 +24,31 @@ class TestcaseModel {
   }
 
   /**
+   * Bulk create new testcase records
+   */
+  static async bulkCreate(dataArray) {
+    if (!dataArray || dataArray.length === 0) return [];
+    
+    const payload = dataArray.map(data => ({
+      id: data.id,
+      task_id: data.taskId,
+      feature_name: data.featureName,
+      flow_name: data.flowName,
+      scenario_data: data.scenarioData,
+      automation_yaml: data.automationYaml,
+      yaml_filename: data.yamlFilename,
+    }));
+
+    const { data: records, error } = await supabase
+      .from('testcases')
+      .insert(payload)
+      .select();
+
+    if (error) throw error;
+    return (records || []).map(row => this._map(row));
+  }
+
+  /**
    * Find testcases by task ID
    */
   static async findByTaskId(taskId) {
