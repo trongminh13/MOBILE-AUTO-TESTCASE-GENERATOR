@@ -36,6 +36,7 @@ You MUST:
 - Generate multiple test cases per flow (at least 1 Happy, 1 Negative)
 - Cover boundary values and validation rules
 - Steps must be logical and human-readable
+- LIMIT to maximum 3-4 scenarios per flow (1 Happy, 1-2 Negative/Edge, 1 UI if applicable)
 
 You MUST NOT:
 - Use UI implementation details (selectors, IDs, xpaths)
