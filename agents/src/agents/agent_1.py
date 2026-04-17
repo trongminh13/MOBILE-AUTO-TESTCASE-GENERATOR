@@ -61,12 +61,12 @@ def _build_prompt_for_feature(feature_name: str, feature_content: str, prompt_pr
 def _get_llm(model: str | None = None) -> ChatOpenAI:
     """Create the LLM instance."""
     model_name = model or os.getenv("DEFAULT_MODEL", "kr/claude-sonnet-4.5")
-    api_base = os.getenv("OPENAI_API_BASE")
+    api_base = os.getenv("OPENAI_API_BASE") or None  # treat empty string as unset
     return ChatOpenAI(
         model=model_name,
         temperature=0.2,
         api_key=os.getenv("OPENAI_API_KEY", ""),
-        base_url=api_base if api_base else None,
+        base_url=api_base,
     )
 
 
