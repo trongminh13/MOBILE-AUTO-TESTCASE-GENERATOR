@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { TopBar } from '@/components/layout/TopBar';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
-import type { DocumentItem, SessionState } from '@/services/api';
 
 // =============================================================================
 // Types
@@ -54,8 +53,10 @@ function groupFlowsByFeature(flows: ParsedFlow[]): FlowGroup[] {
 export const FlowAnalysis: React.FC = () => {
   const {
     documents,
+    currentProjectId,
     documentsLoading,
     fetchDocuments,
+    fetchTree,
     currentTaskId,
     taskStatus,
     taskResult,
@@ -65,6 +66,7 @@ export const FlowAnalysis: React.FC = () => {
     sseTokenCount,
     sseStartTime,
     runExtractFlows,
+    setCurrentProject,
     setTaskResult,
     setCurrentTaskId,
   } = useAppStore();
@@ -74,6 +76,10 @@ export const FlowAnalysis: React.FC = () => {
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const scopedDocuments = useMemo(
+    () => documents.filter((d) => !currentProjectId || d.project_id === currentProjectId),
+    [documents, currentProjectId]
+  );
 
   // Update elapsed time every second while streaming
   useEffect(() => {
@@ -91,12 +97,16 @@ export const FlowAnalysis: React.FC = () => {
 
   // Load documents and session state on mount
   useEffect(() => {
-    fetchDocuments();
+    fetchTree();
     
     // Load session state
     api.getSessionState('flow_analysis').then((session) => {
       if (session) {
         console.log('[FlowAnalysis] Loaded session state:', session);
+
+        if (session.metadata?.projectId) {
+          setCurrentProject(session.metadata.projectId);
+        }
         
         // Auto-select documents from session
         if (session.selectedDocIds && session.selectedDocIds.length > 0) {
@@ -109,13 +119,17 @@ export const FlowAnalysis: React.FC = () => {
             if (task && task.result && task.status === 'completed') {
               console.log('[FlowAnalysis] Setting task result from session');
               setTaskResult(task.result as unknown as Record<string, unknown>);
-              setCurrentTaskId(task.id);
+              setCurrentTaskId(task.task_id);
             }
           }).catch(() => { /* Task not found, will clear session */ });
         }
       }
     }).catch(() => { /* No session state, continue with empty state */ });
   }, []);
+
+  useEffect(() => {
+    fetchDocuments(currentProjectId ?? undefined);
+  }, [currentProjectId]);
 
   // Load parsed result from DB when task completes
   const parsedFlows: ParsedFlow[] = (() => {
@@ -147,7 +161,7 @@ export const FlowAnalysis: React.FC = () => {
   useEffect(() => {
     if (taskResult && selectedDocIds.length > 0) {
       // Check if all selected docs still exist
-      const existingDocIds = documents.map(d => d.document_id);
+      const existingDocIds = scopedDocuments.map(d => d.document_id);
       const missingDocs = selectedDocIds.filter(id => !existingDocIds.includes(id));
       
       if (missingDocs.length > 0) {
@@ -163,7 +177,7 @@ export const FlowAnalysis: React.FC = () => {
         }
       }
     }
-  }, [documents, taskResult, selectedDocIds]);
+  }, [scopedDocuments, taskResult, selectedDocIds]);
 
   const flowGroups = groupFlowsByFeature(parsedFlows);
 
@@ -333,13 +347,13 @@ export const FlowAnalysis: React.FC = () => {
                 </div>
               )}
 
-              {!documentsLoading && documents.length === 0 && (
+              {!documentsLoading && scopedDocuments.length === 0 && (
                 <div className="text-center py-4 text-on-surface-variant opacity-60 text-xs">
                   Chưa có tài liệu nào
                 </div>
               )}
 
-              {documents.map((doc) => {
+              {scopedDocuments.map((doc) => {
                 const isSelected = selectedDocIds.includes(doc.document_id);
                 return (
                   <label

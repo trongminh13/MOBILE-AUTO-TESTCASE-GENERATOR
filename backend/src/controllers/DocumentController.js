@@ -14,13 +14,16 @@ class DocumentController {
         });
       }
 
+      const projectId = req.body.project_id;
       const folderId = req.body.folder_id || null;
-      const document = await DocumentService.uploadFile(req.file, folderId);
+      const document = await DocumentService.uploadFile(req.file, projectId, folderId);
 
       return res.status(201).json({
         status: 'success',
         data: {
           document_id: document.id,
+          project_id: document.projectId,
+          folder_id: document.folderId,
           file_name: document.fileName,
           file_type: document.fileType,
         },
@@ -50,6 +53,8 @@ class DocumentController {
         status: 'success',
         data: {
           document_id: document.id,
+          project_id: document.projectId,
+          folder_id: document.folderId,
           file_name: document.fileName,
           file_type: document.fileType,
           file_size: document.fileSize,
@@ -69,15 +74,19 @@ class DocumentController {
   async list(req, res, next) {
     try {
       const { limit, offset } = req.query;
+      const { project_id: projectId } = req.query;
       const result = await DocumentService.getAllDocuments({
         limit: parseInt(limit, 10) || 50,
         offset: parseInt(offset, 10) || 0,
+        projectId: projectId || undefined,
       });
 
       return res.json({
         status: 'success',
         data: result.rows.map((doc) => ({
           document_id: doc.id,
+          project_id: doc.projectId,
+          folder_id: doc.folderId,
           file_name: doc.fileName,
           file_type: doc.fileType,
           file_size: doc.fileSize,
@@ -126,6 +135,63 @@ class DocumentController {
       return res.json({
         status: 'success',
         message: 'Document deleted successfully',
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Rename a document
+   * PATCH /api/v1/documents/:id
+   */
+  async rename(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { file_name: fileName } = req.body;
+      const doc = await DocumentService.renameDocument(id, fileName);
+      return res.json({
+        status: 'success',
+        data: {
+          document_id: doc.id,
+          project_id: doc.projectId,
+          folder_id: doc.folderId,
+          file_name: doc.fileName,
+          file_type: doc.fileType,
+          file_size: doc.fileSize,
+          status: doc.status,
+          created_at: doc.createdAt,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Move a document to another folder/project
+   * PATCH /api/v1/documents/:id/move
+   */
+  async move(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { project_id: projectId, folder_id: folderId } = req.body;
+      const doc = await DocumentService.moveDocument(id, {
+        projectId,
+        folderId: folderId || null,
+      });
+      return res.json({
+        status: 'success',
+        data: {
+          document_id: doc.id,
+          project_id: doc.projectId,
+          folder_id: doc.folderId,
+          file_name: doc.fileName,
+          file_type: doc.fileType,
+          file_size: doc.fileSize,
+          status: doc.status,
+          created_at: doc.createdAt,
+        },
       });
     } catch (error) {
       next(error);

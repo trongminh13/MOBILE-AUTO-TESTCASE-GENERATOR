@@ -2,9 +2,10 @@ import { create } from 'zustand';
 import * as api from '@/services/api';
 import type {
   DocumentItem,
+  FolderItem,
+  ProjectItem,
   TaskItem,
   TaskStatus,
-  SSEEvent,
   UnknownResolution,
 } from '@/services/api';
 
@@ -15,6 +16,9 @@ import type {
 interface AppState {
   // --- Documents ---
   documents: DocumentItem[];
+  projects: ProjectItem[];
+  folders: FolderItem[];
+  currentProjectId: string | null;
   currentDocumentId: string | null;
   documentsLoading: boolean;
 
@@ -35,11 +39,13 @@ interface AppState {
   activeTab: string;
 
   // --- Actions: Documents ---
-  fetchDocuments: () => Promise<void>;
+  fetchDocuments: (projectId?: string | null) => Promise<void>;
+  fetchTree: () => Promise<void>;
+  setCurrentProject: (id: string | null) => void;
   setCurrentDocument: (id: string | null) => void;
 
   // --- Actions: Workflows ---
-  runExtractFlows: (documentId: string) => Promise<void>;
+  runExtractFlows: (documentIds: string[]) => Promise<void>;
   runGenerateTestcases: (sourceTaskId: string) => Promise<void>;
   runGenerateAutomation: (sourceTaskId: string) => Promise<void>;
   resolveUnknowns: (resolutions: UnknownResolution[]) => Promise<void>;
@@ -50,7 +56,7 @@ interface AppState {
 
   // --- Actions: Task result ---
   setTaskResult: (result: Record<string, unknown>) => void;
-  setCurrentTaskId: (taskId: string) => void;
+  setCurrentTaskId: (taskId: string | null) => void;
   fetchTaskResult: (taskId: string) => Promise<void>;
   clearTaskState: () => void;
 
@@ -71,6 +77,9 @@ let sseAbort: AbortController | null = null;
 export const useAppStore = create<AppState>((set, get) => ({
   // --- Initial state ---
   documents: [],
+  projects: [],
+  folders: [],
+  currentProjectId: localStorage.getItem('currentProjectId'),
   currentDocumentId: null,
   documentsLoading: false,
 
@@ -89,14 +98,44 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   // --- Documents ---
 
-  fetchDocuments: async () => {
+  fetchDocuments: async (projectId) => {
+    const targetProjectId = projectId ?? get().currentProjectId;
     set({ documentsLoading: true });
     try {
-      const res = await api.listDocuments();
+      const res = await api.listDocuments({ projectId: targetProjectId ?? undefined });
       set({ documents: res.data, documentsLoading: false });
     } catch {
       set({ documentsLoading: false });
     }
+  },
+
+  fetchTree: async () => {
+    set({ documentsLoading: true });
+    try {
+      const res = await api.getDocumentTree();
+      const projectId = get().currentProjectId || res.data.projects[0]?.project_id || null;
+      if (projectId) {
+        localStorage.setItem('currentProjectId', projectId);
+      }
+      set({
+        projects: res.data.projects,
+        folders: res.data.folders,
+        currentProjectId: projectId,
+        documents: res.data.documents,
+        documentsLoading: false,
+      });
+    } catch {
+      set({ documentsLoading: false });
+    }
+  },
+
+  setCurrentProject: (id) => {
+    if (id) {
+      localStorage.setItem('currentProjectId', id);
+    } else {
+      localStorage.removeItem('currentProjectId');
+    }
+    set({ currentProjectId: id });
   },
 
   setCurrentDocument: (id) => set({ currentDocumentId: id }),
@@ -114,6 +153,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         metadata: {
           lastRunAt: new Date().toISOString(),
           docCount: documentIds.length,
+          projectId: get().currentProjectId || undefined,
         },
       });
     } catch (e) {

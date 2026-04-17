@@ -16,6 +16,8 @@ const upload = multer({
 // Routes
 router.post('/upload', upload.single('file'), DocumentController.upload.bind(DocumentController));
 router.get('/', DocumentController.list.bind(DocumentController));
+router.patch('/:id/move', DocumentController.move.bind(DocumentController));
+router.patch('/:id', DocumentController.rename.bind(DocumentController));
 router.get('/:id/preview', DocumentController.getPreviewUrl.bind(DocumentController));
 router.get('/:id', DocumentController.getById.bind(DocumentController));
 router.delete('/:id', DocumentController.delete.bind(DocumentController));

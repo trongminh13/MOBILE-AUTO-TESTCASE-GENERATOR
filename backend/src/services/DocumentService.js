@@ -1,26 +1,47 @@
 const { v4: uuidv4 } = require('uuid');
-const { Document } = require('../models');
+const { Document, Project, Folder } = require('../models');
 const SessionState = require('../models/SessionState');
 const supabase = require('../config/database');
 const { MAX_FILE_SIZE, SUPABASE_STORAGE_BUCKET } = require('../config/environment');
 const mammoth = require('mammoth');
 const pdfParse = require('pdf-parse');
+const { ApiError } = require('../middleware/errorHandler');
 
 class DocumentService {
   /**
    * Upload file to Supabase Storage and create document record
    * @param {Object} file - Multer file object
+   * @param {string} projectId
    * @param {string|null} folderId - Optional folder ID
    * @returns {Promise<Object>} Document record
    */
-  async uploadFile(file, folderId = null) {
+  async uploadFile(file, projectId, folderId = null) {
+    if (!projectId) {
+      throw new ApiError(400, 'project_id is required');
+    }
+
     if (file.size > MAX_FILE_SIZE) {
       throw new Error(`File size exceeds maximum allowed size of ${MAX_FILE_SIZE / 1024 / 1024}MB`);
     }
 
+    const project = await Project.findById(projectId);
+    if (!project) {
+      throw new ApiError(404, 'Project not found');
+    }
+
+    if (folderId) {
+      const folder = await Folder.findById(folderId);
+      if (!folder) {
+        throw new ApiError(404, 'Folder not found');
+      }
+      if (folder.projectId !== projectId) {
+        throw new ApiError(400, 'folder_id does not belong to project_id');
+      }
+    }
+
     const documentId = uuidv4();
     const extension = file.originalname.split('.').pop();
-    const storagePath = `${folderId || 'root'}/${documentId}.${extension}`;
+    const storagePath = `${projectId}/${folderId || 'root'}/${documentId}.${extension}`;
 
     // Upload to Supabase Storage
     const { error: uploadError } = await supabase
@@ -38,6 +59,7 @@ class DocumentService {
     // Create document record
     const document = await Document.create({
       id: documentId,
+      projectId,
       fileName: file.originalname,
       fileType: file.mimetype,
       filePath: storagePath,
@@ -158,8 +180,73 @@ class DocumentService {
    * @returns {Promise<Object>} List of documents with count
    */
   async getAllDocuments(options = {}) {
-    const { limit = 50, offset = 0 } = options;
-    return Document.list({ limit, offset });
+    const { limit = 50, offset = 0, projectId } = options;
+    return Document.list({ limit, offset, projectId });
+  }
+
+  async renameDocument(documentId, fileName) {
+    const document = await Document.findById(documentId);
+    if (!document) {
+      throw new ApiError(404, 'Document not found');
+    }
+    if (!fileName || !fileName.trim()) {
+      throw new ApiError(400, 'file_name is required');
+    }
+    return Document.rename(documentId, fileName.trim());
+  }
+
+  async moveDocument(documentId, { projectId, folderId }) {
+    const document = await Document.findById(documentId);
+    if (!document) {
+      throw new ApiError(404, 'Document not found');
+    }
+
+    const targetProjectId = projectId || document.projectId;
+    if (!targetProjectId) {
+      throw new ApiError(400, 'project_id is required');
+    }
+
+    const project = await Project.findById(targetProjectId);
+    if (!project) {
+      throw new ApiError(404, 'Project not found');
+    }
+
+    if (folderId) {
+      const folder = await Folder.findById(folderId);
+      if (!folder) {
+        throw new ApiError(404, 'Folder not found');
+      }
+      if (folder.projectId !== targetProjectId) {
+        throw new ApiError(400, 'folder_id does not belong to project_id');
+      }
+    }
+
+    const extension = document.filePath.includes('.') ? document.filePath.split('.').pop() : '';
+    const newStoragePath = `${targetProjectId}/${folderId || 'root'}/${document.id}${extension ? `.${extension}` : ''}`;
+
+    // copy + remove to simulate move in Supabase storage
+    if (document.filePath !== newStoragePath) {
+      const { error: copyError } = await supabase
+        .storage
+        .from(SUPABASE_STORAGE_BUCKET)
+        .copy(document.filePath, newStoragePath);
+
+      if (copyError) {
+        throw new Error(`Failed to move file: ${copyError.message}`);
+      }
+
+      await supabase
+        .storage
+        .from(SUPABASE_STORAGE_BUCKET)
+        .remove([document.filePath]);
+    }
+
+    await Document.move(documentId, {
+      projectId: targetProjectId,
+      folderId: folderId || null,
+    });
+
+    return Document.update(documentId, { file_path: newStoragePath });
   }
 
   /**
