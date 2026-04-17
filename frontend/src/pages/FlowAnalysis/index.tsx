@@ -158,14 +158,14 @@ function FlowDocTreeNode({
   return (
     <div
       style={style}
-      className={`flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-colors ${
+      className={`grid grid-cols-[16px_18px_1fr] items-center gap-2 h-full rounded-lg px-2 text-xs border transition-colors ${
         node.isSelected ? 'bg-primary/10 border-primary/30' : 'border-transparent hover:bg-surface-container'
       }`}
     >
       {!isFile ? (
         <button
           type="button"
-          className="w-4 h-4 flex items-center justify-center text-on-surface-variant"
+          className="w-4 h-4 flex items-center justify-center text-on-surface-variant shrink-0"
           onClick={(e) => {
             e.stopPropagation();
             node.toggle();
@@ -176,28 +176,32 @@ function FlowDocTreeNode({
           </span>
         </button>
       ) : (
-        <span className="w-4 h-4" />
+        <span className="w-4 h-4 shrink-0" />
       )}
 
       {isFile && docId ? (
-        <input
-          type="checkbox"
-          checked={isChecked}
-          onChange={() => onToggleDoc(docId)}
-          onClick={(e) => e.stopPropagation()}
-          className="accent-primary w-3.5 h-3.5 rounded"
-        />
+        <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
+          <input
+            type="checkbox"
+            checked={isChecked}
+            onChange={() => onToggleDoc(docId)}
+            onClick={(e) => e.stopPropagation()}
+            className="accent-primary w-3.5 h-3.5 rounded"
+          />
+        </div>
       ) : (
-        <span className="w-3.5 h-3.5" />
+        <span className="w-[18px] h-[18px] block shrink-0" />
       )}
 
-      <span className={`material-symbols-outlined text-base ${iconClass}`}>{icon}</span>
-      <span className="truncate">{data.name}</span>
-      {isFile && (
-        <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant uppercase">
-          File
-        </span>
-      )}
+      <div className="flex items-center gap-2 min-w-0">
+        <span className={`material-symbols-outlined text-base ${iconClass} shrink-0`}>{icon}</span>
+        <span className="truncate">{data.name}</span>
+        {isFile && (
+          <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant uppercase shrink-0">
+            File
+          </span>
+        )}
+      </div>
     </div>
   );
 }
