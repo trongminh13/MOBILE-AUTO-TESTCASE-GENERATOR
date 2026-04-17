@@ -74,7 +74,7 @@ class SessionStateModel {
     const { error } = await supabase
       .from('session_states')
       .delete()
-      .eq('page', 'flow_analysis');
+      .eq('page', page);
 
     if (error) throw error;
     return true;

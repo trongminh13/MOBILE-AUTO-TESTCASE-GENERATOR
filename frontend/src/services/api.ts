@@ -33,6 +33,8 @@ export interface UploadDocumentResponse {
 
 export interface DocumentItem {
   document_id: string;
+  project_id: string;
+  folder_id?: string | null;
   file_name: string;
   file_type: string;
   file_size: number;
@@ -40,10 +42,46 @@ export interface DocumentItem {
   created_at: string;
 }
 
+export interface ProjectItem {
+  project_id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FolderItem {
+  folder_id: string;
+  project_id: string;
+  parent_id: string | null;
+  name: string;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ListDocumentsResponse {
   status: 'success';
   data: DocumentItem[];
   total: number;
+}
+
+export interface ListProjectsResponse {
+  status: 'success';
+  data: ProjectItem[];
+}
+
+export interface ListFoldersResponse {
+  status: 'success';
+  data: FolderItem[];
+}
+
+export interface TreeResponse {
+  status: 'success';
+  data: {
+    projects: ProjectItem[];
+    folders: FolderItem[];
+    documents: DocumentItem[];
+  };
 }
 
 // --- Tasks / Workflows ---
@@ -181,10 +219,12 @@ export type SSEEvent = SSEProgressEvent | SSECompletedEvent | SSEErrorEvent;
  */
 export async function uploadDocument(
   file: File,
+  projectId: string,
   folderId?: string
 ): Promise<UploadDocumentResponse> {
   const formData = new FormData();
   formData.append('file', file);
+  formData.append('project_id', projectId);
   if (folderId) formData.append('folder_id', folderId);
 
   const { data } = await api.post<UploadDocumentResponse>(
@@ -200,10 +240,14 @@ export async function uploadDocument(
  * GET /api/v1/documents
  */
 export async function listDocuments(
-  params?: { limit?: number; offset?: number }
+  params?: { limit?: number; offset?: number; projectId?: string }
 ): Promise<ListDocumentsResponse> {
   const { data } = await api.get<ListDocumentsResponse>('/documents', {
-    params: { limit: params?.limit ?? 50, offset: params?.offset ?? 0 },
+    params: {
+      limit: params?.limit ?? 50,
+      offset: params?.offset ?? 0,
+      project_id: params?.projectId,
+    },
   });
   return data;
 }
@@ -229,12 +273,117 @@ export async function deleteDocument(documentId: string): Promise<void> {
   await api.delete(`/documents/${documentId}`);
 }
 
+export async function renameDocument(
+  documentId: string,
+  fileName: string
+): Promise<{ status: string; data: DocumentItem }> {
+  const { data } = await api.patch<{ status: string; data: DocumentItem }>(
+    `/documents/${documentId}`,
+    { file_name: fileName }
+  );
+  return data;
+}
+
+export async function moveDocument(
+  documentId: string,
+  payload: { project_id?: string; folder_id?: string | null }
+): Promise<{ status: string; data: DocumentItem }> {
+  const { data } = await api.patch<{ status: string; data: DocumentItem }>(
+    `/documents/${documentId}/move`,
+    payload
+  );
+  return data;
+}
+
+// --- Projects / Folders / Tree ---
+
+export async function listProjects(): Promise<ListProjectsResponse> {
+  const { data } = await api.get<ListProjectsResponse>('/projects');
+  return data;
+}
+
+export async function createProject(name: string): Promise<{ status: string; data: ProjectItem }> {
+  const { data } = await api.post<{ status: string; data: ProjectItem }>('/projects', { name });
+  return data;
+}
+
+export async function renameProject(
+  projectId: string,
+  name: string
+): Promise<{ status: string; data: ProjectItem }> {
+  const { data } = await api.patch<{ status: string; data: ProjectItem }>(
+    `/projects/${projectId}`,
+    { name }
+  );
+  return data;
+}
+
+export async function deleteProject(projectId: string): Promise<void> {
+  await api.delete(`/projects/${projectId}`);
+}
+
+export async function listFolders(projectId: string): Promise<ListFoldersResponse> {
+  const { data } = await api.get<ListFoldersResponse>('/folders', {
+    params: { project_id: projectId },
+  });
+  return data;
+}
+
+export async function createFolder(payload: {
+  project_id: string;
+  parent_id?: string | null;
+  name: string;
+}): Promise<{ status: string; data: FolderItem }> {
+  const { data } = await api.post<{ status: string; data: FolderItem }>('/folders', payload);
+  return data;
+}
+
+export async function renameFolder(
+  folderId: string,
+  name: string
+): Promise<{ status: string; data: FolderItem }> {
+  const { data } = await api.patch<{ status: string; data: FolderItem }>(
+    `/folders/${folderId}`,
+    { name }
+  );
+  return data;
+}
+
+export async function moveFolder(
+  folderId: string,
+  payload: { project_id?: string; parent_id?: string | null; sort_order?: number }
+): Promise<{ status: string; data: FolderItem }> {
+  const { data } = await api.patch<{ status: string; data: FolderItem }>(
+    `/folders/${folderId}/move`,
+    payload
+  );
+  return data;
+}
+
+export async function deleteFolder(folderId: string): Promise<void> {
+  await api.delete(`/folders/${folderId}`);
+}
+
+export async function getDocumentTree(): Promise<TreeResponse> {
+  const { data } = await api.get<TreeResponse>('/tree');
+  return data;
+}
+
 // --- Document Preview ---
 
 export interface DocumentPreviewResponse {
   status: 'success';
   data: {
     url: string;
+    file_type: string;
+    file_name: string;
+  };
+}
+
+export interface DocumentContentResponse {
+  status: 'success';
+  data: {
+    content: string;
     file_type: string;
     file_name: string;
   };
@@ -249,6 +398,15 @@ export async function getDocumentPreview(
 ): Promise<DocumentPreviewResponse> {
   const { data } = await api.get<DocumentPreviewResponse>(
     `/documents/${documentId}/preview`
+  );
+  return data;
+}
+
+export async function getDocumentContent(
+  documentId: string
+): Promise<DocumentContentResponse> {
+  const { data } = await api.get<DocumentContentResponse>(
+    `/documents/${documentId}/content`
   );
   return data;
 }
@@ -491,6 +649,7 @@ export interface SessionState {
     flowCount?: number;
     featureCount?: number;
     docCount?: number;
+    projectId?: string;
   };
   createdAt: string;
   updatedAt: string;

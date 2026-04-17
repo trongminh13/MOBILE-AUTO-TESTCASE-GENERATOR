@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Tree, type NodeRendererProps } from 'react-arborist';
 import { TopBar } from '@/components/layout/TopBar';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
-import type { DocumentItem, SessionState } from '@/services/api';
+import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
 
 // =============================================================================
 // Types
@@ -22,6 +23,18 @@ interface ParsedAgent1Result {
 interface FlowGroup {
   featureName: string;
   flows: ParsedFlow[];
+}
+
+type TreeNodeType = 'project' | 'folder' | 'file';
+
+interface FlowTreeNode {
+  id: string;
+  type: TreeNodeType;
+  name: string;
+  projectId: string;
+  folderId?: string | null;
+  document?: DocumentItem;
+  children?: FlowTreeNode[];
 }
 
 // =============================================================================
@@ -47,6 +60,152 @@ function groupFlowsByFeature(flows: ParsedFlow[]): FlowGroup[] {
   }));
 }
 
+function makeNodeId(type: TreeNodeType, id: string) {
+  return `${type}:${id}`;
+}
+
+function buildTree(projects: ProjectItem[], folders: FolderItem[], docs: DocumentItem[]): FlowTreeNode[] {
+  const folderByParent = new Map<string | null, FolderItem[]>();
+  const docsByFolder = new Map<string | null, DocumentItem[]>();
+
+  folders.forEach((f) => {
+    const key = f.parent_id ?? null;
+    const list = folderByParent.get(key) ?? [];
+    list.push(f);
+    folderByParent.set(key, list);
+  });
+
+  docs.forEach((d) => {
+    const key = d.folder_id ?? null;
+    const list = docsByFolder.get(key) ?? [];
+    list.push(d);
+    docsByFolder.set(key, list);
+  });
+
+  const buildFolder = (folder: FolderItem): FlowTreeNode => {
+    const childFolders = (folderByParent.get(folder.folder_id) ?? []).map(buildFolder);
+    const childFiles = (docsByFolder.get(folder.folder_id) ?? []).map((doc) => ({
+      id: makeNodeId('file', doc.document_id),
+      type: 'file' as const,
+      name: doc.file_name,
+      projectId: doc.project_id,
+      folderId: doc.folder_id ?? null,
+      document: doc,
+    }));
+
+    return {
+      id: makeNodeId('folder', folder.folder_id),
+      type: 'folder',
+      name: folder.name,
+      projectId: folder.project_id,
+      folderId: folder.folder_id,
+      children: [...childFolders, ...childFiles],
+    };
+  };
+
+  return projects.map((project) => {
+    const rootFolders = folders
+      .filter((f) => f.project_id === project.project_id && !f.parent_id)
+      .map(buildFolder);
+
+    const rootFiles = docs
+      .filter((d) => d.project_id === project.project_id && !d.folder_id)
+      .map((doc) => ({
+        id: makeNodeId('file', doc.document_id),
+        type: 'file' as const,
+        name: doc.file_name,
+        projectId: doc.project_id,
+        folderId: null,
+        document: doc,
+      }));
+
+    return {
+      id: makeNodeId('project', project.project_id),
+      type: 'project' as const,
+      name: project.name,
+      projectId: project.project_id,
+      children: [...rootFolders, ...rootFiles],
+    };
+  });
+}
+
+function FlowDocTreeNode({
+  node,
+  style,
+  selectedDocIds,
+  onToggleDoc,
+}: NodeRendererProps<FlowTreeNode> & {
+  selectedDocIds: string[];
+  onToggleDoc: (docId: string) => void;
+}) {
+  const data = node.data;
+  const isFile = data.type === 'file';
+  const docId = data.document?.document_id;
+  const isChecked = !!docId && selectedDocIds.includes(docId);
+
+  const icon = data.type === 'project'
+    ? 'workspaces'
+    : data.type === 'folder'
+      ? (node.isOpen ? 'folder_open' : 'folder')
+      : 'description';
+
+  const iconClass = data.type === 'project'
+    ? 'text-indigo-600'
+    : data.type === 'folder'
+      ? 'text-amber-600'
+      : 'text-primary';
+
+  return (
+    <div
+      style={style}
+      className={`grid grid-cols-[16px_18px_1fr] items-center gap-2 h-full rounded-lg px-2 text-xs border transition-colors cursor-pointer select-none ${
+        node.isSelected ? 'bg-primary/10 border-primary/30' : 'border-transparent hover:bg-surface-container'
+      }`}
+    >
+      {!isFile ? (
+        <button
+          type="button"
+          className="w-4 h-4 flex items-center justify-center text-on-surface-variant shrink-0"
+          onClick={(e) => {
+            e.stopPropagation();
+            node.toggle();
+          }}
+        >
+          <span className={`material-symbols-outlined text-sm transition-transform duration-200 ${node.isOpen ? 'rotate-0' : '-rotate-90'}`}>
+            expand_more
+          </span>
+        </button>
+      ) : (
+        <span className="w-4 h-4 shrink-0" />
+      )}
+
+      {isFile && docId ? (
+        <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
+          <input
+            type="checkbox"
+            checked={isChecked}
+            onChange={() => onToggleDoc(docId)}
+            onClick={(e) => e.stopPropagation()}
+            className="accent-primary w-3.5 h-3.5 rounded"
+          />
+        </div>
+      ) : (
+        <span className="w-[18px] h-[18px] block shrink-0" />
+      )}
+
+      <div className="flex items-center gap-2 min-w-0">
+        <span className={`material-symbols-outlined text-base ${iconClass} shrink-0`}>{icon}</span>
+        <span className="truncate">{data.name}</span>
+        {isFile && (
+          <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant uppercase shrink-0">
+            File
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // =============================================================================
 // Component
 // =============================================================================
@@ -54,8 +213,12 @@ function groupFlowsByFeature(flows: ParsedFlow[]): FlowGroup[] {
 export const FlowAnalysis: React.FC = () => {
   const {
     documents,
+    projects,
+    folders,
+    currentProjectId,
     documentsLoading,
     fetchDocuments,
+    fetchTree,
     currentTaskId,
     taskStatus,
     taskResult,
@@ -65,6 +228,7 @@ export const FlowAnalysis: React.FC = () => {
     sseTokenCount,
     sseStartTime,
     runExtractFlows,
+    setCurrentProject,
     setTaskResult,
     setCurrentTaskId,
   } = useAppStore();
@@ -74,6 +238,25 @@ export const FlowAnalysis: React.FC = () => {
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [selectedTreeNodeId, setSelectedTreeNodeId] = useState<string | null>(null);
+  const treeContainerRef = useRef<HTMLDivElement>(null);
+  const [treeHeight, setTreeHeight] = useState(460);
+  const scopedDocuments = useMemo(
+    () => documents.filter((d) => !currentProjectId || d.project_id === currentProjectId),
+    [documents, currentProjectId]
+  );
+  const scopedProjects = useMemo(
+    () => projects.filter((p) => !currentProjectId || p.project_id === currentProjectId),
+    [projects, currentProjectId]
+  );
+  const scopedFolders = useMemo(
+    () => folders.filter((f) => !currentProjectId || f.project_id === currentProjectId),
+    [folders, currentProjectId]
+  );
+  const treeData = useMemo(
+    () => buildTree(scopedProjects, scopedFolders, scopedDocuments),
+    [scopedProjects, scopedFolders, scopedDocuments]
+  );
 
   // Update elapsed time every second while streaming
   useEffect(() => {
@@ -91,12 +274,16 @@ export const FlowAnalysis: React.FC = () => {
 
   // Load documents and session state on mount
   useEffect(() => {
-    fetchDocuments();
+    fetchTree();
     
     // Load session state
     api.getSessionState('flow_analysis').then((session) => {
       if (session) {
         console.log('[FlowAnalysis] Loaded session state:', session);
+
+        if (session.metadata?.projectId) {
+          setCurrentProject(session.metadata.projectId);
+        }
         
         // Auto-select documents from session
         if (session.selectedDocIds && session.selectedDocIds.length > 0) {
@@ -109,12 +296,26 @@ export const FlowAnalysis: React.FC = () => {
             if (task && task.result && task.status === 'completed') {
               console.log('[FlowAnalysis] Setting task result from session');
               setTaskResult(task.result as unknown as Record<string, unknown>);
-              setCurrentTaskId(task.id);
+              setCurrentTaskId(task.task_id);
             }
           }).catch(() => { /* Task not found, will clear session */ });
         }
       }
     }).catch(() => { /* No session state, continue with empty state */ });
+  }, []);
+
+  useEffect(() => {
+    fetchDocuments(currentProjectId ?? undefined);
+  }, [currentProjectId]);
+
+  useEffect(() => {
+    if (!treeContainerRef.current) return;
+    const el = treeContainerRef.current;
+    const updateHeight = () => setTreeHeight(Math.max(300, Math.floor(el.clientHeight)));
+    updateHeight();
+    const observer = new ResizeObserver(() => updateHeight());
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   // Load parsed result from DB when task completes
@@ -147,7 +348,7 @@ export const FlowAnalysis: React.FC = () => {
   useEffect(() => {
     if (taskResult && selectedDocIds.length > 0) {
       // Check if all selected docs still exist
-      const existingDocIds = documents.map(d => d.document_id);
+      const existingDocIds = scopedDocuments.map(d => d.document_id);
       const missingDocs = selectedDocIds.filter(id => !existingDocIds.includes(id));
       
       if (missingDocs.length > 0) {
@@ -163,7 +364,7 @@ export const FlowAnalysis: React.FC = () => {
         }
       }
     }
-  }, [documents, taskResult, selectedDocIds]);
+  }, [scopedDocuments, taskResult, selectedDocIds]);
 
   const flowGroups = groupFlowsByFeature(parsedFlows);
 
@@ -325,41 +526,46 @@ export const FlowAnalysis: React.FC = () => {
               </p>
             </div>
 
-            <div className="overflow-y-auto p-3 custom-scrollbar space-y-1 flex-1 max-h-[35%]">
-              {documentsLoading && (
-                <div className="flex items-center justify-center py-4 text-on-surface-variant text-xs">
-                  <span className="material-symbols-outlined animate-spin mr-2">progress_activity</span>
-                  Đang tải...
-                </div>
-              )}
-
-              {!documentsLoading && documents.length === 0 && (
-                <div className="text-center py-4 text-on-surface-variant opacity-60 text-xs">
-                  Chưa có tài liệu nào
-                </div>
-              )}
-
-              {documents.map((doc) => {
-                const isSelected = selectedDocIds.includes(doc.document_id);
-                return (
-                  <label
-                    key={doc.document_id}
-                    className={`flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-all text-xs
-                      ${isSelected ? 'bg-primary/10 text-primary' : 'hover:bg-surface-container-highest text-on-surface'}`}
+            <div ref={treeContainerRef} className="flex-1 overflow-hidden p-3">
+              <div className="h-full rounded-xl border border-outline-variant/10 bg-white overflow-hidden">
+                {documentsLoading ? (
+                  <div className="h-full flex items-center justify-center text-on-surface-variant text-xs">
+                    <span className="material-symbols-outlined animate-spin mr-2">progress_activity</span>
+                    Đang tải docs tree...
+                  </div>
+                ) : treeData.length === 0 ? (
+                  <div className="h-full flex items-center justify-center text-on-surface-variant opacity-60 text-xs">
+                    Chưa có tài liệu nào
+                  </div>
+                ) : (
+                  <Tree<FlowTreeNode>
+                    data={treeData}
+                    width="100%"
+                    height={treeHeight}
+                    rowHeight={34}
+                    indent={20}
+                    openByDefault
+                    onActivate={(node) => {
+                      setSelectedTreeNodeId(node.data.id);
+                      setCurrentProject(node.data.projectId);
+                    }}
+                    onSelect={(nodes) => {
+                      const node = nodes[0];
+                      if (!node) return;
+                      setSelectedTreeNodeId(node.data.id);
+                      setCurrentProject(node.data.projectId);
+                    }}
                   >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleDocSelection(doc.document_id)}
-                      className="accent-primary w-3.5 h-3.5 rounded"
-                    />
-                    <span className="material-symbols-outlined text-sm">
-                      {doc.file_type.includes('pdf') ? 'picture_as_pdf' : 'description'}
-                    </span>
-                    <span className="truncate flex-1">{doc.file_name}</span>
-                  </label>
-                );
-              })}
+                    {(props) => (
+                      <FlowDocTreeNode
+                        {...props}
+                        selectedDocIds={selectedDocIds}
+                        onToggleDoc={toggleDocSelection}
+                      />
+                    )}
+                  </Tree>
+                )}
+              </div>
             </div>
 
             {/* Run button */}
