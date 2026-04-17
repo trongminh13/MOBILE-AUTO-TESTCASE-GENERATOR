@@ -42,6 +42,11 @@ interface ContextMenuState {
   nodeId: string | null;
 }
 
+interface ProcessingState {
+  message: string;
+  nodeId: string | null;
+}
+
 function makeNodeId(type: TreeNodeType, id: string) {
   return `${type}:${id}`;
 }
@@ -204,11 +209,22 @@ function TreeNode({
   style,
   dragHandle,
   onNodeContextMenu,
+  processingNodeId,
+  flashNodeId,
+  togglingNodeId,
+  onToggleNode,
 }: NodeRendererProps<TreeNodeData> & {
   onNodeContextMenu: (event: React.MouseEvent, node: NodeApi<TreeNodeData>) => void;
+  processingNodeId: string | null;
+  flashNodeId: string | null;
+  togglingNodeId: string | null;
+  onToggleNode: (nodeId: string) => void;
 }) {
   const data = node.data;
   const isFile = data.type === 'file';
+  const isProcessing = processingNodeId === data.id;
+  const isFlashing = flashNodeId === data.id;
+  const isToggling = togglingNodeId === data.id;
 
   let icon = 'folder';
   let colorClass = 'text-primary';
@@ -226,7 +242,13 @@ function TreeNode({
   return (
     <div
       style={style}
-      className={`flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-colors ${
+      className={`flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-all duration-200 ${
+        isProcessing ? 'opacity-70' : ''
+      } ${
+        isFlashing ? 'ring-1 ring-primary/35 bg-primary/5' : ''
+      } ${
+        isToggling ? 'scale-[1.01]' : ''
+      } ${
         node.isSelected
           ? 'bg-primary/10 border-primary/30'
           : 'border-transparent hover:bg-surface-container'
@@ -242,15 +264,23 @@ function TreeNode({
           className="w-4 h-4 flex items-center justify-center text-on-surface-variant"
           onClick={(e) => {
             e.stopPropagation();
+            onToggleNode(data.id);
             node.toggle();
           }}
         >
-          <span className="material-symbols-outlined text-sm">{node.isOpen ? 'expand_more' : 'chevron_right'}</span>
+          <span className={`material-symbols-outlined text-sm transition-transform duration-200 ${node.isOpen ? 'rotate-0' : '-rotate-90'}`}>
+            expand_more
+          </span>
         </button>
       )}
       {isFile && <span className="w-4 h-4" />}
-      <span ref={dragHandle} className={`material-symbols-outlined text-base ${colorClass}`}>{icon}</span>
+      <span ref={dragHandle} className={`material-symbols-outlined text-base transition-transform duration-200 ${colorClass} ${node.isSelected ? 'scale-105' : ''}`}>
+        {icon}
+      </span>
       <span className="truncate">{data.name}</span>
+      {isProcessing && (
+        <span className="material-symbols-outlined text-sm animate-spin text-primary ml-auto">progress_activity</span>
+      )}
       {data.type === 'file' && data.document && <span className="ml-auto">{statusBadge(data.document.status)}</span>}
     </div>
   );
@@ -368,13 +398,50 @@ export const DocumentManagement: React.FC = () => {
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [processing, setProcessing] = useState<ProcessingState | null>(null);
+  const [flashNodeId, setFlashNodeId] = useState<string | null>(null);
+  const [togglingNodeId, setTogglingNodeId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const treeRef = useRef<any>(null);
+  const treeContainerRef = useRef<HTMLDivElement>(null);
+  const [treeHeight, setTreeHeight] = useState(560);
 
   useEffect(() => {
     fetchTree();
   }, [fetchTree]);
+
+  useEffect(() => {
+    if (!treeContainerRef.current) return;
+    const el = treeContainerRef.current;
+    const updateHeight = () => setTreeHeight(Math.max(280, Math.floor(el.clientHeight)));
+    updateHeight();
+
+    const observer = new ResizeObserver(() => updateHeight());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const triggerFlash = (nodeId: string | null) => {
+    if (!nodeId) return;
+    setFlashNodeId(nodeId);
+    setTimeout(() => {
+      setFlashNodeId((prev) => (prev === nodeId ? null : prev));
+    }, 1200);
+  };
+
+  const withProcessing = async <T,>(
+    message: string,
+    action: () => Promise<T>,
+    nodeId: string | null = null
+  ): Promise<T> => {
+    setProcessing({ message, nodeId });
+    try {
+      return await action();
+    } finally {
+      setProcessing(null);
+    }
+  };
 
   const treeData = useMemo(
     () => buildTree(projects, folders, documents),
@@ -435,9 +502,10 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const createProjectNode = async (name: string) => {
-    const created = await api.createProject(name);
+    const created = await withProcessing('Đang tạo project...', () => api.createProject(name));
     setCurrentProject(created.data.project_id);
     await fetchTree();
+    triggerFlash(makeNodeId('project', created.data.project_id));
     return created.data.project_id;
   };
 
@@ -446,13 +514,18 @@ export const DocumentManagement: React.FC = () => {
     if (!parent) return null;
     const projectId = parent.projectId;
     const folderParentId = parent.type === 'folder' ? parent.folderId : null;
-    await api.createFolder({
-      project_id: projectId,
-      parent_id: folderParentId,
-      name,
-    });
+    await withProcessing(
+      'Đang tạo folder...',
+      () => api.createFolder({
+        project_id: projectId,
+        parent_id: folderParentId,
+        name,
+      }),
+      parent.id
+    );
     setCurrentProject(projectId);
     await fetchTree();
+    triggerFlash(parent.id);
     return projectId;
   };
 
@@ -520,13 +593,14 @@ export const DocumentManagement: React.FC = () => {
       if (!nameDialog.targetNodeId) return;
       const parsed = parseNodeId(nameDialog.targetNodeId);
       if (parsed.type === 'project') {
-        await api.renameProject(parsed.rawId, name);
+        await withProcessing('Đang đổi tên project...', () => api.renameProject(parsed.rawId, name), makeNodeId('project', parsed.rawId));
       } else if (parsed.type === 'folder') {
-        await api.renameFolder(parsed.rawId, name);
+        await withProcessing('Đang đổi tên folder...', () => api.renameFolder(parsed.rawId, name), makeNodeId('folder', parsed.rawId));
       } else {
-        await api.renameDocument(parsed.rawId, name);
+        await withProcessing('Đang đổi tên file...', () => api.renameDocument(parsed.rawId, name), makeNodeId('file', parsed.rawId));
       }
       await fetchTree();
+      triggerFlash(nameDialog.targetNodeId ?? null);
     }
     closeNameDialog();
   };
@@ -611,13 +685,18 @@ export const DocumentManagement: React.FC = () => {
     try {
       for (const file of validFiles) {
         try {
-          await api.uploadDocument(file, context.projectId, context.folderId ?? undefined);
+          await withProcessing(
+            `Đang tải lên: ${file.name}`,
+            () => api.uploadDocument(file, context.projectId, context.folderId ?? undefined),
+            selectedNode?.id ?? null
+          );
         } catch {
           failedUploads.push(file.name);
         }
       }
       setCurrentProject(context.projectId);
       await fetchTree();
+      triggerFlash(selectedNode?.id ?? makeNodeId('project', context.projectId));
 
       const messages: string[] = [];
       if (skippedFiles.length > 0) {
@@ -653,13 +732,14 @@ export const DocumentManagement: React.FC = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
     if (parsed.type === 'project') {
-      await api.renameProject(parsed.rawId, trimmed);
+      await withProcessing('Đang đổi tên project...', () => api.renameProject(parsed.rawId, trimmed), id);
     } else if (parsed.type === 'folder') {
-      await api.renameFolder(parsed.rawId, trimmed);
+      await withProcessing('Đang đổi tên folder...', () => api.renameFolder(parsed.rawId, trimmed), id);
     } else {
-      await api.renameDocument(parsed.rawId, trimmed);
+      await withProcessing('Đang đổi tên file...', () => api.renameDocument(parsed.rawId, trimmed), id);
     }
     await fetchTree();
+    triggerFlash(id);
   };
 
   const onDelete = async ({ ids }: { ids: string[] }) => {
@@ -667,12 +747,12 @@ export const DocumentManagement: React.FC = () => {
       const parsed = parseNodeId(id);
       if (parsed.type === 'project') {
         if (!window.confirm('Xóa project này và toàn bộ thư mục/tài liệu bên trong?')) return;
-        await api.deleteProject(parsed.rawId);
+        await withProcessing('Đang xóa project...', () => api.deleteProject(parsed.rawId), id);
         if (currentProjectId === parsed.rawId) setCurrentProject(null);
       } else if (parsed.type === 'folder') {
-        await api.deleteFolder(parsed.rawId);
+        await withProcessing('Đang xóa folder...', () => api.deleteFolder(parsed.rawId), id);
       } else {
-        await api.deleteDocument(parsed.rawId);
+        await withProcessing('Đang xóa file...', () => api.deleteDocument(parsed.rawId), id);
         if (selectedDoc?.document_id === parsed.rawId) setSelectedDoc(null);
       }
     }
@@ -702,20 +782,29 @@ export const DocumentManagement: React.FC = () => {
       }
 
       if (dragged.type === 'folder') {
-        await api.moveFolder(parseNodeId(dragId).rawId, {
-          project_id: targetProjectId,
-          parent_id: targetFolderId,
-          sort_order: index,
-        });
+        await withProcessing(
+          'Đang di chuyển folder...',
+          () => api.moveFolder(parseNodeId(dragId).rawId, {
+            project_id: targetProjectId,
+            parent_id: targetFolderId,
+            sort_order: index,
+          }),
+          dragId
+        );
       } else if (dragged.type === 'file') {
-        await api.moveDocument(parseNodeId(dragId).rawId, {
-          project_id: targetProjectId,
-          folder_id: targetFolderId,
-        });
+        await withProcessing(
+          'Đang di chuyển file...',
+          () => api.moveDocument(parseNodeId(dragId).rawId, {
+            project_id: targetProjectId,
+            folder_id: targetFolderId,
+          }),
+          dragId
+        );
       }
     }
 
     await fetchTree();
+    triggerFlash(dragIds[0] ?? null);
   };
 
   const deleteNodeById = async (nodeId: string) => {
@@ -732,6 +821,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const handleNodeContextMenu = (event: React.MouseEvent, node: NodeApi<TreeNodeData>) => {
+    if (processing) return;
     event.preventDefault();
     event.stopPropagation();
     const viewportWidth = window.innerWidth;
@@ -751,6 +841,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const disableDrop = ({ parentNode, dragNodes }: { parentNode: NodeApi<TreeNodeData> | null; dragNodes: NodeApi<TreeNodeData>[] }) => {
+    if (processing) return true;
     if (!parentNode) {
       return dragNodes.some((d) => d.data.type === 'project');
     }
@@ -759,6 +850,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const selectAndPreview = async (node: TreeNodeData) => {
+    if (processing) return;
     setSelectedNodeId(node.id);
     setCurrentProject(node.projectId);
 
@@ -773,6 +865,13 @@ export const DocumentManagement: React.FC = () => {
       setPreviewText(null);
       setPreviewError(null);
     }
+  };
+
+  const onToggleNode = (nodeId: string) => {
+    setTogglingNodeId(nodeId);
+    setTimeout(() => {
+      setTogglingNodeId((prev) => (prev === nodeId ? null : prev));
+    }, 220);
   };
 
   return (
@@ -790,6 +889,7 @@ export const DocumentManagement: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={openCreateProjectDialog}
+              disabled={!!processing}
               className="flex items-center gap-1 px-3 py-2 bg-primary text-white rounded-xl text-xs font-bold"
             >
               <span className="material-symbols-outlined text-base">add</span>Project
@@ -801,7 +901,7 @@ export const DocumentManagement: React.FC = () => {
           <div className="w-[40%] flex flex-col gap-4 overflow-hidden">
             <section
               onDragOver={(e) => {
-                if (!canUpload) return;
+                if (!canUpload || !!processing) return;
                 e.preventDefault();
                 setDragOver(true);
               }}
@@ -839,10 +939,10 @@ export const DocumentManagement: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  if (!canUpload || uploading) return;
+                  if (!canUpload || uploading || !!processing) return;
                   fileInputRef.current?.click();
                 }}
-                disabled={!canUpload || uploading}
+                disabled={!canUpload || uploading || !!processing}
                 className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary text-white disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-sm">upload_file</span>
@@ -864,28 +964,47 @@ export const DocumentManagement: React.FC = () => {
                 {documentsLoading ? (
                   <div className="h-full flex items-center justify-center text-xs text-on-surface-variant">Đang tải cây dữ liệu...</div>
                 ) : (
-                  <Tree<TreeNodeData>
-                    ref={treeRef}
-                    data={treeData}
-                    width="100%"
-                    height={560}
-                    rowHeight={34}
-                    indent={20}
-                    openByDefault
-                    disableDrop={disableDrop}
-                    onCreate={onCreate}
-                    onRename={onRename}
-                    onDelete={onDelete}
-                    onMove={onMove}
-                    onActivate={(node) => void selectAndPreview(node.data)}
-                    onSelect={(nodes) => {
-                      const node = nodes[0];
-                      if (!node) return;
-                      void selectAndPreview(node.data);
-                    }}
-                  >
-                    {(props) => <TreeNode {...props} onNodeContextMenu={handleNodeContextMenu} />}
-                  </Tree>
+                  <div ref={treeContainerRef} className="relative h-full overflow-hidden">
+                    <Tree<TreeNodeData>
+                      ref={treeRef}
+                      data={treeData}
+                      width="100%"
+                      height={treeHeight}
+                      rowHeight={34}
+                      indent={20}
+                      openByDefault
+                      disableDrop={disableDrop}
+                      onCreate={onCreate}
+                      onRename={onRename}
+                      onDelete={onDelete}
+                      onMove={onMove}
+                      onActivate={(node) => void selectAndPreview(node.data)}
+                      onSelect={(nodes) => {
+                        const node = nodes[0];
+                        if (!node) return;
+                        void selectAndPreview(node.data);
+                      }}
+                    >
+                      {(props) => (
+                        <TreeNode
+                          {...props}
+                          onNodeContextMenu={handleNodeContextMenu}
+                          processingNodeId={processing?.nodeId ?? null}
+                          flashNodeId={flashNodeId}
+                          togglingNodeId={togglingNodeId}
+                          onToggleNode={onToggleNode}
+                        />
+                      )}
+                    </Tree>
+                    {processing && (
+                      <div className="absolute inset-0 bg-white/60 backdrop-blur-[1px] flex items-center justify-center z-10">
+                        <div className="px-3 py-2 rounded-xl border border-outline-variant/20 bg-white shadow text-xs font-semibold text-on-surface flex items-center gap-2">
+                          <span className="material-symbols-outlined text-sm animate-spin text-primary">progress_activity</span>
+                          {processing.message}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             </section>
