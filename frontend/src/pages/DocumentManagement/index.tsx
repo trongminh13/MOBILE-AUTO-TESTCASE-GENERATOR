@@ -240,7 +240,7 @@ function TreeNode({
   return (
     <div
       style={style}
-      className={`flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-all duration-200 cursor-pointer select-none ${
+      className={`w-full min-w-0 flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-all duration-200 cursor-pointer select-none ${
         isProcessing ? 'opacity-70' : ''
       } ${
         isFlashing ? 'ring-1 ring-primary/35 bg-primary/5' : ''
@@ -275,11 +275,13 @@ function TreeNode({
       <span ref={dragHandle} className={`material-symbols-outlined text-base transition-transform duration-200 ${colorClass} ${node.isSelected ? 'scale-105' : ''}`}>
         {icon}
       </span>
-      <span className="truncate">{data.name}</span>
-      {isProcessing && (
-        <span className="material-symbols-outlined text-sm animate-spin text-primary ml-auto">progress_activity</span>
-      )}
-      {data.type === 'file' && data.document && <span className="ml-auto">{statusBadge(data.document.status)}</span>}
+      <span className="flex-1 min-w-0 truncate text-left">{data.name}</span>
+      <span className="shrink-0 w-[86px] flex items-center justify-end gap-1">
+        {isProcessing && (
+          <span className="material-symbols-outlined text-sm animate-spin text-primary">progress_activity</span>
+        )}
+        {data.type === 'file' && data.document && statusBadge(data.document.status)}
+      </span>
     </div>
   );
 }
