@@ -54,6 +54,8 @@ class TestScenario(BaseModel):
     steps: list[TestStep] = Field(default_factory=list, description="Các bước test")
     test_data: dict[str, str] = Field(default_factory=dict, description="Dữ liệu test")
     expected_outcome: str = Field(default="", description="Kết luận cuối cùng mong đợi")
+    flow_name: str = Field(default="", description="Tên UX flow nguồn (từ Agent 1)")
+    feature_name: str = Field(default="", description="Tên feature nhóm (từ flow.source)")
 
 
 class Agent2Output(BaseModel):

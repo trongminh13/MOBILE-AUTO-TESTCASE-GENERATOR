@@ -56,30 +56,34 @@ class WorkflowController {
         log: '📡 Connected to task stream...',
       });
 
+      // Heartbeat every 15s to keep proxy/browser connection alive
+      const heartbeatInterval = setInterval(() => {
+        res.write(': heartbeat\n\n');
+      }, 15000);
+
       // Poll task status and stream updates
       const pollInterval = setInterval(async () => {
         try {
           const task = await WorkflowService.getTaskStatus(task_id);
 
+          const stopAll = () => {
+            clearInterval(pollInterval);
+            clearInterval(heartbeatInterval);
+          };
+
           if (!task) {
             sendEvent('error', { message: 'Task not found' });
-            clearInterval(pollInterval);
-            res.end();
-            return;
+            stopAll(); res.end(); return;
           }
 
           if (task.status === 'completed') {
             sendEvent('completed', task.result);
-            clearInterval(pollInterval);
-            res.end();
-            return;
+            stopAll(); res.end(); return;
           }
 
           if (task.status === 'failed') {
             sendEvent('error', { message: task.error || 'Task failed' });
-            clearInterval(pollInterval);
-            res.end();
-            return;
+            stopAll(); res.end(); return;
           }
 
           sendEvent('progress', {
@@ -90,6 +94,7 @@ class WorkflowController {
         } catch (error) {
           sendEvent('error', { message: error.message });
           clearInterval(pollInterval);
+          clearInterval(heartbeatInterval);
           res.end();
         }
       }, 2000);
@@ -97,6 +102,7 @@ class WorkflowController {
       // Clean up on client disconnect
       req.on('close', () => {
         clearInterval(pollInterval);
+        clearInterval(heartbeatInterval);
         res.end();
       });
     } catch (error) {
@@ -217,6 +223,7 @@ class WorkflowController {
           error: task.error,
           created_at: task.createdAt,
           updated_at: task.updatedAt,
+          testcases: task.testcases || [],
         },
       });
     } catch (error) {

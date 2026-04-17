@@ -1,19 +1,64 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Tree, type MoveHandler, type NodeApi, type NodeRendererProps, type RenameHandler } from 'react-arborist';
+import { createPortal } from 'react-dom';
+import { renderAsync } from 'docx-preview';
 import { TopBar } from '@/components/layout/TopBar';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
-import type { DocumentItem } from '@/services/api';
-
-// =============================================================================
-// Helpers
-// =============================================================================
+import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
 
 const TEXT_TYPES = ['text/plain', 'text/markdown', 'application/json', 'text/yaml', 'text/x-yaml'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/svg+xml'];
+const MAX_SIZE = 10 * 1024 * 1024;
+const ALLOWED_EXTS = ['pdf', 'docx', 'png', 'jpg', 'jpeg', 'txt', 'md', 'json', 'yaml', 'yml'];
+
+type TreeNodeType = 'project' | 'folder' | 'file';
+
+interface TreeNodeData {
+  id: string;
+  type: TreeNodeType;
+  name: string;
+  projectId: string;
+  folderId?: string | null;
+  parentId?: string | null;
+  document?: DocumentItem;
+  children?: TreeNodeData[];
+}
+
+interface NameDialogState {
+  open: boolean;
+  title: string;
+  label: string;
+  submitLabel: string;
+  mode: 'create-project' | 'create-folder' | 'rename';
+  initialValue: string;
+  parentNodeId?: string | null;
+  targetNodeId?: string | null;
+}
+
+interface ContextMenuState {
+  open: boolean;
+  x: number;
+  y: number;
+  nodeId: string | null;
+}
+
+interface ProcessingState {
+  message: string;
+  nodeId: string | null;
+}
+
+function makeNodeId(type: TreeNodeType, id: string) {
+  return `${type}:${id}`;
+}
+
+function parseNodeId(nodeId: string): { type: TreeNodeType; rawId: string } {
+  const [type, rawId] = nodeId.split(':');
+  return { type: type as TreeNodeType, rawId };
+}
 
 function isTextType(type: string, name?: string) {
   if (TEXT_TYPES.includes(type)) return true;
-  // Fallback: check extension
   const ext = name?.split('.').pop()?.toLowerCase() ?? '';
   return ['txt', 'md', 'json', 'yaml', 'yml'].includes(ext);
 }
@@ -25,31 +70,24 @@ function isImageType(type: string, name?: string) {
 }
 
 function isPdfType(type: string, name?: string) {
-  if (type.includes('pdf')) return true;
-  return name?.toLowerCase().endsWith('.pdf') ?? false;
+  return type.includes('pdf') || (name?.toLowerCase().endsWith('.pdf') ?? false);
 }
 
-// =============================================================================
-// Constants
-// =============================================================================
+function isDocxType(type: string, name?: string) {
+  if (type.includes('word') || type.includes('docx') || type.includes('wordprocessingml')) return true;
+  return name?.toLowerCase().endsWith('.docx') ?? false;
+}
 
-const ALLOWED_TYPES = [
-  'application/pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'image/png',
-  'image/jpeg',
-  'text/plain',
-  'text/markdown',
-];
-
-const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
+function isJsonType(type: string, name?: string) {
+  if (type.includes('json')) return true;
+  return name?.toLowerCase().endsWith('.json') ?? false;
+}
 
 function fileIcon(type: string, name?: string) {
   if (type.includes('pdf')) return 'picture_as_pdf';
   if (type.includes('word') || type.includes('document')) return 'description';
   if (type.includes('image')) return 'image';
   if (type.includes('text')) return 'text_snippet';
-  // Fallback: check extension
   const ext = name?.split('.').pop()?.toLowerCase() ?? '';
   if (['md', 'txt'].includes(ext)) return 'text_snippet';
   if (['json'].includes(ext)) return 'data_object';
@@ -68,20 +106,6 @@ function fileColor(type: string, name?: string) {
   return 'text-on-surface-variant';
 }
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function statusBadge(status: string) {
   const map: Record<string, { bg: string; text: string; label: string }> = {
     uploaded: { bg: 'bg-primary/10', text: 'text-primary', label: 'Uploaded' },
@@ -97,42 +121,533 @@ function statusBadge(status: string) {
   );
 }
 
-// =============================================================================
-// Component
-// =============================================================================
+function buildTree(projects: ProjectItem[], folders: FolderItem[], docs: DocumentItem[]): TreeNodeData[] {
+  const folderByParent = new Map<string | null, FolderItem[]>();
+  const docsByFolder = new Map<string | null, DocumentItem[]>();
+
+  folders.forEach((f) => {
+    const key = f.parent_id ?? null;
+    const list = folderByParent.get(key) ?? [];
+    list.push(f);
+    folderByParent.set(key, list);
+  });
+  docs.forEach((d) => {
+    const key = d.folder_id ?? null;
+    const list = docsByFolder.get(key) ?? [];
+    list.push(d);
+    docsByFolder.set(key, list);
+  });
+
+  const buildFolder = (folder: FolderItem): TreeNodeData => {
+    const childFolders = (folderByParent.get(folder.folder_id) ?? []).map(buildFolder);
+    const childFiles = (docsByFolder.get(folder.folder_id) ?? []).map((doc) => ({
+      id: makeNodeId('file', doc.document_id),
+      type: 'file' as const,
+      name: doc.file_name,
+      projectId: doc.project_id,
+      folderId: doc.folder_id ?? null,
+      parentId: folder.folder_id,
+      document: doc,
+    }));
+
+    return {
+      id: makeNodeId('folder', folder.folder_id),
+      type: 'folder',
+      name: folder.name,
+      projectId: folder.project_id,
+      folderId: folder.folder_id,
+      parentId: folder.parent_id,
+      children: [...childFolders, ...childFiles],
+    };
+  };
+
+  return projects.map((project) => {
+    const rootFolders = folders
+      .filter((f) => f.project_id === project.project_id && !f.parent_id)
+      .map(buildFolder);
+
+    const rootFiles = docs
+      .filter((d) => d.project_id === project.project_id && !d.folder_id)
+      .map((doc) => ({
+        id: makeNodeId('file', doc.document_id),
+        type: 'file' as const,
+        name: doc.file_name,
+        projectId: doc.project_id,
+        folderId: null,
+        parentId: null,
+        document: doc,
+      }));
+
+    return {
+      id: makeNodeId('project', project.project_id),
+      type: 'project' as const,
+      name: project.name,
+      projectId: project.project_id,
+      parentId: null,
+      children: [...rootFolders, ...rootFiles],
+    };
+  });
+}
+
+function collectNodes(nodes: TreeNodeData[]) {
+  const map = new Map<string, TreeNodeData>();
+  const walk = (list: TreeNodeData[]) => {
+    list.forEach((n) => {
+      map.set(n.id, n);
+      if (n.children) walk(n.children);
+    });
+  };
+  walk(nodes);
+  return map;
+}
+
+function TreeNode({
+  node,
+  style,
+  dragHandle,
+  onNodeContextMenu,
+  processingNodeId,
+  flashNodeId,
+  togglingNodeId,
+  onToggleNode,
+}: NodeRendererProps<TreeNodeData> & {
+  onNodeContextMenu: (event: React.MouseEvent, node: NodeApi<TreeNodeData>) => void;
+  processingNodeId: string | null;
+  flashNodeId: string | null;
+  togglingNodeId: string | null;
+  onToggleNode: (nodeId: string) => void;
+}) {
+  const data = node.data;
+  const isFile = data.type === 'file';
+  const isProcessing = processingNodeId === data.id;
+  const isFlashing = flashNodeId === data.id;
+  const isToggling = togglingNodeId === data.id;
+
+  let icon = 'folder';
+  let colorClass = 'text-primary';
+  if (data.type === 'project') {
+    icon = 'workspaces';
+    colorClass = 'text-indigo-600';
+  } else if (data.type === 'folder') {
+    icon = node.isOpen ? 'folder_open' : 'folder';
+    colorClass = 'text-amber-600';
+  } else if (data.document) {
+    icon = fileIcon(data.document.file_type, data.document.file_name);
+    colorClass = fileColor(data.document.file_type, data.document.file_name);
+  }
+
+  return (
+    <div
+      style={style}
+      className={`flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-all duration-200 cursor-pointer select-none ${
+        isProcessing ? 'opacity-70' : ''
+      } ${
+        isFlashing ? 'ring-1 ring-primary/35 bg-primary/5' : ''
+      } ${
+        isToggling ? 'scale-[1.01]' : ''
+      } ${
+        node.isSelected
+          ? 'bg-primary/10 border-primary/30'
+          : 'border-transparent hover:bg-surface-container'
+      }`}
+      onContextMenu={(e) => onNodeContextMenu(e, node)}
+      onMouseDown={(e) => {
+        if (e.button === 2) onNodeContextMenu(e, node);
+      }}
+    >
+      {!isFile && (
+        <button
+          type="button"
+          className="w-4 h-4 flex items-center justify-center text-on-surface-variant"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleNode(data.id);
+            node.toggle();
+          }}
+        >
+          <span className={`material-symbols-outlined text-sm transition-transform duration-200 ${node.isOpen ? 'rotate-0' : '-rotate-90'}`}>
+            expand_more
+          </span>
+        </button>
+      )}
+      {isFile && <span className="w-4 h-4" />}
+      <span ref={dragHandle} className={`material-symbols-outlined text-base transition-transform duration-200 ${colorClass} ${node.isSelected ? 'scale-105' : ''}`}>
+        {icon}
+      </span>
+      <span className="truncate">{data.name}</span>
+      {isProcessing && (
+        <span className="material-symbols-outlined text-sm animate-spin text-primary ml-auto">progress_activity</span>
+      )}
+      {data.type === 'file' && data.document && <span className="ml-auto">{statusBadge(data.document.status)}</span>}
+    </div>
+  );
+}
+
+function NameInputModal({
+  open,
+  title,
+  label,
+  initialValue,
+  submitLabel,
+  onCancel,
+  onSubmit,
+}: {
+  open: boolean;
+  title: string;
+  label: string;
+  initialValue: string;
+  submitLabel: string;
+  onCancel: () => void;
+  onSubmit: (name: string) => Promise<void>;
+}) {
+  const [value, setValue] = useState(initialValue);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (open) setValue(initialValue);
+  }, [open, initialValue]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/30 flex items-center justify-center px-4">
+      <div className="w-full max-w-md rounded-2xl bg-white border border-outline-variant/20 shadow-2xl p-5">
+        <h4 className="text-base font-bold text-on-surface mb-3">{title}</h4>
+        <label className="block text-xs text-on-surface-variant mb-1">{label}</label>
+        <input
+          autoFocus
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') onCancel();
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              const next = value.trim();
+              if (!next || submitting) return;
+              setSubmitting(true);
+              void onSubmit(next).finally(() => setSubmitting(false));
+            }
+          }}
+          className="w-full rounded-xl border border-outline-variant/30 px-3 py-2 text-sm outline-none focus:border-primary"
+          placeholder="Nhập tên..."
+        />
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={submitting}
+            className="px-3 py-2 rounded-lg text-xs font-bold bg-surface-container-high text-on-surface disabled:opacity-50"
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const next = value.trim();
+              if (!next || submitting) return;
+              setSubmitting(true);
+              void onSubmit(next).finally(() => setSubmitting(false));
+            }}
+            disabled={submitting || !value.trim()}
+            className="px-3 py-2 rounded-lg text-xs font-bold bg-primary text-white disabled:opacity-50"
+          >
+            {submitting ? 'Đang lưu...' : submitLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export const DocumentManagement: React.FC = () => {
   const {
     documents,
+    projects,
+    folders,
+    currentProjectId,
     documentsLoading,
-    fetchDocuments,
+    fetchTree,
+    setCurrentProject,
     setCurrentDocument,
   } = useAppStore();
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState>({
+    open: false,
+    x: 0,
+    y: 0,
+    nodeId: null,
+  });
+  const [nameDialog, setNameDialog] = useState<NameDialogState>({
+    open: false,
+    title: '',
+    label: '',
+    submitLabel: '',
+    mode: 'create-project',
+    initialValue: '',
+  });
 
-  // Preview state
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewText, setPreviewText] = useState<string | null>(null);
+  const [previewDocxBuffer, setPreviewDocxBuffer] = useState<ArrayBuffer | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [processing, setProcessing] = useState<ProcessingState | null>(null);
+  const [flashNodeId, setFlashNodeId] = useState<string | null>(null);
+  const [togglingNodeId, setTogglingNodeId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const treeRef = useRef<any>(null);
+  const docxPreviewRef = useRef<HTMLDivElement>(null);
+  const treeContainerRef = useRef<HTMLDivElement>(null);
+  const [treeHeight, setTreeHeight] = useState(560);
 
-  // Load documents on mount
   useEffect(() => {
-    fetchDocuments();
+    fetchTree();
+  }, [fetchTree]);
+
+  useEffect(() => {
+    const container = docxPreviewRef.current;
+    if (!container) return;
+
+    if (!previewDocxBuffer) {
+      container.innerHTML = '';
+      return;
+    }
+
+    container.innerHTML = '';
+    void renderAsync(previewDocxBuffer, container, undefined, {
+      inWrapper: false,
+      ignoreHeight: true,
+      ignoreWidth: false,
+      breakPages: false,
+    }).catch(() => {
+      setPreviewError('Không thể render preview DOCX');
+    });
+  }, [previewDocxBuffer]);
+
+  useEffect(() => {
+    if (!treeContainerRef.current) return;
+    const el = treeContainerRef.current;
+    const updateHeight = () => setTreeHeight(Math.max(280, Math.floor(el.clientHeight)));
+    updateHeight();
+
+    const observer = new ResizeObserver(() => updateHeight());
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
-  // ---- Preview ----
+  const triggerFlash = (nodeId: string | null) => {
+    if (!nodeId) return;
+    setFlashNodeId(nodeId);
+    setTimeout(() => {
+      setFlashNodeId((prev) => (prev === nodeId ? null : prev));
+    }, 1200);
+  };
+
+  const withProcessing = async <T,>(
+    message: string,
+    action: () => Promise<T>,
+    nodeId: string | null = null
+  ): Promise<T> => {
+    setProcessing({ message, nodeId });
+    try {
+      return await action();
+    } finally {
+      setProcessing(null);
+    }
+  };
+
+  const treeData = useMemo(
+    () => buildTree(projects, folders, documents),
+    [projects, folders, documents]
+  );
+  const nodeMap = useMemo(() => collectNodes(treeData), [treeData]);
+  const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) : undefined;
+  const contextMenuNode = contextMenu.nodeId ? nodeMap.get(contextMenu.nodeId) : undefined;
+  const uploadTarget = useMemo(() => {
+    if (!selectedNode) return null;
+    if (selectedNode.type === 'project') {
+      return {
+        projectName: selectedNode.name,
+        folderName: null as string | null,
+      };
+    }
+    if (selectedNode.type === 'folder') {
+      const project = projects.find((p) => p.project_id === selectedNode.projectId);
+      return {
+        projectName: project?.name ?? 'Unknown Project',
+        folderName: selectedNode.name,
+      };
+    }
+    return null;
+  }, [selectedNode, projects]);
+  const canUpload = !!uploadTarget;
+
+  useEffect(() => {
+    if (!contextMenu.open) return;
+    const close = () => setContextMenu((s) => ({ ...s, open: false }));
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('contextmenu', close);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('contextmenu', close);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [contextMenu.open]);
+
+  const getUploadContext = () => {
+    if (selectedNode && selectedNode.type === 'project') {
+      return {
+        projectId: selectedNode.projectId,
+        folderId: null as string | null,
+      };
+    }
+    if (selectedNode && selectedNode.type === 'folder') {
+      return {
+        projectId: selectedNode.projectId,
+        folderId: selectedNode.folderId ?? null,
+      };
+    }
+    return null;
+  };
+
+  const createProjectNode = async (name: string) => {
+    const created = await withProcessing('Đang tạo project...', () => api.createProject(name));
+    setCurrentProject(created.data.project_id);
+    await fetchTree();
+    triggerFlash(makeNodeId('project', created.data.project_id));
+    return created.data.project_id;
+  };
+
+  const createFolderNode = async (parentNodeId: string, name: string) => {
+    const parent = nodeMap.get(parentNodeId);
+    if (!parent) return null;
+    const projectId = parent.projectId;
+    const folderParentId = parent.type === 'folder' ? parent.folderId : null;
+    await withProcessing(
+      'Đang tạo folder...',
+      () => api.createFolder({
+        project_id: projectId,
+        parent_id: folderParentId,
+        name,
+      }),
+      parent.id
+    );
+    setCurrentProject(projectId);
+    await fetchTree();
+    triggerFlash(parent.id);
+    return projectId;
+  };
+
+  const openCreateProjectDialog = () => {
+    setNameDialog({
+      open: true,
+      title: 'Tạo project mới',
+      label: 'Tên project',
+      submitLabel: 'Tạo project',
+      mode: 'create-project',
+      initialValue: 'New Project',
+    });
+  };
+
+  const openCreateFolderDialog = (sourceNodeId?: string) => {
+    const active = sourceNodeId
+      ? nodeMap.get(sourceNodeId)
+      : selectedNodeId
+        ? nodeMap.get(selectedNodeId)
+        : selectedNode;
+    const fallbackParent = active?.type !== 'file'
+      ? active?.id
+      : currentProjectId
+        ? makeNodeId('project', currentProjectId)
+        : null;
+    if (!fallbackParent) return;
+    setNameDialog({
+      open: true,
+      title: 'Tạo folder mới',
+      label: 'Tên folder',
+      submitLabel: 'Tạo folder',
+      mode: 'create-folder',
+      initialValue: 'New Folder',
+      parentNodeId: fallbackParent,
+    });
+  };
+
+  const openRenameDialog = (targetNodeId?: string) => {
+    const effectiveNodeId = targetNodeId ?? selectedNodeId;
+    if (!effectiveNodeId) return;
+    const node = nodeMap.get(effectiveNodeId);
+    if (!node) return;
+    setNameDialog({
+      open: true,
+      title: 'Đổi tên',
+      label: 'Tên mới',
+      submitLabel: 'Lưu',
+      mode: 'rename',
+      initialValue: node.name,
+      targetNodeId: effectiveNodeId,
+    });
+  };
+
+  const closeNameDialog = () => {
+    setNameDialog((s) => ({ ...s, open: false }));
+  };
+
+  const submitNameDialog = async (name: string) => {
+    if (nameDialog.mode === 'create-project') {
+      await createProjectNode(name);
+    } else if (nameDialog.mode === 'create-folder') {
+      if (!nameDialog.parentNodeId) return;
+      await createFolderNode(nameDialog.parentNodeId, name);
+    } else if (nameDialog.mode === 'rename') {
+      if (!nameDialog.targetNodeId) return;
+      const parsed = parseNodeId(nameDialog.targetNodeId);
+      if (parsed.type === 'project') {
+        await withProcessing('Đang đổi tên project...', () => api.renameProject(parsed.rawId, name), makeNodeId('project', parsed.rawId));
+      } else if (parsed.type === 'folder') {
+        await withProcessing('Đang đổi tên folder...', () => api.renameFolder(parsed.rawId, name), makeNodeId('folder', parsed.rawId));
+      } else {
+        await withProcessing('Đang đổi tên file...', () => api.renameDocument(parsed.rawId, name), makeNodeId('file', parsed.rawId));
+      }
+      await fetchTree();
+      triggerFlash(nameDialog.targetNodeId ?? null);
+    }
+    closeNameDialog();
+  };
+
+  const onCreate = async (args: any) => {
+    const parentId: string | null = args?.parentId ?? null;
+    if (!parentId) {
+      openCreateProjectDialog();
+    } else {
+      setNameDialog({
+        open: true,
+        title: 'Tạo folder mới',
+        label: 'Tên folder',
+        submitLabel: 'Tạo folder',
+        mode: 'create-folder',
+        initialValue: 'New Folder',
+        parentNodeId: parentId,
+      });
+    }
+    return {
+      id: parentId ?? 'root',
+    };
+  };
 
   const fetchPreview = async (doc: DocumentItem) => {
     setPreviewUrl(null);
     setPreviewText(null);
+    setPreviewDocxBuffer(null);
     setPreviewLoading(true);
     setPreviewError(null);
 
@@ -141,11 +656,25 @@ export const DocumentManagement: React.FC = () => {
       const url = res.data.url;
       setPreviewUrl(url);
 
-      // For text files, fetch content
-      if (isTextType(doc.file_type, doc.file_name)) {
+      if (isDocxType(doc.file_type, doc.file_name)) {
         try {
-          const textRes = await fetch(url);
-          const text = await textRes.text();
+          const blobRes = await fetch(url);
+          const buffer = await blobRes.arrayBuffer();
+          setPreviewDocxBuffer(buffer);
+        } catch {
+          setPreviewError('Không thể tải nội dung DOCX');
+        }
+      } else if (isTextType(doc.file_type, doc.file_name) || isJsonType(doc.file_type, doc.file_name)) {
+        try {
+          const contentRes = await api.getDocumentContent(doc.document_id);
+          let text = contentRes.data.content ?? '';
+          if (isJsonType(doc.file_type, doc.file_name)) {
+            try {
+              text = JSON.stringify(JSON.parse(text), null, 2);
+            } catch {
+              // keep raw text if invalid json
+            }
+          }
           setPreviewText(text);
         } catch {
           setPreviewError('Không thể tải nội dung tệp');
@@ -158,231 +687,379 @@ export const DocumentManagement: React.FC = () => {
     }
   };
 
-  // ---- Upload ----
-
-  const handleUpload = async (file: File) => {
-    // Check MIME type OR file extension (browsers often give empty type for .md)
-    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-    const allowedExts = ['pdf', 'docx', 'png', 'jpg', 'jpeg', 'txt', 'md', 'json', 'yaml', 'yml'];
-    const isMimeTypeAllowed = ALLOWED_TYPES.includes(file.type);
-    const isExtAllowed = allowedExts.includes(ext);
-
-    if (!isMimeTypeAllowed && !isExtAllowed) {
-      setUploadError(`Unsupported file type: ${file.type || '.' + ext}`);
+  const handleUploadFiles = async (files: File[]) => {
+    const context = getUploadContext();
+    if (!context) {
+      setUploadError('Vui lòng chọn Project hoặc Folder để tải tài liệu');
       return;
     }
-    if (file.size > MAX_SIZE) {
-      setUploadError(`File too large (max ${formatSize(MAX_SIZE)})`);
+
+    const validFiles: File[] = [];
+    const skippedFiles: string[] = [];
+    for (const file of files) {
+      const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+      if (!ALLOWED_EXTS.includes(ext)) {
+        skippedFiles.push(`${file.name} (không hỗ trợ)`);
+        continue;
+      }
+      if (file.size > MAX_SIZE) {
+        skippedFiles.push(`${file.name} (quá dung lượng)`);
+        continue;
+      }
+      validFiles.push(file);
+    }
+
+    if (validFiles.length === 0) {
+      setUploadError(`Không có file hợp lệ để tải lên. ${skippedFiles.join(', ')}`);
       return;
     }
 
     setUploading(true);
     setUploadError(null);
+    const failedUploads: string[] = [];
     try {
-      await api.uploadDocument(file);
-      await fetchDocuments(); // refresh list
-    } catch (e: unknown) {
-      setUploadError(e instanceof Error ? e.message : 'Upload failed');
+      for (const file of validFiles) {
+        try {
+          await withProcessing(
+            `Đang tải lên: ${file.name}`,
+            () => api.uploadDocument(file, context.projectId, context.folderId ?? undefined),
+            selectedNode?.id ?? null
+          );
+        } catch {
+          failedUploads.push(file.name);
+        }
+      }
+      setCurrentProject(context.projectId);
+      await fetchTree();
+      triggerFlash(selectedNode?.id ?? makeNodeId('project', context.projectId));
+
+      const messages: string[] = [];
+      if (skippedFiles.length > 0) {
+        messages.push(`Bỏ qua ${skippedFiles.length} file: ${skippedFiles.join(', ')}`);
+      }
+      if (failedUploads.length > 0) {
+        messages.push(`Tải thất bại ${failedUploads.length} file: ${failedUploads.join(', ')}`);
+      }
+      if (messages.length > 0) {
+        setUploadError(messages.join(' | '));
+      }
     } finally {
       setUploading(false);
     }
   };
 
   const onFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handleUpload(file);
-    // reset so same file can be re-selected
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length > 0) void handleUploadFiles(files);
     if (e.target) e.target.value = '';
   };
 
   const onDrop = (e: React.DragEvent) => {
+    if (!canUpload) return;
     e.preventDefault();
     setDragOver(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) handleUpload(file);
+    const files = e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+    if (files.length > 0) void handleUploadFiles(files);
   };
 
-  // ---- Delete ----
+  const onRename: RenameHandler<TreeNodeData> = async ({ id, name }) => {
+    const parsed = parseNodeId(id);
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    if (parsed.type === 'project') {
+      await withProcessing('Đang đổi tên project...', () => api.renameProject(parsed.rawId, trimmed), id);
+    } else if (parsed.type === 'folder') {
+      await withProcessing('Đang đổi tên folder...', () => api.renameFolder(parsed.rawId, trimmed), id);
+    } else {
+      await withProcessing('Đang đổi tên file...', () => api.renameDocument(parsed.rawId, trimmed), id);
+    }
+    await fetchTree();
+    triggerFlash(id);
+  };
 
-  const handleDelete = async (docId: string) => {
-    setDeletingId(docId);
-    try {
-      await api.deleteDocument(docId);
-      if (selectedDoc?.document_id === docId) setSelectedDoc(null);
-      await fetchDocuments(); // refresh
-    } catch {
-      // error handled by interceptor
-    } finally {
-      setDeletingId(null);
+  const onDelete = async ({ ids }: { ids: string[] }) => {
+    for (const id of ids) {
+      const parsed = parseNodeId(id);
+      if (parsed.type === 'project') {
+        if (!window.confirm('Xóa project này và toàn bộ thư mục/tài liệu bên trong?')) return;
+        await withProcessing('Đang xóa project...', () => api.deleteProject(parsed.rawId), id);
+        if (currentProjectId === parsed.rawId) setCurrentProject(null);
+      } else if (parsed.type === 'folder') {
+        await withProcessing('Đang xóa folder...', () => api.deleteFolder(parsed.rawId), id);
+      } else {
+        await withProcessing('Đang xóa file...', () => api.deleteDocument(parsed.rawId), id);
+        if (selectedDoc?.document_id === parsed.rawId) setSelectedDoc(null);
+      }
+    }
+    await fetchTree();
+  };
+
+  const onMove: MoveHandler<TreeNodeData> = async ({ dragIds, parentId, index }) => {
+    const parent = parentId ? nodeMap.get(parentId) : null;
+
+    for (const dragId of dragIds) {
+      const dragged = nodeMap.get(dragId);
+      if (!dragged) continue;
+
+      let targetProjectId = dragged.projectId;
+      let targetFolderId: string | null = null;
+
+      if (parent) {
+        if (parent.type === 'project') {
+          targetProjectId = parent.projectId;
+          targetFolderId = null;
+        } else if (parent.type === 'folder') {
+          targetProjectId = parent.projectId;
+          targetFolderId = parent.folderId ?? null;
+        } else {
+          continue;
+        }
+      }
+
+      if (dragged.type === 'folder') {
+        await withProcessing(
+          'Đang di chuyển folder...',
+          () => api.moveFolder(parseNodeId(dragId).rawId, {
+            project_id: targetProjectId,
+            parent_id: targetFolderId,
+            sort_order: index,
+          }),
+          dragId
+        );
+      } else if (dragged.type === 'file') {
+        await withProcessing(
+          'Đang di chuyển file...',
+          () => api.moveDocument(parseNodeId(dragId).rawId, {
+            project_id: targetProjectId,
+            folder_id: targetFolderId,
+          }),
+          dragId
+        );
+      }
+    }
+
+    await fetchTree();
+    triggerFlash(dragIds[0] ?? null);
+  };
+
+  const deleteNodeById = async (nodeId: string) => {
+    setSelectedNodeId(nodeId);
+    await onDelete({ ids: [nodeId] });
+  };
+
+  const triggerUploadForNode = (nodeId: string) => {
+    const node = nodeMap.get(nodeId);
+    if (!node || node.type === 'file') return;
+    setSelectedNodeId(nodeId);
+    setCurrentProject(node.projectId);
+    fileInputRef.current?.click();
+  };
+
+  const handleNodeContextMenu = (event: React.MouseEvent, node: NodeApi<TreeNodeData>) => {
+    if (processing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const menuWidth = 220;
+    const menuHeight = node.data.type === 'file' ? 90 : 140;
+    const x = Math.min(event.clientX, viewportWidth - menuWidth - 8);
+    const y = Math.min(event.clientY, viewportHeight - menuHeight - 8);
+    setSelectedNodeId(node.data.id);
+    setCurrentProject(node.data.projectId);
+    setContextMenu({
+      open: true,
+      x: Math.max(8, x),
+      y: Math.max(8, y),
+      nodeId: node.data.id,
+    });
+  };
+
+  const disableDrop = ({ parentNode, dragNodes }: { parentNode: NodeApi<TreeNodeData> | null; dragNodes: NodeApi<TreeNodeData>[] }) => {
+    if (processing) return true;
+    if (!parentNode) {
+      return dragNodes.some((d) => d.data.type === 'project');
+    }
+    if (parentNode.data.type === 'file') return true;
+    return dragNodes.some((d) => d.data.type === 'project');
+  };
+
+  const selectAndPreview = async (node: TreeNodeData) => {
+    if (processing) return;
+    setSelectedNodeId(node.id);
+    setCurrentProject(node.projectId);
+
+    if (node.type === 'file' && node.document) {
+      setSelectedDoc(node.document);
+      setCurrentDocument(node.document.document_id);
+      await fetchPreview(node.document);
+    } else {
+      setSelectedDoc(null);
+      setCurrentDocument(null);
+      setPreviewUrl(null);
+      setPreviewText(null);
+      setPreviewDocxBuffer(null);
+      setPreviewError(null);
     }
   };
 
-  // ---- Select for preview ----
-
-  const handleSelectDoc = (doc: DocumentItem) => {
-    setSelectedDoc(doc);
-    setCurrentDocument(doc.document_id);
-    fetchPreview(doc);
+  const onToggleNode = (nodeId: string) => {
+    setTogglingNodeId(nodeId);
+    setTimeout(() => {
+      setTogglingNodeId((prev) => (prev === nodeId ? null : prev));
+    }, 220);
   };
-
-  // =============================================================================
-  // Render
-  // =============================================================================
 
   return (
     <>
       <TopBar />
 
       <div className="pt-20 px-6 pb-6 h-screen flex flex-col gap-6 overflow-hidden">
-        {/* Header */}
         <div className="flex items-center justify-between shrink-0">
           <div>
-            <h2 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight">
-              Quản lý tài liệu
-            </h2>
+            <h2 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight">Quản lý tài liệu</h2>
             <p className="text-sm text-on-surface-variant mt-1">
-              Cơ sở tri thức cho các tác nhân AI phân tích hệ thống.
+              Project-based File/Folder CRUD để tách dữ liệu cho từng flow agent.
             </p>
           </div>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-opacity"
-          >
-            <span className="material-symbols-outlined text-lg">upload_file</span>
-            {uploading ? 'Đang tải lên...' : 'Tải tài liệu mới'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={openCreateProjectDialog}
+              disabled={!!processing}
+              className="flex items-center gap-1 px-3 py-2 bg-primary text-white rounded-xl text-xs font-bold"
+            >
+              <span className="material-symbols-outlined text-base">add</span>Project
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 flex gap-6 overflow-hidden min-h-0">
-          {/* Left: Upload Zone + Document List */}
-          <div className="w-[35%] flex flex-col gap-6 overflow-hidden">
-            {/* Upload Drop Zone */}
+          <div className="w-[40%] flex flex-col gap-4 overflow-hidden">
             <section
-              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragOver={(e) => {
+                if (!canUpload || !!processing) return;
+                e.preventDefault();
+                setDragOver(true);
+              }}
               onDragLeave={() => setDragOver(false)}
               onDrop={onDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`rounded-2xl p-6 border-2 border-dashed flex flex-col items-center justify-center text-center cursor-pointer transition-all shrink-0
-                ${dragOver
-                  ? 'border-primary bg-primary/5 scale-[1.01]'
-                  : 'border-outline-variant/30 hover:border-primary bg-surface-container-low'
-                }`}
+              className={`rounded-2xl p-5 border-2 border-dashed text-center transition-all shrink-0 ${
+                !canUpload
+                  ? 'border-outline-variant/20 bg-surface-container-low opacity-60 cursor-not-allowed'
+                  : dragOver
+                    ? 'border-primary bg-primary/5'
+                    : 'border-outline-variant/30 bg-surface-container-low'
+              }`}
             >
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.docx,.png,.jpg,.jpeg,.txt,.md"
+                multiple
+                accept=".pdf,.docx,.png,.jpg,.jpeg,.txt,.md,.json,.yaml,.yml"
                 onChange={onFileInputChange}
                 className="hidden"
               />
-              <div className="w-12 h-12 rounded-full bg-primary-fixed flex items-center justify-center mb-3 transition-transform">
-                <span className="material-symbols-outlined text-primary text-2xl">
-                  {uploading ? 'hourglass_top' : 'cloud_upload'}
-                </span>
-              </div>
-              <h3 className="font-headline font-bold text-sm mb-1">
-                {uploading ? 'Đang xử lý...' : 'Tải tài liệu mới'}
-              </h3>
-              <p className="text-on-surface-variant text-[10px] uppercase tracking-wide mb-4">
-                PDF, DOCX, PNG, JPG, TXT hoặc MD
+              <span className="material-symbols-outlined text-primary text-3xl mb-2">cloud_upload</span>
+              <p className="text-xs font-bold">
+                {uploading
+                  ? 'Đang tải lên...'
+                  : canUpload
+                    ? 'Kéo thả hoặc bấm để tải nhiều file'
+                    : 'Chọn Project/Folder để bật tải file'}
               </p>
-              {uploadError && (
-                <p className="text-[10px] text-error font-bold mb-2">{uploadError}</p>
-              )}
+              <p className="text-[11px] text-on-surface-variant mt-1">
+                {uploadTarget
+                  ? `Đích tải lên: ${uploadTarget.projectName}${uploadTarget.folderName ? ` / ${uploadTarget.folderName}` : ' / Root'}`
+                  : 'Chưa có đích tải lên'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!canUpload || uploading || !!processing) return;
+                  fileInputRef.current?.click();
+                }}
+                disabled={!canUpload || uploading || !!processing}
+                className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary text-white disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-sm">upload_file</span>
+                Chọn file
+              </button>
+              {uploadError && <p className="text-[10px] text-error font-bold mt-2">{uploadError}</p>}
             </section>
 
-            {/* Document List */}
-            <section className="flex-1 bg-surface-container-low rounded-2xl p-5 border border-outline-variant/10 flex flex-col overflow-hidden">
-              <div className="flex items-center justify-between mb-4 shrink-0">
-                <h3 className="text-[10px] text-on-surface-variant font-label tracking-widest uppercase font-bold">
-                  Tài liệu ({documents.length})
+            <section className="flex-1 bg-surface-container-low rounded-2xl p-4 border border-outline-variant/10 overflow-hidden flex flex-col">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-[10px] uppercase tracking-widest font-bold text-on-surface-variant">
+                  Projects ({projects.length})
                 </h3>
-                <button
-                  onClick={fetchDocuments}
-                  className="text-primary hover:bg-primary-fixed p-1 rounded-lg transition-colors"
-                  title="Refresh"
-                >
-                  <span className="material-symbols-outlined text-lg">refresh</span>
+                <button onClick={fetchTree} className="p-1 rounded-lg hover:bg-primary/10">
+                  <span className="material-symbols-outlined text-lg text-primary">refresh</span>
                 </button>
               </div>
-
-              <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2">
-                {documentsLoading && (
-                  <div className="flex items-center justify-center py-8 text-on-surface-variant text-xs">
-                    <span className="material-symbols-outlined animate-spin mr-2">progress_activity</span>
-                    Đang tải...
-                  </div>
-                )}
-
-                {!documentsLoading && documents.length === 0 && (
-                  <div className="flex flex-col items-center justify-center py-8 text-on-surface-variant opacity-60">
-                    <span className="material-symbols-outlined text-4xl mb-2">folder_open</span>
-                    <p className="text-xs">Chưa có tài liệu nào</p>
-                  </div>
-                )}
-
-                {documents.map((doc) => {
-                  const isActive = selectedDoc?.document_id === doc.document_id;
-                  const isDeleting = deletingId === doc.document_id;
-                  return (
-                    <div
-                      key={doc.document_id}
-                      className={`flex items-center gap-3 p-3 rounded-xl transition-all cursor-pointer group
-                        ${isActive
-                          ? 'bg-primary/5 rounded-xl shadow-sm border border-primary/20 ring-1 ring-primary/10'
-                          : 'hover:bg-surface-container-high'
-                        }`}
-                      onClick={() => handleSelectDoc(doc)}
+              <div className="flex-1 overflow-hidden rounded-xl border border-outline-variant/10 bg-white">
+                {documentsLoading ? (
+                  <div className="h-full flex items-center justify-center text-xs text-on-surface-variant">Đang tải cây dữ liệu...</div>
+                ) : (
+                  <div ref={treeContainerRef} className="relative h-full overflow-hidden">
+                    <Tree<TreeNodeData>
+                      ref={treeRef}
+                      data={treeData}
+                      width="100%"
+                      height={treeHeight}
+                      rowHeight={34}
+                      indent={20}
+                      openByDefault
+                      disableDrop={disableDrop}
+                      onCreate={onCreate}
+                      onRename={onRename}
+                      onDelete={onDelete}
+                      onMove={onMove}
+                      onActivate={(node) => void selectAndPreview(node.data)}
+                      onSelect={(nodes) => {
+                        const node = nodes[0];
+                        if (!node) return;
+                        void selectAndPreview(node.data);
+                      }}
                     >
-                      <span className={`material-symbols-outlined text-lg shrink-0 ${fileColor(doc.file_type, doc.file_name)}`}>
-                        {fileIcon(doc.file_type, doc.file_name)}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium truncate">{doc.file_name}</p>
-                        <p className="text-[9px] text-on-surface-variant uppercase">
-                          {formatSize(doc.file_size)} • {formatDate(doc.created_at)}
-                        </p>
+                      {(props) => (
+                        <TreeNode
+                          {...props}
+                          onNodeContextMenu={handleNodeContextMenu}
+                          processingNodeId={processing?.nodeId ?? null}
+                          flashNodeId={flashNodeId}
+                          togglingNodeId={togglingNodeId}
+                          onToggleNode={onToggleNode}
+                        />
+                      )}
+                    </Tree>
+                    {processing && (
+                      <div className="absolute inset-0 bg-white/60 backdrop-blur-[1px] flex items-center justify-center z-10">
+                        <div className="px-3 py-2 rounded-xl border border-outline-variant/20 bg-white shadow text-xs font-semibold text-on-surface flex items-center gap-2">
+                          <span className="material-symbols-outlined text-sm animate-spin text-primary">progress_activity</span>
+                          {processing.message}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {statusBadge(doc.status)}
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleDelete(doc.document_id); }}
-                          disabled={isDeleting}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-error/10 text-on-surface-variant hover:text-error transition-all disabled:opacity-50"
-                          title="Xóa"
-                        >
-                          <span className="material-symbols-outlined text-sm">
-                            {isDeleting ? 'hourglass_top' : 'delete'}
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                    )}
+                  </div>
+                )}
               </div>
             </section>
           </div>
 
-          {/* Right: Document Preview */}
           <div className="flex-1 flex flex-col gap-6 overflow-hidden">
             <section className="flex-1 bg-surface-container-low rounded-2xl overflow-hidden border border-outline-variant/10 flex flex-col relative">
-              {/* Preview header */}
               <div className="px-5 py-3 bg-surface-container flex items-center justify-between shrink-0 z-10">
                 <div className="flex items-center gap-3">
                   <span className="material-symbols-outlined text-primary text-lg">visibility</span>
-                  <h3 className="font-headline font-bold text-sm uppercase tracking-wider">
-                    Bản xem trước tài liệu
-                  </h3>
+                  <h3 className="font-headline font-bold text-sm uppercase tracking-wider">Bản xem trước tài liệu</h3>
                 </div>
               </div>
 
-              {/* Preview body */}
               <div className="flex-1 m-4 rounded-xl shadow-inner overflow-hidden flex flex-col z-10 border border-outline-variant/5 bg-white">
                 {!selectedDoc ? (
                   <div className="flex-1 flex flex-col items-center justify-center opacity-40">
                     <span className="material-symbols-outlined text-6xl mb-4">description</span>
-                    <p className="text-sm font-medium">Chọn một tài liệu từ danh sách bên trái để xem trước.</p>
+                    <p className="text-sm font-medium">Chọn một tài liệu trong cây bên trái để xem trước.</p>
                   </div>
                 ) : previewLoading ? (
                   <div className="flex-1 flex flex-col items-center justify-center text-on-surface-variant">
@@ -396,74 +1073,110 @@ export const DocumentManagement: React.FC = () => {
                   </div>
                 ) : (
                   <div className="flex-1 overflow-y-auto custom-scrollbar">
-                    {/* Image preview */}
                     {isImageType(selectedDoc.file_type, selectedDoc.file_name) && previewUrl && (
                       <div className="flex-1 flex items-center justify-center p-8">
-                        <img
-                          src={previewUrl}
-                          alt={selectedDoc.file_name}
-                          className="max-w-full max-h-full object-contain rounded-lg shadow-lg"
+                        <img src={previewUrl} alt={selectedDoc.file_name} className="max-w-full max-h-full object-contain rounded-lg shadow-lg" />
+                      </div>
+                    )}
+
+                    {isPdfType(selectedDoc.file_type, selectedDoc.file_name) && previewUrl && (
+                      <iframe src={previewUrl} className="w-full h-full border-0" title={selectedDoc.file_name} />
+                    )}
+
+                    {isDocxType(selectedDoc.file_type, selectedDoc.file_name) && (
+                      <div className="p-4 h-full">
+                        <div
+                          ref={docxPreviewRef}
+                          className="docx-preview-container bg-white rounded-lg border border-outline-variant/10 p-4 overflow-auto h-full"
                         />
                       </div>
                     )}
 
-                    {/* PDF preview */}
-                    {isPdfType(selectedDoc.file_type, selectedDoc.file_name) && previewUrl && (
-                      <iframe
-                        src={previewUrl}
-                        className="w-full h-full border-0"
-                        title={selectedDoc.file_name}
-                      />
-                    )}
-
-                    {/* Text file preview */}
-                    {isTextType(selectedDoc.file_type, selectedDoc.file_name) && previewText !== null && (
+                    {(isTextType(selectedDoc.file_type, selectedDoc.file_name) || isJsonType(selectedDoc.file_type, selectedDoc.file_name)) && previewText !== null && (
                       <div className="p-6">
-                        <div className="flex items-center gap-3 mb-4 pb-3 border-b border-outline-variant/10">
-                          <span className={`material-symbols-outlined text-lg ${fileColor(selectedDoc.file_type, selectedDoc.file_name)}`}>
-                            {fileIcon(selectedDoc.file_type, selectedDoc.file_name)}
-                          </span>
-                          <div>
-                            <h4 className="font-bold text-sm">{selectedDoc.file_name}</h4>
-                            <p className="text-[10px] text-on-surface-variant font-label uppercase">
-                              {formatSize(selectedDoc.file_size)} • {selectedDoc.file_type}
-                            </p>
-                          </div>
-                        </div>
-                        <pre className="font-mono text-xs leading-relaxed text-on-surface whitespace-pre-wrap break-words">
-                          {previewText}
-                        </pre>
-                      </div>
-                    )}
-
-                    {/* Unsupported type fallback */}
-                    {!isImageType(selectedDoc.file_type, selectedDoc.file_name) && !isPdfType(selectedDoc.file_type, selectedDoc.file_name) && !isTextType(selectedDoc.file_type, selectedDoc.file_name) && (
-                      <div className="flex-1 flex flex-col items-center justify-center opacity-60 p-8">
-                        <div className={`w-16 h-16 rounded-xl flex items-center justify-center mb-4 ${fileColor(selectedDoc.file_type, selectedDoc.file_name).replace('text-', 'bg-').replace('500', '50').replace('600', '100')}`}>
-                          <span className={`material-symbols-outlined text-4xl ${fileColor(selectedDoc.file_type, selectedDoc.file_name)}`}>
-                            {fileIcon(selectedDoc.file_type, selectedDoc.file_name)}
-                          </span>
-                        </div>
-                        <h4 className="font-bold text-base mb-1">{selectedDoc.file_name}</h4>
-                        <p className="text-xs text-on-surface-variant mb-4">
-                          {selectedDoc.file_type} • {formatSize(selectedDoc.file_size)}
-                        </p>
-                        <p className="text-[11px] text-on-surface-variant text-center max-w-sm">
-                          Xem trước không khả dụng cho loại tệp này.
-                          Nội dung sẽ được trích xuất khi chạy Agent phân tích.
-                        </p>
+                        <pre className="font-mono text-xs leading-relaxed text-on-surface whitespace-pre-wrap break-words">{previewText}</pre>
                       </div>
                     )}
                   </div>
                 )}
               </div>
-
-              {/* Decorative blur */}
               <div className="absolute -right-20 -bottom-20 w-80 h-80 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
             </section>
           </div>
         </div>
       </div>
+      {contextMenu.open && contextMenuNode && createPortal(
+        <div
+          className="fixed z-[9999] min-w-[220px] rounded-xl border border-outline-variant/20 bg-white shadow-xl py-1"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {contextMenuNode.type !== 'file' && (
+            <>
+              <button
+                className="w-full text-left px-3 py-2 text-xs hover:bg-surface-container flex items-center gap-2"
+                onClick={() => {
+                  openCreateFolderDialog(contextMenuNode.id);
+                  setContextMenu((s) => ({ ...s, open: false }));
+                }}
+              >
+                <span className="material-symbols-outlined text-sm">create_new_folder</span>
+                New Folder
+              </button>
+              <button
+                className="w-full text-left px-3 py-2 text-xs hover:bg-surface-container flex items-center gap-2"
+                onClick={() => {
+                  triggerUploadForNode(contextMenuNode.id);
+                  setContextMenu((s) => ({ ...s, open: false }));
+                }}
+              >
+                <span className="material-symbols-outlined text-sm">upload_file</span>
+                Upload File
+              </button>
+            </>
+          )}
+
+          <button
+            className="w-full text-left px-3 py-2 text-xs hover:bg-surface-container flex items-center gap-2"
+            onClick={() => {
+              openRenameDialog(contextMenuNode.id);
+              setContextMenu((s) => ({ ...s, open: false }));
+            }}
+          >
+            <span className="material-symbols-outlined text-sm">edit</span>
+            {contextMenuNode.type === 'project'
+              ? 'Rename Project'
+              : contextMenuNode.type === 'folder'
+                ? 'Rename Folder'
+                : 'Rename File'}
+          </button>
+
+          <button
+            className="w-full text-left px-3 py-2 text-xs hover:bg-error/10 text-error flex items-center gap-2"
+            onClick={() => {
+              void deleteNodeById(contextMenuNode.id);
+              setContextMenu((s) => ({ ...s, open: false }));
+            }}
+          >
+            <span className="material-symbols-outlined text-sm">delete</span>
+            {contextMenuNode.type === 'project'
+              ? 'Delete Project'
+              : contextMenuNode.type === 'folder'
+                ? 'Delete Folder'
+                : 'Delete File'}
+          </button>
+        </div>,
+        document.body
+      )}
+      <NameInputModal
+        open={nameDialog.open}
+        title={nameDialog.title}
+        label={nameDialog.label}
+        initialValue={nameDialog.initialValue}
+        submitLabel={nameDialog.submitLabel}
+        onCancel={closeNameDialog}
+        onSubmit={submitNameDialog}
+      />
     </>
   );
 };
