@@ -158,7 +158,7 @@ function FlowDocTreeNode({
   return (
     <div
       style={style}
-      className={`grid grid-cols-[16px_18px_1fr] items-center gap-2 h-full rounded-lg px-2 text-xs border transition-colors ${
+      className={`grid grid-cols-[16px_18px_1fr] items-center gap-2 h-full rounded-lg px-2 text-xs border transition-colors cursor-pointer select-none ${
         node.isSelected ? 'bg-primary/10 border-primary/30' : 'border-transparent hover:bg-surface-container'
       }`}
     >

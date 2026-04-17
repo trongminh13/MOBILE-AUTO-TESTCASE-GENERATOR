@@ -242,7 +242,7 @@ function TreeNode({
   return (
     <div
       style={style}
-      className={`flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-all duration-200 ${
+      className={`flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-all duration-200 cursor-pointer select-none ${
         isProcessing ? 'opacity-70' : ''
       } ${
         isFlashing ? 'ring-1 ring-primary/35 bg-primary/5' : ''
