@@ -349,7 +349,6 @@ export const DocumentManagement: React.FC = () => {
   const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>({
     open: false,
     x: 0,
@@ -384,6 +383,24 @@ export const DocumentManagement: React.FC = () => {
   const nodeMap = useMemo(() => collectNodes(treeData), [treeData]);
   const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) : undefined;
   const contextMenuNode = contextMenu.nodeId ? nodeMap.get(contextMenu.nodeId) : undefined;
+  const uploadTarget = useMemo(() => {
+    if (!selectedNode) return null;
+    if (selectedNode.type === 'project') {
+      return {
+        projectName: selectedNode.name,
+        folderName: null as string | null,
+      };
+    }
+    if (selectedNode.type === 'folder') {
+      const project = projects.find((p) => p.project_id === selectedNode.projectId);
+      return {
+        projectName: project?.name ?? 'Unknown Project',
+        folderName: selectedNode.name,
+      };
+    }
+    return null;
+  }, [selectedNode, projects]);
+  const canUpload = !!uploadTarget;
 
   useEffect(() => {
     if (!contextMenu.open) return;
@@ -402,18 +419,18 @@ export const DocumentManagement: React.FC = () => {
   }, [contextMenu.open]);
 
   const getUploadContext = () => {
-    const targetNode = (uploadTargetNodeId ? nodeMap.get(uploadTargetNodeId) : undefined) ?? selectedNode;
-    if (targetNode) {
+    if (selectedNode && selectedNode.type === 'project') {
       return {
-        projectId: targetNode.projectId,
-        folderId: targetNode.type === 'folder' ? targetNode.folderId ?? null : targetNode.folderId ?? null,
+        projectId: selectedNode.projectId,
+        folderId: null as string | null,
       };
     }
-    if (currentProjectId) {
-      return { projectId: currentProjectId, folderId: null as string | null };
+    if (selectedNode && selectedNode.type === 'folder') {
+      return {
+        projectId: selectedNode.projectId,
+        folderId: selectedNode.folderId ?? null,
+      };
     }
-    const firstProject = projects[0];
-    if (firstProject) return { projectId: firstProject.project_id, folderId: null as string | null };
     return null;
   };
 
@@ -561,48 +578,74 @@ export const DocumentManagement: React.FC = () => {
     }
   };
 
-  const handleUpload = async (file: File) => {
-    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-    if (!ALLOWED_EXTS.includes(ext)) {
-      setUploadError(`Unsupported file type: ${file.type || '.' + ext}`);
-      return;
-    }
-    if (file.size > MAX_SIZE) {
-      setUploadError(`File too large (max ${formatSize(MAX_SIZE)})`);
+  const handleUploadFiles = async (files: File[]) => {
+    const context = getUploadContext();
+    if (!context) {
+      setUploadError('Vui lòng chọn Project hoặc Folder để tải tài liệu');
       return;
     }
 
-    const context = getUploadContext();
-    if (!context) {
-      setUploadError('Vui lòng tạo Project trước khi tải tài liệu');
+    const validFiles: File[] = [];
+    const skippedFiles: string[] = [];
+    for (const file of files) {
+      const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+      if (!ALLOWED_EXTS.includes(ext)) {
+        skippedFiles.push(`${file.name} (không hỗ trợ)`);
+        continue;
+      }
+      if (file.size > MAX_SIZE) {
+        skippedFiles.push(`${file.name} (quá dung lượng)`);
+        continue;
+      }
+      validFiles.push(file);
+    }
+
+    if (validFiles.length === 0) {
+      setUploadError(`Không có file hợp lệ để tải lên. ${skippedFiles.join(', ')}`);
       return;
     }
 
     setUploading(true);
     setUploadError(null);
+    const failedUploads: string[] = [];
     try {
-      await api.uploadDocument(file, context.projectId, context.folderId ?? undefined);
+      for (const file of validFiles) {
+        try {
+          await api.uploadDocument(file, context.projectId, context.folderId ?? undefined);
+        } catch {
+          failedUploads.push(file.name);
+        }
+      }
       setCurrentProject(context.projectId);
-      setUploadTargetNodeId(null);
       await fetchTree();
-    } catch (e: unknown) {
-      setUploadError(e instanceof Error ? e.message : 'Upload failed');
+
+      const messages: string[] = [];
+      if (skippedFiles.length > 0) {
+        messages.push(`Bỏ qua ${skippedFiles.length} file: ${skippedFiles.join(', ')}`);
+      }
+      if (failedUploads.length > 0) {
+        messages.push(`Tải thất bại ${failedUploads.length} file: ${failedUploads.join(', ')}`);
+      }
+      if (messages.length > 0) {
+        setUploadError(messages.join(' | '));
+      }
     } finally {
       setUploading(false);
     }
   };
 
   const onFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handleUpload(file);
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length > 0) void handleUploadFiles(files);
     if (e.target) e.target.value = '';
   };
 
   const onDrop = (e: React.DragEvent) => {
+    if (!canUpload) return;
     e.preventDefault();
     setDragOver(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) handleUpload(file);
+    const files = e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+    if (files.length > 0) void handleUploadFiles(files);
   };
 
   const onRename: RenameHandler<TreeNodeData> = async ({ id, name }) => {
@@ -684,7 +727,6 @@ export const DocumentManagement: React.FC = () => {
     const node = nodeMap.get(nodeId);
     if (!node || node.type === 'file') return;
     setSelectedNodeId(nodeId);
-    setUploadTargetNodeId(nodeId);
     setCurrentProject(node.projectId);
     fileInputRef.current?.click();
   };
@@ -758,20 +800,54 @@ export const DocumentManagement: React.FC = () => {
         <div className="flex-1 flex gap-6 overflow-hidden min-h-0">
           <div className="w-[40%] flex flex-col gap-4 overflow-hidden">
             <section
-              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragOver={(e) => {
+                if (!canUpload) return;
+                e.preventDefault();
+                setDragOver(true);
+              }}
               onDragLeave={() => setDragOver(false)}
               onDrop={onDrop}
-              className={`rounded-2xl p-5 border-2 border-dashed text-center transition-all shrink-0 ${dragOver ? 'border-primary bg-primary/5' : 'border-outline-variant/30 bg-surface-container-low'}`}
+              className={`rounded-2xl p-5 border-2 border-dashed text-center transition-all shrink-0 ${
+                !canUpload
+                  ? 'border-outline-variant/20 bg-surface-container-low opacity-60 cursor-not-allowed'
+                  : dragOver
+                    ? 'border-primary bg-primary/5'
+                    : 'border-outline-variant/30 bg-surface-container-low'
+              }`}
             >
               <input
                 ref={fileInputRef}
                 type="file"
+                multiple
                 accept=".pdf,.docx,.png,.jpg,.jpeg,.txt,.md,.json,.yaml,.yml"
                 onChange={onFileInputChange}
                 className="hidden"
               />
               <span className="material-symbols-outlined text-primary text-3xl mb-2">cloud_upload</span>
-              <p className="text-xs font-bold">{uploading ? 'Đang tải lên...' : 'Kéo thả file vào đây (sau khi chọn Project/Folder)'}</p>
+              <p className="text-xs font-bold">
+                {uploading
+                  ? 'Đang tải lên...'
+                  : canUpload
+                    ? 'Kéo thả hoặc bấm để tải nhiều file'
+                    : 'Chọn Project/Folder để bật tải file'}
+              </p>
+              <p className="text-[11px] text-on-surface-variant mt-1">
+                {uploadTarget
+                  ? `Đích tải lên: ${uploadTarget.projectName}${uploadTarget.folderName ? ` / ${uploadTarget.folderName}` : ' / Root'}`
+                  : 'Chưa có đích tải lên'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!canUpload || uploading) return;
+                  fileInputRef.current?.click();
+                }}
+                disabled={!canUpload || uploading}
+                className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary text-white disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-sm">upload_file</span>
+                Chọn file
+              </button>
               {uploadError && <p className="text-[10px] text-error font-bold mt-2">{uploadError}</p>}
             </section>
 
