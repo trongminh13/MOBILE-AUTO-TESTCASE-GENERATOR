@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tree, type MoveHandler, type NodeApi, type NodeRendererProps, type RenameHandler } from 'react-arborist';
+import { createPortal } from 'react-dom';
 import { TopBar } from '@/components/layout/TopBar';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
@@ -32,6 +33,13 @@ interface NameDialogState {
   initialValue: string;
   parentNodeId?: string | null;
   targetNodeId?: string | null;
+}
+
+interface ContextMenuState {
+  open: boolean;
+  x: number;
+  y: number;
+  nodeId: string | null;
 }
 
 function makeNodeId(type: TreeNodeType, id: string) {
@@ -191,7 +199,14 @@ function collectNodes(nodes: TreeNodeData[]) {
   return map;
 }
 
-function TreeNode({ node, style, dragHandle }: NodeRendererProps<TreeNodeData>) {
+function TreeNode({
+  node,
+  style,
+  dragHandle,
+  onNodeContextMenu,
+}: NodeRendererProps<TreeNodeData> & {
+  onNodeContextMenu: (event: React.MouseEvent, node: NodeApi<TreeNodeData>) => void;
+}) {
   const data = node.data;
   const isFile = data.type === 'file';
 
@@ -211,12 +226,15 @@ function TreeNode({ node, style, dragHandle }: NodeRendererProps<TreeNodeData>) 
   return (
     <div
       style={style}
-      ref={dragHandle}
       className={`flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-colors ${
         node.isSelected
           ? 'bg-primary/10 border-primary/30'
           : 'border-transparent hover:bg-surface-container'
       }`}
+      onContextMenu={(e) => onNodeContextMenu(e, node)}
+      onMouseDown={(e) => {
+        if (e.button === 2) onNodeContextMenu(e, node);
+      }}
     >
       {!isFile && (
         <button
@@ -231,7 +249,7 @@ function TreeNode({ node, style, dragHandle }: NodeRendererProps<TreeNodeData>) 
         </button>
       )}
       {isFile && <span className="w-4 h-4" />}
-      <span className={`material-symbols-outlined text-base ${colorClass}`}>{icon}</span>
+      <span ref={dragHandle} className={`material-symbols-outlined text-base ${colorClass}`}>{icon}</span>
       <span className="truncate">{data.name}</span>
       {data.type === 'file' && data.document && <span className="ml-auto">{statusBadge(data.document.status)}</span>}
     </div>
@@ -331,6 +349,13 @@ export const DocumentManagement: React.FC = () => {
   const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState>({
+    open: false,
+    x: 0,
+    y: 0,
+    nodeId: null,
+  });
   const [nameDialog, setNameDialog] = useState<NameDialogState>({
     open: false,
     title: '',
@@ -358,12 +383,30 @@ export const DocumentManagement: React.FC = () => {
   );
   const nodeMap = useMemo(() => collectNodes(treeData), [treeData]);
   const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) : undefined;
+  const contextMenuNode = contextMenu.nodeId ? nodeMap.get(contextMenu.nodeId) : undefined;
+
+  useEffect(() => {
+    if (!contextMenu.open) return;
+    const close = () => setContextMenu((s) => ({ ...s, open: false }));
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('contextmenu', close);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('contextmenu', close);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [contextMenu.open]);
 
   const getUploadContext = () => {
-    if (selectedNode) {
+    const targetNode = (uploadTargetNodeId ? nodeMap.get(uploadTargetNodeId) : undefined) ?? selectedNode;
+    if (targetNode) {
       return {
-        projectId: selectedNode.projectId,
-        folderId: selectedNode.type === 'folder' ? selectedNode.folderId ?? null : selectedNode.folderId ?? null,
+        projectId: targetNode.projectId,
+        folderId: targetNode.type === 'folder' ? targetNode.folderId ?? null : targetNode.folderId ?? null,
       };
     }
     if (currentProjectId) {
@@ -407,8 +450,12 @@ export const DocumentManagement: React.FC = () => {
     });
   };
 
-  const openCreateFolderDialog = () => {
-    const active = selectedNodeId ? nodeMap.get(selectedNodeId) : selectedNode;
+  const openCreateFolderDialog = (sourceNodeId?: string) => {
+    const active = sourceNodeId
+      ? nodeMap.get(sourceNodeId)
+      : selectedNodeId
+        ? nodeMap.get(selectedNodeId)
+        : selectedNode;
     const fallbackParent = active?.type !== 'file'
       ? active?.id
       : currentProjectId
@@ -426,9 +473,10 @@ export const DocumentManagement: React.FC = () => {
     });
   };
 
-  const openRenameDialog = () => {
-    if (!selectedNodeId) return;
-    const node = nodeMap.get(selectedNodeId);
+  const openRenameDialog = (targetNodeId?: string) => {
+    const effectiveNodeId = targetNodeId ?? selectedNodeId;
+    if (!effectiveNodeId) return;
+    const node = nodeMap.get(effectiveNodeId);
     if (!node) return;
     setNameDialog({
       open: true,
@@ -437,7 +485,7 @@ export const DocumentManagement: React.FC = () => {
       submitLabel: 'Lưu',
       mode: 'rename',
       initialValue: node.name,
-      targetNodeId: selectedNodeId,
+      targetNodeId: effectiveNodeId,
     });
   };
 
@@ -535,6 +583,7 @@ export const DocumentManagement: React.FC = () => {
     try {
       await api.uploadDocument(file, context.projectId, context.folderId ?? undefined);
       setCurrentProject(context.projectId);
+      setUploadTargetNodeId(null);
       await fetchTree();
     } catch (e: unknown) {
       setUploadError(e instanceof Error ? e.message : 'Upload failed');
@@ -626,9 +675,37 @@ export const DocumentManagement: React.FC = () => {
     await fetchTree();
   };
 
-  const deleteSelected = async () => {
-    if (!selectedNodeId) return;
-    await onDelete({ ids: [selectedNodeId] });
+  const deleteNodeById = async (nodeId: string) => {
+    setSelectedNodeId(nodeId);
+    await onDelete({ ids: [nodeId] });
+  };
+
+  const triggerUploadForNode = (nodeId: string) => {
+    const node = nodeMap.get(nodeId);
+    if (!node || node.type === 'file') return;
+    setSelectedNodeId(nodeId);
+    setUploadTargetNodeId(nodeId);
+    setCurrentProject(node.projectId);
+    fileInputRef.current?.click();
+  };
+
+  const handleNodeContextMenu = (event: React.MouseEvent, node: NodeApi<TreeNodeData>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const menuWidth = 220;
+    const menuHeight = node.data.type === 'file' ? 90 : 140;
+    const x = Math.min(event.clientX, viewportWidth - menuWidth - 8);
+    const y = Math.min(event.clientY, viewportHeight - menuHeight - 8);
+    setSelectedNodeId(node.data.id);
+    setCurrentProject(node.data.projectId);
+    setContextMenu({
+      open: true,
+      x: Math.max(8, x),
+      y: Math.max(8, y),
+      nodeId: node.data.id,
+    });
   };
 
   const disableDrop = ({ parentNode, dragNodes }: { parentNode: NodeApi<TreeNodeData> | null; dragNodes: NodeApi<TreeNodeData>[] }) => {
@@ -675,35 +752,6 @@ export const DocumentManagement: React.FC = () => {
             >
               <span className="material-symbols-outlined text-base">add</span>Project
             </button>
-            <button
-              onClick={openCreateFolderDialog}
-              disabled={!selectedNode || selectedNode.type === 'file'}
-              className="flex items-center gap-1 px-3 py-2 bg-surface-container-high rounded-xl text-xs font-bold disabled:opacity-50"
-            >
-              <span className="material-symbols-outlined text-base">create_new_folder</span>Folder
-            </button>
-            <button
-              onClick={openRenameDialog}
-              disabled={!selectedNodeId}
-              className="flex items-center gap-1 px-3 py-2 bg-surface-container-high rounded-xl text-xs font-bold disabled:opacity-50"
-            >
-              <span className="material-symbols-outlined text-base">edit</span>Rename
-            </button>
-            <button
-              onClick={() => void deleteSelected()}
-              disabled={!selectedNodeId}
-              className="flex items-center gap-1 px-3 py-2 bg-error/10 text-error rounded-xl text-xs font-bold disabled:opacity-50"
-            >
-              <span className="material-symbols-outlined text-base">delete</span>Delete
-            </button>
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading || !getUploadContext()}
-              className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-opacity"
-            >
-              <span className="material-symbols-outlined text-lg">upload_file</span>
-              {uploading ? 'Đang tải lên...' : 'Tải tài liệu'}
-            </button>
           </div>
         </div>
 
@@ -713,8 +761,7 @@ export const DocumentManagement: React.FC = () => {
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
               onDragLeave={() => setDragOver(false)}
               onDrop={onDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`rounded-2xl p-5 border-2 border-dashed text-center cursor-pointer transition-all shrink-0 ${dragOver ? 'border-primary bg-primary/5' : 'border-outline-variant/30 hover:border-primary bg-surface-container-low'}`}
+              className={`rounded-2xl p-5 border-2 border-dashed text-center transition-all shrink-0 ${dragOver ? 'border-primary bg-primary/5' : 'border-outline-variant/30 bg-surface-container-low'}`}
             >
               <input
                 ref={fileInputRef}
@@ -724,7 +771,7 @@ export const DocumentManagement: React.FC = () => {
                 className="hidden"
               />
               <span className="material-symbols-outlined text-primary text-3xl mb-2">cloud_upload</span>
-              <p className="text-xs font-bold">{uploading ? 'Đang tải lên...' : 'Kéo thả hoặc bấm để tải tài liệu'}</p>
+              <p className="text-xs font-bold">{uploading ? 'Đang tải lên...' : 'Kéo thả file vào đây (sau khi chọn Project/Folder)'}</p>
               {uploadError && <p className="text-[10px] text-error font-bold mt-2">{uploadError}</p>}
             </section>
 
@@ -761,7 +808,7 @@ export const DocumentManagement: React.FC = () => {
                       void selectAndPreview(node.data);
                     }}
                   >
-                    {TreeNode}
+                    {(props) => <TreeNode {...props} onNodeContextMenu={handleNodeContextMenu} />}
                   </Tree>
                 )}
               </div>
@@ -829,6 +876,69 @@ export const DocumentManagement: React.FC = () => {
           </div>
         </div>
       </div>
+      {contextMenu.open && contextMenuNode && createPortal(
+        <div
+          className="fixed z-[9999] min-w-[220px] rounded-xl border border-outline-variant/20 bg-white shadow-xl py-1"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {contextMenuNode.type !== 'file' && (
+            <>
+              <button
+                className="w-full text-left px-3 py-2 text-xs hover:bg-surface-container flex items-center gap-2"
+                onClick={() => {
+                  openCreateFolderDialog(contextMenuNode.id);
+                  setContextMenu((s) => ({ ...s, open: false }));
+                }}
+              >
+                <span className="material-symbols-outlined text-sm">create_new_folder</span>
+                New Folder
+              </button>
+              <button
+                className="w-full text-left px-3 py-2 text-xs hover:bg-surface-container flex items-center gap-2"
+                onClick={() => {
+                  triggerUploadForNode(contextMenuNode.id);
+                  setContextMenu((s) => ({ ...s, open: false }));
+                }}
+              >
+                <span className="material-symbols-outlined text-sm">upload_file</span>
+                Upload File
+              </button>
+            </>
+          )}
+
+          <button
+            className="w-full text-left px-3 py-2 text-xs hover:bg-surface-container flex items-center gap-2"
+            onClick={() => {
+              openRenameDialog(contextMenuNode.id);
+              setContextMenu((s) => ({ ...s, open: false }));
+            }}
+          >
+            <span className="material-symbols-outlined text-sm">edit</span>
+            {contextMenuNode.type === 'project'
+              ? 'Rename Project'
+              : contextMenuNode.type === 'folder'
+                ? 'Rename Folder'
+                : 'Rename File'}
+          </button>
+
+          <button
+            className="w-full text-left px-3 py-2 text-xs hover:bg-error/10 text-error flex items-center gap-2"
+            onClick={() => {
+              void deleteNodeById(contextMenuNode.id);
+              setContextMenu((s) => ({ ...s, open: false }));
+            }}
+          >
+            <span className="material-symbols-outlined text-sm">delete</span>
+            {contextMenuNode.type === 'project'
+              ? 'Delete Project'
+              : contextMenuNode.type === 'folder'
+                ? 'Delete Folder'
+                : 'Delete File'}
+          </button>
+        </div>,
+        document.body
+      )}
       <NameInputModal
         open={nameDialog.open}
         title={nameDialog.title}
