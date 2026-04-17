@@ -124,6 +124,35 @@ class DocumentController {
   }
 
   /**
+   * Get extracted textual content for preview
+   * GET /api/v1/documents/:id/content
+   */
+  async getContent(req, res, next) {
+    try {
+      const { id } = req.params;
+      const document = await DocumentService.getDocumentById(id);
+      if (!document) {
+        return res.status(404).json({
+          status: 'error',
+          message: 'Document not found',
+        });
+      }
+
+      const content = await DocumentService.getContent(id);
+      return res.json({
+        status: 'success',
+        data: {
+          content,
+          file_type: document.fileType,
+          file_name: document.fileName,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * Delete a document
    * DELETE /api/v1/documents/:id
    */

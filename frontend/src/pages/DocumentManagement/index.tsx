@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tree, type MoveHandler, type NodeApi, type NodeRendererProps, type RenameHandler } from 'react-arborist';
 import { createPortal } from 'react-dom';
+import { renderAsync } from 'docx-preview';
 import { TopBar } from '@/components/layout/TopBar';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
@@ -72,6 +73,16 @@ function isPdfType(type: string, name?: string) {
   return type.includes('pdf') || (name?.toLowerCase().endsWith('.pdf') ?? false);
 }
 
+function isDocxType(type: string, name?: string) {
+  if (type.includes('word') || type.includes('docx') || type.includes('wordprocessingml')) return true;
+  return name?.toLowerCase().endsWith('.docx') ?? false;
+}
+
+function isJsonType(type: string, name?: string) {
+  if (type.includes('json')) return true;
+  return name?.toLowerCase().endsWith('.json') ?? false;
+}
+
 function fileIcon(type: string, name?: string) {
   if (type.includes('pdf')) return 'picture_as_pdf';
   if (type.includes('word') || type.includes('document')) return 'description';
@@ -93,20 +104,6 @@ function fileColor(type: string, name?: string) {
   if (['json'].includes(ext)) return 'text-purple-600';
   if (['yaml', 'yml'].includes(ext)) return 'text-teal-600';
   return 'text-on-surface-variant';
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function statusBadge(status: string) {
@@ -396,6 +393,7 @@ export const DocumentManagement: React.FC = () => {
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewText, setPreviewText] = useState<string | null>(null);
+  const [previewDocxBuffer, setPreviewDocxBuffer] = useState<ArrayBuffer | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [processing, setProcessing] = useState<ProcessingState | null>(null);
@@ -404,12 +402,33 @@ export const DocumentManagement: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const treeRef = useRef<any>(null);
+  const docxPreviewRef = useRef<HTMLDivElement>(null);
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const [treeHeight, setTreeHeight] = useState(560);
 
   useEffect(() => {
     fetchTree();
   }, [fetchTree]);
+
+  useEffect(() => {
+    const container = docxPreviewRef.current;
+    if (!container) return;
+
+    if (!previewDocxBuffer) {
+      container.innerHTML = '';
+      return;
+    }
+
+    container.innerHTML = '';
+    void renderAsync(previewDocxBuffer, container, undefined, {
+      inWrapper: false,
+      ignoreHeight: true,
+      ignoreWidth: false,
+      breakPages: false,
+    }).catch(() => {
+      setPreviewError('Không thể render preview DOCX');
+    });
+  }, [previewDocxBuffer]);
 
   useEffect(() => {
     if (!treeContainerRef.current) return;
@@ -628,6 +647,7 @@ export const DocumentManagement: React.FC = () => {
   const fetchPreview = async (doc: DocumentItem) => {
     setPreviewUrl(null);
     setPreviewText(null);
+    setPreviewDocxBuffer(null);
     setPreviewLoading(true);
     setPreviewError(null);
 
@@ -636,10 +656,25 @@ export const DocumentManagement: React.FC = () => {
       const url = res.data.url;
       setPreviewUrl(url);
 
-      if (isTextType(doc.file_type, doc.file_name)) {
+      if (isDocxType(doc.file_type, doc.file_name)) {
         try {
-          const textRes = await fetch(url);
-          const text = await textRes.text();
+          const blobRes = await fetch(url);
+          const buffer = await blobRes.arrayBuffer();
+          setPreviewDocxBuffer(buffer);
+        } catch {
+          setPreviewError('Không thể tải nội dung DOCX');
+        }
+      } else if (isTextType(doc.file_type, doc.file_name) || isJsonType(doc.file_type, doc.file_name)) {
+        try {
+          const contentRes = await api.getDocumentContent(doc.document_id);
+          let text = contentRes.data.content ?? '';
+          if (isJsonType(doc.file_type, doc.file_name)) {
+            try {
+              text = JSON.stringify(JSON.parse(text), null, 2);
+            } catch {
+              // keep raw text if invalid json
+            }
+          }
           setPreviewText(text);
         } catch {
           setPreviewError('Không thể tải nội dung tệp');
@@ -863,6 +898,7 @@ export const DocumentManagement: React.FC = () => {
       setCurrentDocument(null);
       setPreviewUrl(null);
       setPreviewText(null);
+      setPreviewDocxBuffer(null);
       setPreviewError(null);
     }
   };
@@ -1047,19 +1083,17 @@ export const DocumentManagement: React.FC = () => {
                       <iframe src={previewUrl} className="w-full h-full border-0" title={selectedDoc.file_name} />
                     )}
 
-                    {isTextType(selectedDoc.file_type, selectedDoc.file_name) && previewText !== null && (
+                    {isDocxType(selectedDoc.file_type, selectedDoc.file_name) && (
+                      <div className="p-4 h-full">
+                        <div
+                          ref={docxPreviewRef}
+                          className="docx-preview-container bg-white rounded-lg border border-outline-variant/10 p-4 overflow-auto h-full"
+                        />
+                      </div>
+                    )}
+
+                    {(isTextType(selectedDoc.file_type, selectedDoc.file_name) || isJsonType(selectedDoc.file_type, selectedDoc.file_name)) && previewText !== null && (
                       <div className="p-6">
-                        <div className="flex items-center gap-3 mb-4 pb-3 border-b border-outline-variant/10">
-                          <span className={`material-symbols-outlined text-lg ${fileColor(selectedDoc.file_type, selectedDoc.file_name)}`}>
-                            {fileIcon(selectedDoc.file_type, selectedDoc.file_name)}
-                          </span>
-                          <div>
-                            <h4 className="font-bold text-sm">{selectedDoc.file_name}</h4>
-                            <p className="text-[10px] text-on-surface-variant font-label uppercase">
-                              {formatSize(selectedDoc.file_size)} • {selectedDoc.file_type} • {formatDate(selectedDoc.created_at)}
-                            </p>
-                          </div>
-                        </div>
                         <pre className="font-mono text-xs leading-relaxed text-on-surface whitespace-pre-wrap break-words">{previewText}</pre>
                       </div>
                     )}

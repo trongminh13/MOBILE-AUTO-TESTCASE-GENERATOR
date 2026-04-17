@@ -380,6 +380,15 @@ export interface DocumentPreviewResponse {
   };
 }
 
+export interface DocumentContentResponse {
+  status: 'success';
+  data: {
+    content: string;
+    file_type: string;
+    file_name: string;
+  };
+}
+
 /**
  * Get a signed URL to preview/download a document file.
  * GET /api/v1/documents/:id/preview
@@ -389,6 +398,15 @@ export async function getDocumentPreview(
 ): Promise<DocumentPreviewResponse> {
   const { data } = await api.get<DocumentPreviewResponse>(
     `/documents/${documentId}/preview`
+  );
+  return data;
+}
+
+export async function getDocumentContent(
+  documentId: string
+): Promise<DocumentContentResponse> {
+  const { data } = await api.get<DocumentContentResponse>(
+    `/documents/${documentId}/content`
   );
   return data;
 }

@@ -79,4 +79,24 @@
     background: #e1e3e4;
     border-radius: 10px;
   }
+
+  .docx-preview-container .docx-wrapper {
+    background: transparent !important;
+    padding: 0 !important;
+  }
+
+  .docx-preview-container section.docx {
+    background: #ffffff !important;
+    box-shadow: none !important;
+    margin: 0 auto 12px !important;
+  }
+
+  .docx-preview-container section.docx:last-child {
+    margin-bottom: 0 !important;
+  }
+
+  .docx-preview-container .docx-page-break,
+  .docx-preview-container .page-break {
+    display: none !important;
+  }
 }
