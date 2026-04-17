@@ -1,5 +1,6 @@
 const WorkflowService = require('../services/WorkflowService');
 const AgentService = require('../services/AgentService');
+const { Testcase } = require('../models');
 
 class WorkflowController {
   /**
@@ -61,6 +62,20 @@ class WorkflowController {
         res.write(': heartbeat\n\n');
       }, 15000);
 
+      // Track testcases already forwarded to this SSE client (for progressive reveal)
+      let sentTestcaseCount = 0;
+
+      // Helper: check for new testcases in DB and emit 'partial' events
+      const flushPartialTestcases = async () => {
+        try {
+          const allTestcases = await Testcase.findByTaskId(task_id);
+          if (allTestcases.length > sentTestcaseCount) {
+            sendEvent('partial', { testcases: allTestcases.slice(sentTestcaseCount) });
+            sentTestcaseCount = allTestcases.length;
+          }
+        } catch (_) { /* ignore, will retry next cycle */ }
+      };
+
       // Poll task status and stream updates
       const pollInterval = setInterval(async () => {
         try {
@@ -76,7 +91,16 @@ class WorkflowController {
             stopAll(); res.end(); return;
           }
 
+          // For agent_2 tasks: flush any newly-persisted testcases as 'partial' events
+          if (task.type === 'generate-testcases' && task.status === 'processing') {
+            await flushPartialTestcases();
+          }
+
           if (task.status === 'completed') {
+            // Final flush before closing — catches any testcases saved right at the end
+            if (task.type === 'generate-testcases') {
+              await flushPartialTestcases();
+            }
             sendEvent('completed', task.result);
             stopAll(); res.end(); return;
           }

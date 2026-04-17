@@ -24,28 +24,28 @@ class TestcaseModel {
   }
 
   /**
-   * Bulk create new testcase in records
+   * Insert multiple testcase records at once
    */
-  static async bulkCreate(dataArray) {
-    if (!dataArray || dataArray.length === 0) return [];
+  static async bulkCreate(records) {
+    if (!records || records.length === 0) return [];
 
-    const payload = dataArray.map(data => ({
+    const rows = records.map(data => ({
       id: data.id,
       task_id: data.taskId,
       feature_name: data.featureName,
       flow_name: data.flowName,
       scenario_data: data.scenarioData,
-      automation_yaml: data.automationYaml,
-      yaml_filename: data.yamlFilename,
+      automation_yaml: data.automationYaml ?? null,
+      yaml_filename: data.yamlFilename ?? null,
     }));
 
-    const { data: records, error } = await supabase
+    const { data: result, error } = await supabase
       .from('testcases')
-      .insert(payload)
+      .insert(rows)
       .select();
 
     if (error) throw error;
-    return (records || []).map(row => this._map(row));
+    return (result || []).map(row => this._map(row));
   }
 
   /**

@@ -198,6 +198,13 @@ export interface SSECompletedEvent {
   data: Record<string, unknown>;
 }
 
+export interface SSEPartialEvent {
+  event: 'partial';
+  data: {
+    testcases: TestcaseItem[];
+  };
+}
+
 export interface SSEErrorEvent {
   event: 'error';
   data: {
@@ -205,7 +212,7 @@ export interface SSEErrorEvent {
   };
 }
 
-export type SSEEvent = SSEProgressEvent | SSECompletedEvent | SSEErrorEvent;
+export type SSEEvent = SSEProgressEvent | SSEPartialEvent | SSECompletedEvent | SSEErrorEvent;
 
 // =============================================================================
 // API functions
@@ -530,6 +537,7 @@ export function subscribeTaskSSE(
   taskId: string,
   handlers: {
     onProgress?: (event: SSEProgressEvent) => void;
+    onPartial?: (event: SSEPartialEvent) => void;
     onCompleted?: (event: SSECompletedEvent) => void;
     onError?: (event: SSEErrorEvent) => void;
   }
@@ -541,6 +549,15 @@ export function subscribeTaskSSE(
     try {
       const data = JSON.parse((raw as MessageEvent).data);
       handlers.onProgress?.({ event: 'progress', data });
+    } catch {
+      /* skip malformed */
+    }
+  });
+
+  es.addEventListener('partial', (raw) => {
+    try {
+      const data = JSON.parse((raw as MessageEvent).data);
+      handlers.onPartial?.({ event: 'partial', data });
     } catch {
       /* skip malformed */
     }
@@ -650,6 +667,7 @@ export interface SessionState {
     featureCount?: number;
     docCount?: number;
     projectId?: string;
+    sourceTaskId?: string;
   };
   createdAt: string;
   updatedAt: string;
