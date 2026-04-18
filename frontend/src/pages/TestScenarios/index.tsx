@@ -45,6 +45,33 @@ type TypeFilter = 'all' | 'happy' | 'negative' | 'edge';
 interface FlowSection {
   flowName: string;
   featureName: string;
+  sourcePath?: string;
+  stepCount?: number;
+}
+
+type InputDiffStatus = 'missing_input' | 'no_snapshot' | 'up_to_date' | 'changed';
+
+interface InputDiffResult {
+  status: InputDiffStatus;
+  added: string[];
+  removed: string[];
+}
+
+interface InputManifest {
+  sourceTaskId: string;
+  capturedAt: string;
+  flowCount: number;
+  featureCount: number;
+  flowKeys: string[];
+  signature: string;
+  flows: FlowSection[];
+}
+
+interface SourceTaskOption {
+  taskId: string;
+  updatedAt: string;
+  flowCount: number;
+  featureCount: number;
 }
 
 // =============================================================================
@@ -79,6 +106,35 @@ function classifyType(type: string): 'happy' | 'negative' | 'edge' | 'other' {
 function matchesTypeFilter(type: string, filter: TypeFilter): boolean {
   if (filter === 'all') return true;
   return classifyType(type) === filter;
+}
+
+function toFlowKey(flow: FlowSection): string {
+  return `${flow.featureName}|${flow.flowName}|${flow.stepCount ?? 0}`;
+}
+
+function buildInputSignature(flowKeys: string[]): string {
+  return flowKeys.slice().sort().join('||');
+}
+
+function computeInputDiff(
+  current: InputManifest | null,
+  previousSignature: string | null,
+  previousFlowKeys: string[]
+): InputDiffResult {
+  if (!current) return { status: 'missing_input', added: [], removed: [] };
+  if (!previousSignature) return { status: 'no_snapshot', added: [], removed: [] };
+  if (current.signature === previousSignature) return { status: 'up_to_date', added: [], removed: [] };
+
+  const prev = new Set(previousFlowKeys);
+  const curr = new Set(current.flowKeys);
+  const added = current.flowKeys.filter((k) => !prev.has(k));
+  const removed = previousFlowKeys.filter((k) => !curr.has(k));
+  return { status: 'changed', added, removed };
+}
+
+function formatDiffKey(key: string): string {
+  const [featureName, flowName] = key.split('|');
+  return `${featureName} > ${flowName}`;
 }
 
 /** Build Feature → Flow tree from testcases */
@@ -387,6 +443,14 @@ export const TestScenarios: React.FC = () => {
 
   // Stale detection: true khi agent 2 results thuộc về agent 1 run CŨ
   const [staleWarning, setStaleWarning] = useState(false);
+  const [inputManifest, setInputManifest] = useState<InputManifest | null>(null);
+  const [savedInputSignature, setSavedInputSignature] = useState<string | null>(null);
+  const [savedInputFlowKeys, setSavedInputFlowKeys] = useState<string[]>([]);
+  const [inputDiff, setInputDiff] = useState<InputDiffResult>({ status: 'missing_input', added: [], removed: [] });
+  const [inputReviewed, setInputReviewed] = useState(false);
+  const [sourceTaskOptions, setSourceTaskOptions] = useState<SourceTaskOption[]>([]);
+  const [selectedSourceTaskId, setSelectedSourceTaskId] = useState<string | null>(null);
+  const [sourceTaskLoading, setSourceTaskLoading] = useState(false);
 
   // Progressive reveal state
   const [sourceFlows, setSourceFlows] = useState<FlowSection[]>([]);
@@ -399,6 +463,13 @@ export const TestScenarios: React.FC = () => {
   const [selectedFlow, setSelectedFlow] = useState<string | null>(null);
   const [selectedFeature, setSelectedFeature] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+
+  const canRunAgent2 =
+    !!selectedSourceTaskId &&
+    !!inputManifest &&
+    inputManifest.sourceTaskId === selectedSourceTaskId &&
+    !running &&
+    (inputDiff.status !== 'changed' || inputReviewed);
 
   // ============================================================
   // Elapsed timer
@@ -417,8 +488,71 @@ export const TestScenarios: React.FC = () => {
     return () => { sseCtrl.current?.abort(); };
   }, []);
 
+  const loadSourceTaskOptions = async (candidateIds: string[], preferredTaskId?: string | null) => {
+    setSourceTaskLoading(true);
+    try {
+      const listed = await api.listWorkflowTasks({
+        type: 'extract-flows',
+        status: 'completed',
+        limit: 100,
+      });
+      const options: SourceTaskOption[] = listed
+        .map((task) => {
+          const flows = (task.result as { flows?: { source?: string }[] } | null)?.flows ?? [];
+          if (!flows.length) return null;
+          const featureCount = new Set(flows.map((f) => (f.source ?? '').split('>')[0]?.trim() || 'Khác')).size;
+          return {
+            taskId: task.task_id,
+            updatedAt: task.updated_at,
+            flowCount: flows.length,
+            featureCount,
+          };
+        })
+        .filter((v): v is SourceTaskOption => !!v);
+
+      // Fallback candidates from session/history in case backend list is empty or partial.
+      if (options.length === 0) {
+        const uniqueIds = Array.from(new Set(candidateIds.filter(Boolean)));
+        for (const id of uniqueIds) {
+          try {
+            const task = await api.getTaskStatus(id);
+            if (task.type !== 'extract-flows' || task.status !== 'completed') continue;
+            const flows = (task.result as { flows?: { source?: string }[] } | null)?.flows ?? [];
+            if (flows.length === 0) continue;
+            const featureCount = new Set(flows.map((f) => (f.source ?? '').split('>')[0]?.trim() || 'Khác')).size;
+            options.push({
+              taskId: id,
+              updatedAt: task.updated_at,
+              flowCount: flows.length,
+              featureCount,
+            });
+          } catch {
+            // ignore invalid candidate id
+          }
+        }
+      }
+
+      options.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+      setSourceTaskOptions(options);
+
+      const selected =
+        (preferredTaskId && options.find((o) => o.taskId === preferredTaskId)?.taskId) ||
+        options[0]?.taskId ||
+        null;
+      setSelectedSourceTaskId(selected);
+      setSourceTaskId(selected);
+      if (!selected) {
+        setInputManifest(null);
+      }
+    } finally {
+      setSourceTaskLoading(false);
+    }
+  };
+
   const loadSessions = async () => {
     let currentSourceTaskId: string | null = null;
+    let previousSelectedSourceTaskId: string | null = null;
+    let inputTaskHistory: string[] = [];
 
     try {
       const s1 = await api.getSessionState('flow_analysis');
@@ -432,14 +566,15 @@ export const TestScenarios: React.FC = () => {
       const s2 = await api.getSessionState('test_scenarios');
       if (s2?.taskId) {
         setAgent2TaskId(s2.taskId);
+        setSavedInputSignature(s2.metadata?.inputSignature ?? null);
+        setSavedInputFlowKeys(Array.isArray(s2.metadata?.inputFlowKeys) ? s2.metadata.inputFlowKeys : []);
+        previousSelectedSourceTaskId = s2.metadata?.selectedSourceTaskId ?? s2.metadata?.sourceTaskId ?? null;
+        inputTaskHistory = Array.isArray(s2.metadata?.inputTaskHistory) ? s2.metadata.inputTaskHistory : [];
 
         // Stale check: agent 2 results được generate từ agent 1 run khác
         const savedSourceId = s2.metadata?.sourceTaskId;
         if (savedSourceId && currentSourceTaskId && savedSourceId !== currentSourceTaskId) {
-          // Kết quả cũ không còn khớp với source hiện tại → clear
           setStaleWarning(true);
-          api.deleteSessionState('test_scenarios').catch(() => {});
-          return; // không load testcases cũ
         }
 
         const task = await api.getTaskStatus(s2.taskId);
@@ -448,25 +583,66 @@ export const TestScenarios: React.FC = () => {
         }
       }
     } catch { /* no session */ }
+
+    const candidates = [
+      currentSourceTaskId,
+      previousSelectedSourceTaskId,
+      ...inputTaskHistory,
+    ].filter((v): v is string => !!v);
+    await loadSourceTaskOptions(candidates, previousSelectedSourceTaskId || currentSourceTaskId);
+
+    if (!candidates.length) {
+      setInputManifest(null);
+      setInputDiff({ status: 'missing_input', added: [], removed: [] });
+    }
   };
 
   // Fetch flows from source task (agent 1 result) to pre-populate section list
-  const fetchSourceFlows = async (sourceId: string) => {
+  const fetchSourceFlows = async (sourceId: string, options?: { forRun?: boolean }) => {
     try {
       const task = await api.getTaskStatus(sourceId);
       const flows = (task?.result?.flows as { flowName: string; source?: string }[]) || [];
       const sections: FlowSection[] = flows.map(f => ({
         flowName: f.flowName,
         featureName: f.source ? f.source.split('>')[0].trim() : '',
+        sourcePath: f.source ?? '',
+        stepCount: Array.isArray((f as any).steps) ? (f as any).steps.length : 0,
       }));
       setSourceFlows(sections);
       sourceFlowsRef.current = sections; // keep ref in sync for stale-closure access
-      // Mark first flow as loading, rest as pending
-      const statusMap = new Map<string, 'pending' | 'loading' | 'done'>();
-      sections.forEach((s, i) => statusMap.set(s.flowName, i === 0 ? 'loading' : 'pending'));
-      setSectionStatus(statusMap);
+
+      if (options?.forRun) {
+        // Mark first flow as loading, rest as pending
+        const statusMap = new Map<string, 'pending' | 'loading' | 'done'>();
+        sections.forEach((s, i) => statusMap.set(s.flowName, i === 0 ? 'loading' : 'pending'));
+        setSectionStatus(statusMap);
+      }
+
+      const featureCount = new Set(sections.map((s) => s.featureName)).size;
+      const flowKeys = sections.map(toFlowKey);
+      const manifest: InputManifest = {
+        sourceTaskId: sourceId,
+        capturedAt: task?.updated_at ?? new Date().toISOString(),
+        flowCount: sections.length,
+        featureCount,
+        flowKeys,
+        signature: buildInputSignature(flowKeys),
+        flows: sections,
+      };
+      setInputManifest(manifest);
+      return manifest;
     } catch { /* silent — progressive reveal degrades gracefully */ }
+    setInputManifest(null);
+    return null;
   };
+
+  useEffect(() => {
+    if (!selectedSourceTaskId) {
+      setInputManifest(null);
+      return;
+    }
+    void fetchSourceFlows(selectedSourceTaskId, { forRun: false });
+  }, [selectedSourceTaskId]);
 
   // ============================================================
   // Derived data
@@ -523,11 +699,24 @@ export const TestScenarios: React.FC = () => {
     return result;
   }, [testcases]);
 
+  useEffect(() => {
+    const nextDiff = computeInputDiff(inputManifest, savedInputSignature, savedInputFlowKeys);
+    setInputDiff(nextDiff);
+  }, [inputManifest, savedInputSignature, savedInputFlowKeys]);
+
+  useEffect(() => {
+    setInputReviewed(inputDiff.status !== 'changed');
+  }, [inputDiff.status]);
+
   // ============================================================
   // Run Agent 2
   // ============================================================
   const handleRunAgent2 = useCallback(async () => {
-    if (!sourceTaskId) { setRunError('Cần chạy Agent 1 trước.'); return; }
+    if (!selectedSourceTaskId) { setRunError('Cần chọn task Agent 1 làm input.'); return; }
+    if (inputDiff.status === 'changed' && !inputReviewed) {
+      setRunError('Input của Agent 2 đã thay đổi. Vui lòng review và xác nhận trước khi chạy.');
+      return;
+    }
     sseCtrl.current?.abort();
     setRunning(true);
     setRunError(null);
@@ -541,18 +730,35 @@ export const TestScenarios: React.FC = () => {
     setNewTcIds(new Set());
     setStatusBarText('');
 
-    // Pre-populate flow sections from agent 1 result (non-blocking)
-    fetchSourceFlows(sourceTaskId);
-
     try {
-      const res = await api.generateTestcases({ task_id: sourceTaskId });
+      // Refresh and lock latest input manifest from Agent 1 before running Agent 2.
+      const manifest = await fetchSourceFlows(selectedSourceTaskId, { forRun: true });
+      if (!manifest || manifest.flowCount === 0) {
+        setRunning(false);
+        setRunError('Không tìm thấy input flow từ Agent 1. Vui lòng chạy Agent 1 trước.');
+        return;
+      }
+
+      const res = await api.generateTestcases({ task_id: selectedSourceTaskId });
       const newTaskId = res.task_id;
       setAgent2TaskId(newTaskId);
+      setSavedInputSignature(manifest.signature);
+      setSavedInputFlowKeys(manifest.flowKeys);
 
       await api.saveSessionState('test_scenarios', {
         selectedDocIds: [],
         taskId: newTaskId,
-        metadata: { sourceTaskId, lastRunAt: new Date().toISOString() },
+        metadata: {
+          sourceTaskId: selectedSourceTaskId,
+          selectedSourceTaskId,
+          inputTaskHistory: Array.from(new Set([selectedSourceTaskId, ...sourceTaskOptions.map((o) => o.taskId)])),
+          lastRunAt: new Date().toISOString(),
+          inputSignature: manifest.signature,
+          inputFlowKeys: manifest.flowKeys,
+          flowCount: manifest.flowCount,
+          featureCount: manifest.featureCount,
+          inputCapturedAt: manifest.capturedAt,
+        },
       }).catch(() => {});
 
       sseCtrl.current = api.subscribeTaskSSE(newTaskId, {
@@ -619,7 +825,7 @@ export const TestScenarios: React.FC = () => {
       setStatusBarText('');
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 2');
     }
-  }, [sourceTaskId]);
+  }, [selectedSourceTaskId, sourceTaskOptions, inputDiff.status, inputReviewed]);
 
   const handleSelectFlow = (featureName: string, flowName: string) => {
     setSelectedFeature(featureName);
@@ -691,6 +897,81 @@ export const TestScenarios: React.FC = () => {
       <div className="flex flex-col flex-1 overflow-hidden">
         {/* Control area */}
         <div className="px-4 py-3 border-b border-outline-variant/20 shrink-0">
+          <div className="mb-3 rounded-xl border border-outline-variant/25 bg-surface-container-low p-3">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Input cho Agent 2</p>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                  inputDiff.status === 'up_to_date'
+                    ? 'bg-primary/15 text-primary'
+                    : inputDiff.status === 'changed'
+                      ? 'bg-warning/15 text-warning'
+                      : inputDiff.status === 'missing_input'
+                        ? 'bg-error/15 text-error'
+                        : 'bg-surface-container-highest text-on-surface-variant'
+                }`}
+              >
+                {inputDiff.status === 'up_to_date'
+                  ? 'Up-to-date'
+                  : inputDiff.status === 'changed'
+                    ? 'Input changed'
+                    : inputDiff.status === 'missing_input'
+                      ? 'Missing input'
+                      : 'No snapshot'}
+              </span>
+            </div>
+            <div className="mb-2">
+              <label className="block text-[9px] uppercase tracking-widest text-on-surface-variant mb-1">Task Agent 1</label>
+              <select
+                value={selectedSourceTaskId ?? ''}
+                onChange={(e) => {
+                  const next = e.target.value || null;
+                  setSelectedSourceTaskId(next);
+                  setSourceTaskId(next);
+                  setRunError(null);
+                }}
+                disabled={sourceTaskLoading || sourceTaskOptions.length === 0}
+                className="w-full rounded-lg border border-outline-variant/30 bg-surface-container-high px-2 py-1.5 text-[11px] text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 disabled:opacity-60"
+              >
+                {sourceTaskOptions.length === 0 && <option value="">Không có task khả dụng</option>}
+                {sourceTaskOptions.map((option) => (
+                  <option key={option.taskId} value={option.taskId}>
+                    {option.taskId.slice(0, 8)}... | {option.flowCount} flows | {new Date(option.updatedAt).toLocaleString('vi-VN')}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {inputManifest ? (
+              <>
+                <div className="grid grid-cols-2 gap-2 mb-2">
+                  <div className="rounded-lg bg-surface-container-high px-2 py-1">
+                    <p className="text-[9px] uppercase text-on-surface-variant">Features</p>
+                    <p className="text-xs font-bold text-on-surface">{inputManifest.featureCount}</p>
+                  </div>
+                  <div className="rounded-lg bg-surface-container-high px-2 py-1">
+                    <p className="text-[9px] uppercase text-on-surface-variant">Flows</p>
+                    <p className="text-xs font-bold text-on-surface">{inputManifest.flowCount}</p>
+                  </div>
+                </div>
+                <p className="text-[10px] text-on-surface-variant mb-1 truncate">sourceTaskId: {inputManifest.sourceTaskId}</p>
+                {inputDiff.status === 'changed' && (
+                  <div className="mt-2 rounded-lg border border-warning/30 bg-warning/10 px-2 py-1.5">
+                    <p className="text-[10px] text-warning font-semibold">
+                      +{inputDiff.added.length} mới / -{inputDiff.removed.length} bị xoá so với snapshot cũ
+                    </p>
+                    {(inputDiff.added[0] || inputDiff.removed[0]) && (
+                      <p className="text-[10px] text-warning/90 mt-1 truncate">
+                        Ví dụ: {formatDiffKey(inputDiff.added[0] || inputDiff.removed[0])}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="text-[10px] text-on-surface-variant">Chưa có kết quả Agent 1 để dựng input manifest.</p>
+            )}
+          </div>
+
           {staleWarning && (
             <div className="mb-2 px-3 py-2 rounded-lg bg-warning/10 border border-warning/30 flex items-start gap-2">
               <span className="material-symbols-outlined text-[14px] text-warning shrink-0 mt-0.5">warning</span>
@@ -699,15 +980,26 @@ export const TestScenarios: React.FC = () => {
               </p>
             </div>
           )}
-          {!sourceTaskId && (
+          {!selectedSourceTaskId && (
             <p className="text-[10px] text-warning flex items-center gap-1 mb-2">
               <span className="material-symbols-outlined text-[12px]">warning</span>
               Chưa có kết quả Agent 1
             </p>
           )}
+          {inputDiff.status === 'changed' && (
+            <label className="flex items-start gap-2 mb-2 text-[10px] text-on-surface-variant">
+              <input
+                type="checkbox"
+                checked={inputReviewed}
+                onChange={(e) => setInputReviewed(e.target.checked)}
+                className="mt-0.5 accent-primary"
+              />
+              Tôi đã review input mới của Agent 2 trước khi chạy.
+            </label>
+          )}
           <button
             onClick={handleRunAgent2}
-            disabled={!sourceTaskId}
+            disabled={!canRunAgent2}
             className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
               ${testcases.length > 0
                 ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
@@ -819,7 +1111,7 @@ export const TestScenarios: React.FC = () => {
           <span className="material-symbols-outlined text-5xl mb-3 text-error">smart_toy_off</span>
           <p className="text-sm font-bold text-error mb-1">Agent 2 thất bại</p>
           <p className="text-xs text-on-surface-variant text-center max-w-sm mb-4">{runError}</p>
-          <button onClick={handleRunAgent2} disabled={!sourceTaskId}
+          <button onClick={handleRunAgent2} disabled={!canRunAgent2}
             className="px-4 py-2 bg-secondary text-white rounded-lg font-bold text-xs hover:opacity-90 flex items-center gap-2">
             <span className="material-symbols-outlined text-sm">refresh</span> Thử lại
           </button>
@@ -832,7 +1124,7 @@ export const TestScenarios: React.FC = () => {
         <div className="h-full flex flex-col items-center justify-center opacity-40">
           <span className="material-symbols-outlined text-6xl mb-4">checklist</span>
           <p className="text-sm font-medium text-center">
-            {sourceTaskId ? 'Bấm "Chạy Agent 2" để tạo test scenarios.' : 'Cần chạy Agent 1 trước.'}
+            {selectedSourceTaskId ? 'Bấm "Chạy Agent 2" để tạo test scenarios.' : 'Cần chạy Agent 1 trước.'}
           </p>
         </div>
       );
