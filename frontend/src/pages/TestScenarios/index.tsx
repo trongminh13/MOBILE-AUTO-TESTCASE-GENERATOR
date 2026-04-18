@@ -923,7 +923,7 @@ export const TestScenarios: React.FC = () => {
     <>
       <TopBar userName="Agent 2 System" userRole="QA Logic Architect" />
 
-      <div className="pt-20 px-6 pb-6 h-screen flex flex-col overflow-hidden">
+      <div className="pt-20 px-6 pb-6 min-h-screen flex flex-col overflow-hidden animate-fade-up">
         {/* Header */}
         <div className="mb-6 flex justify-between items-end shrink-0">
           <div>
@@ -940,7 +940,7 @@ export const TestScenarios: React.FC = () => {
         <div className="flex-1 flex gap-6 overflow-hidden min-h-0">
 
           {/* ── Left Panel (28%) ── */}
-          <div className="w-[28%] flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden shrink-0">
+          <div className="w-[28%] flex flex-col app-panel overflow-hidden shrink-0">
             <div className="px-4 py-3 bg-surface-container-low border-b border-outline-variant/20 shrink-0">
               <span className="text-xs font-bold font-headline uppercase tracking-wide text-on-surface">
                 {running ? 'Flow Progress' : testcases.length > 0 ? 'Flows' : 'Control Panel'}
@@ -952,7 +952,7 @@ export const TestScenarios: React.FC = () => {
           </div>
 
           {/* ── Right Panel (72%) ── */}
-          <div className="w-[72%] flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden min-h-0">
+          <div className="w-[72%] flex flex-col app-panel overflow-hidden min-h-0">
 
             {/* Panel header */}
             <div className="px-6 py-3 bg-surface-container-low border-b border-outline-variant/20 flex items-center justify-between shrink-0 gap-4">
