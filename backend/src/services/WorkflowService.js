@@ -144,6 +144,19 @@ class WorkflowService {
   }
 
   /**
+   * List workflow tasks with optional filters
+   * @param {Object} filters
+   * @param {string=} filters.type
+   * @param {string=} filters.status
+   * @param {string=} filters.documentId
+   * @param {number=} filters.limit
+   * @returns {Promise<Object[]>}
+   */
+  async listTasks(filters = {}) {
+    return Task.list(filters);
+  }
+
+  /**
    * Get the latest completed task for a document
    * @param {string} documentId
    * @returns {Promise<Object|null>} Latest completed task

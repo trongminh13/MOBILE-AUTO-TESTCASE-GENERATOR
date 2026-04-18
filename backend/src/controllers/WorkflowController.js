@@ -256,6 +256,38 @@ class WorkflowController {
   }
 
   /**
+   * List tasks with optional filters
+   * GET /api/v1/workflows/tasks?type=extract-flows&status=completed&limit=50
+   */
+  async listTasks(req, res, next) {
+    try {
+      const { type, status, limit, document_id } = req.query;
+      const parsedLimit = Number.isFinite(Number(limit)) ? Number(limit) : 50;
+      const tasks = await WorkflowService.listTasks({
+        type: type || undefined,
+        status: status || undefined,
+        documentId: document_id || undefined,
+        limit: parsedLimit,
+      });
+
+      return res.json({
+        status: 'success',
+        data: tasks.map((task) => ({
+          task_id: task.id,
+          type: task.type,
+          status: task.status,
+          result: task.result,
+          error: task.error,
+          created_at: task.createdAt,
+          updated_at: task.updatedAt,
+        })),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * Get the latest completed task for a document
    * GET /api/v1/workflows/latest/:documentId
    */

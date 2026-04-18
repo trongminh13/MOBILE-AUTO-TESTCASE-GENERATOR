@@ -11,6 +11,7 @@ router.post('/generate-automation', WorkflowController.generateAutomation.bind(W
 
 // Task status routes
 router.get('/status/:task_id', WorkflowController.streamStatus.bind(WorkflowController));
+router.get('/tasks', WorkflowController.listTasks.bind(WorkflowController));
 router.get('/tasks/:task_id', WorkflowController.getTaskStatus.bind(WorkflowController));
 
 // Auto-load route
