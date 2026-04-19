@@ -472,7 +472,7 @@ export const FlowAnalysis: React.FC = () => {
     <>
       <TopBar userName="Agent 1 System" userRole="UX Normalizer" />
 
-      <div className="pt-20 px-6 pb-6 min-h-screen flex flex-col overflow-hidden animate-fade-up">
+      <div className="pt-20 px-6 pb-6 h-screen flex flex-col overflow-hidden animate-fade-up">
         {/* Header */}
         <div className="mb-6 flex justify-between items-end shrink-0">
           <div>
