@@ -109,6 +109,16 @@ export interface TaskItem {
   testcases?: TestcaseItem[];
 }
 
+export interface WorkflowTaskSummary {
+  task_id: string;
+  type: TaskType;
+  status: TaskStatus;
+  result: Record<string, unknown> | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface TestcaseItem {
   id: string;
   taskId: string;
@@ -198,6 +208,13 @@ export interface SSECompletedEvent {
   data: Record<string, unknown>;
 }
 
+export interface SSEPartialEvent {
+  event: 'partial';
+  data: {
+    testcases: TestcaseItem[];
+  };
+}
+
 export interface SSEErrorEvent {
   event: 'error';
   data: {
@@ -205,7 +222,7 @@ export interface SSEErrorEvent {
   };
 }
 
-export type SSEEvent = SSEProgressEvent | SSECompletedEvent | SSEErrorEvent;
+export type SSEEvent = SSEProgressEvent | SSEPartialEvent | SSECompletedEvent | SSEErrorEvent;
 
 // =============================================================================
 // API functions
@@ -488,6 +505,30 @@ export async function getTaskStatus(taskId: string): Promise<TaskItem> {
 }
 
 /**
+ * List tasks with optional filters.
+ * GET /api/v1/workflows/tasks
+ */
+export async function listWorkflowTasks(params?: {
+  type?: TaskType;
+  status?: TaskStatus;
+  limit?: number;
+  documentId?: string;
+}): Promise<WorkflowTaskSummary[]> {
+  const { data } = await api.get<{ status: string; data: WorkflowTaskSummary[] }>(
+    '/workflows/tasks',
+    {
+      params: {
+        type: params?.type,
+        status: params?.status,
+        limit: params?.limit ?? 50,
+        document_id: params?.documentId,
+      },
+    }
+  );
+  return data.data;
+}
+
+/**
  * Get the latest completed task for a document.
  * GET /api/v1/workflows/latest/:documentId
  */
@@ -530,6 +571,7 @@ export function subscribeTaskSSE(
   taskId: string,
   handlers: {
     onProgress?: (event: SSEProgressEvent) => void;
+    onPartial?: (event: SSEPartialEvent) => void;
     onCompleted?: (event: SSECompletedEvent) => void;
     onError?: (event: SSEErrorEvent) => void;
   }
@@ -541,6 +583,15 @@ export function subscribeTaskSSE(
     try {
       const data = JSON.parse((raw as MessageEvent).data);
       handlers.onProgress?.({ event: 'progress', data });
+    } catch {
+      /* skip malformed */
+    }
+  });
+
+  es.addEventListener('partial', (raw) => {
+    try {
+      const data = JSON.parse((raw as MessageEvent).data);
+      handlers.onPartial?.({ event: 'partial', data });
     } catch {
       /* skip malformed */
     }
@@ -650,6 +701,12 @@ export interface SessionState {
     featureCount?: number;
     docCount?: number;
     projectId?: string;
+    sourceTaskId?: string;
+    selectedSourceTaskId?: string;
+    inputTaskHistory?: string[];
+    inputSignature?: string;
+    inputFlowKeys?: string[];
+    inputCapturedAt?: string;
   };
   createdAt: string;
   updatedAt: string;

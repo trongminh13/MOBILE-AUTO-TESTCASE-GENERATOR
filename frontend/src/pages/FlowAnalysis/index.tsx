@@ -472,7 +472,7 @@ export const FlowAnalysis: React.FC = () => {
     <>
       <TopBar userName="Agent 1 System" userRole="UX Normalizer" />
 
-      <div className="pt-20 px-6 pb-6 h-screen flex flex-col overflow-hidden">
+      <div className="pt-20 px-6 pb-6 h-screen flex flex-col overflow-hidden animate-fade-up">
         {/* Header */}
         <div className="mb-6 flex justify-between items-end shrink-0">
           <div>
@@ -515,7 +515,7 @@ export const FlowAnalysis: React.FC = () => {
 
         <div className="flex-1 flex gap-6 overflow-hidden">
           {/* Left Panel: Doc Selector + Feature Tree */}
-          <div className="w-[28%] flex flex-col gap-4 bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden shrink-0">
+          <div className="w-[28%] flex flex-col gap-4 app-panel overflow-hidden shrink-0">
             {/* Doc Selector */}
             <div className="px-4 py-3 bg-surface-container-low border-b border-outline-variant/20">
               <span className="text-xs font-bold font-headline uppercase tracking-wide text-on-surface">
@@ -527,7 +527,7 @@ export const FlowAnalysis: React.FC = () => {
             </div>
 
             <div ref={treeContainerRef} className="flex-1 overflow-hidden p-3">
-              <div className="h-full rounded-xl border border-outline-variant/10 bg-white overflow-hidden">
+              <div className="h-full rounded-xl border border-outline-variant/20 bg-surface-container-lowest overflow-hidden">
                 {documentsLoading ? (
                   <div className="h-full flex items-center justify-center text-on-surface-variant text-xs">
                     <span className="material-symbols-outlined animate-spin mr-2">progress_activity</span>
@@ -620,7 +620,7 @@ export const FlowAnalysis: React.FC = () => {
           </div>
 
           {/* Right Panel: Flow Cards */}
-          <div className="w-[72%] flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden min-h-0">
+          <div className="w-[72%] flex flex-col app-panel overflow-hidden min-h-0">
             {/* Header */}
             <div className="px-6 py-4 bg-surface-container-low border-b border-outline-variant/20 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
@@ -708,7 +708,7 @@ export const FlowAnalysis: React.FC = () => {
                     {errorInfo.canRetry && (
                       <button
                         onClick={handleRunAgent1}
-                        className="px-4 py-2 bg-primary text-white rounded-lg font-bold text-xs hover:bg-primary-dark transition-colors flex items-center gap-2"
+                        className="px-4 py-2 bg-primary text-on-primary rounded-lg font-bold text-xs hover:bg-primary/80 transition-colors flex items-center gap-2"
                       >
                         <span className="material-symbols-outlined text-base">refresh</span>
                         Thử lại

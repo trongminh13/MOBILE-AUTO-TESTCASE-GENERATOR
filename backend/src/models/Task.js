@@ -91,6 +91,38 @@ class TaskModel {
   }
 
   /**
+   * List tasks with optional filters
+   * @param {Object} filters
+   * @param {string=} filters.type
+   * @param {string=} filters.status
+   * @param {string=} filters.documentId
+   * @param {number=} filters.limit
+   * @returns {Promise<Object[]>}
+   */
+  static async list(filters = {}) {
+    const limit = Number.isFinite(filters.limit) ? filters.limit : 50;
+    let query = supabase
+      .from('tasks')
+      .select('*')
+      .order('updated_at', { ascending: false })
+      .limit(Math.max(1, Math.min(limit, 200)));
+
+    if (filters.type) {
+      query = query.eq('type', filters.type);
+    }
+    if (filters.status) {
+      query = query.eq('status', filters.status);
+    }
+    if (filters.documentId) {
+      query = query.eq('document_id', filters.documentId);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data || []).map(this._map);
+  }
+
+  /**
    * Find the latest task by document ID and status
    * @param {string} documentId
    * @param {string} status - Filter by status (e.g. 'completed')
