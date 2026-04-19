@@ -11,25 +11,32 @@ services:
     environment:
       - NODE_ENV=production
     env_file:
-      - ./backend/.env.example
+      - ./backend/.env
     volumes:
       - ./backend/src:/app/src
     networks:
       - app-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=http://localhost:3000/api/v1
     container_name: frontend
     ports:
       - "5173:5173"
-    environment:
-      - VITE_API_BASE_URL=http://localhost:3000
     env_file:
-      - ./frontend/.env.example
+      - ./frontend/.env
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - app-network
 
@@ -43,11 +50,12 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
     env_file:
-      - ./agents/.env.example
+      - ./agents/.env
     volumes:
       - ./agents/src:/app/src
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - app-network
 
