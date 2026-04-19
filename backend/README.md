@@ -129,6 +129,27 @@ npm run dev
 npm start
 ```
 
+## Deploy (Render + Vercel)
+
+Repo đã có `render.yaml` ở thư mục root để khai báo backend service trên Render theo dạng infrastructure-as-code.
+
+Các biến môi trường bắt buộc trên Render:
+
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_KEY`
+- `AGENTS_BASE_URL`
+- `FRONTEND_URL` (URL frontend Vercel, ví dụ `https://your-app.vercel.app`)
+
+Frontend trên Vercel cần cấu hình:
+
+- `VITE_API_URL=https://<render-backend-domain>/api/v1`
+
+Gợi ý kiểm tra sau khi deploy:
+
+1. Gọi `GET /health` trên backend Render.
+2. Mở frontend Vercel, kiểm tra các request đi đúng domain backend.
+3. Nếu lỗi CORS, kiểm tra lại `FRONTEND_URL` trên Render có đúng URL production không.
+
 ## API Endpoints
 
 ### Documents
