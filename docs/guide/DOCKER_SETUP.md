@@ -7,7 +7,7 @@ This guide covers how to build and run the Mobile Auto Testcase Generator applic
 - Docker Desktop or Docker Engine installed
 - Docker Compose installed (included with Docker Desktop)
 - At least 4GB free disk space for images and containers
-- Ports 3001, 5174, and 8001 available on your machine
+- Ports 3000, 5173, and 8000 available on your machine
 
 ## Project Architecture
 
@@ -16,17 +16,17 @@ The application consists of three main services:
 ```
 ┌─────────────────────────────────────────┐
 │        Frontend (React + Vite)          │
-│            Port: 5174                   │
+│            Port: 5173                   │
 └─────────────────────────────────────────┘
                     ↓
 ┌─────────────────────────────────────────┐
 │     Backend (Node.js + Express)         │
-│            Port: 3001                   │
+│            Port: 3000                   │
 └─────────────────────────────────────────┘
                     ↓
 ┌─────────────────────────────────────────┐
 │   Agents (Python + FastAPI + LangGraph) │
-│            Port: 8001                   │
+│            Port: 8000                   │
 └─────────────────────────────────────────┘
 ```
 
@@ -182,7 +182,7 @@ To use different ports, edit `docker-compose.yml`:
 services:
   backend:
     ports:
-      - "3001:3000"  # Host port changed to 3001
+      - "3000:3000"  # Host port changed to 3000
 ```
 
 Then restart:
@@ -361,5 +361,5 @@ See `docs/kubernetes/` for Kubernetes manifests and deployment instructions.
 For issues or questions:
 1. Check logs: `docker compose logs <service>`
 2. Review `.env` files for missing configuration
-3. Ensure all ports (3001, 5174, 8001) are available
+3. Ensure all ports (3000, 5173, 8000) are available
 4. Verify Docker daemon is running
