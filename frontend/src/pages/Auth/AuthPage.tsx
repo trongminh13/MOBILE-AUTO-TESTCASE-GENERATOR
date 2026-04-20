@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { Mail, Briefcase, Building2, Lock, Github, CheckCircle2 } from 'lucide-react';
+import { Mail, Briefcase, Building2, Lock, Github, CheckCircle2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 
 type AuthMode = 'signin' | 'signup' | 'success';
 
@@ -12,13 +13,25 @@ export function AuthPage() {
   const [mode, setMode] = useState<AuthMode>('signin');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Form State
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordStrength, setPasswordStrength] = useState(0);
   const [companyName, setCompanyName] = useState('');
   const [companyEmail, setCompanyEmail] = useState('');
   const [jobTitle, setJobTitle] = useState('');
+
+  useEffect(() => {
+    // Basic password strength calculation
+    let strength = 0;
+    if (password.length >= 8) strength += 25;
+    if (/[A-Z]/.test(password)) strength += 25;
+    if (/[0-9]/.test(password)) strength += 25;
+    if (/[^A-Za-z0-9]/.test(password)) strength += 25;
+    setPasswordStrength(strength);
+  }, [password]);
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,7 +88,11 @@ export function AuthPage() {
   if (mode === 'success') {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-6">
+        <motion.div 
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="max-w-md w-full bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-6"
+        >
           <div className="w-16 h-16 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full flex items-center justify-center mx-auto">
             <CheckCircle2 size={32} />
           </div>
@@ -86,24 +103,28 @@ export function AuthPage() {
           <Button className="w-full" onClick={() => setMode('signin')}>
             Back to Sign In
           </Button>
-        </div>
+        </motion.div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex overflow-hidden">
       {/* Left side - Form */}
-      <div className="flex-1 flex flex-col justify-center px-4 sm:px-6 lg:flex-none lg:w-1/2 xl:w-5/12 bg-white dark:bg-slate-900 z-10 shadow-2xl">
+      <div className="flex-1 flex flex-col justify-center px-4 sm:px-6 lg:flex-none lg:w-1/2 xl:w-5/12 bg-white dark:bg-slate-900 z-10 shadow-2xl relative">
         <div className="mx-auto w-full max-w-sm lg:w-96 py-12">
-          <div>
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+          >
             <div className="flex items-center gap-2 mb-8">
               <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
                 <span className="text-white font-bold text-xl">A</span>
               </div>
               <span className="text-xl font-bold text-slate-900 dark:text-white">Enterprise App</span>
             </div>
-
+            
             <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
               {mode === 'signin' ? 'Welcome back' : 'Create an account'}
             </h2>
@@ -119,7 +140,7 @@ export function AuthPage() {
                 {mode === 'signin' ? 'Start for free' : 'Sign in instead'}
               </button>
             </p>
-          </div>
+          </motion.div>
 
           <div className="mt-8">
             <form onSubmit={handleEmailAuth} className="space-y-5">
@@ -132,71 +153,125 @@ export function AuthPage() {
                 placeholder="you@company.com"
                 autoComplete="email"
               />
-
-              <Input
-                label="Password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-              />
-
-              {mode === 'signup' && (
-                <div className="space-y-5 animate-in fade-in slide-in-from-top-4 duration-500">
-                  <div className="relative">
-                    <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                      <div className="w-full border-t border-slate-200 dark:border-slate-800" />
-                    </div>
-                    <div className="relative flex justify-center text-sm font-medium leading-6">
-                      <span className="bg-white dark:bg-slate-900 px-6 text-slate-500">
-                        Company Details
+              
+              <div className="relative group">
+                <Input
+                  label="Password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-[38px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                >
+                  {showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}
+                </button>
+                
+                {mode === 'signup' && password.length > 0 && (
+                  <div className="mt-2 space-y-1.5 animate-in fade-in duration-300">
+                    <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      <span>Security Strength</span>
+                      <span className={
+                        passwordStrength <= 25 ? 'text-red-500' : 
+                        passwordStrength <= 50 ? 'text-orange-500' : 
+                        passwordStrength <= 75 ? 'text-yellow-500' : 'text-green-500'
+                      }>
+                        {passwordStrength <= 25 ? 'Weak' : 
+                         passwordStrength <= 50 ? 'Fair' : 
+                         passwordStrength <= 75 ? 'Good' : 'Very Strong'}
                       </span>
                     </div>
+                    <div className="h-1 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <motion.div 
+                        initial={{ width: 0 }}
+                        animate={{ width: `${passwordStrength}%` }}
+                        className={`h-full transition-colors duration-500 ${
+                          passwordStrength <= 25 ? 'bg-red-500' : 
+                          passwordStrength <= 50 ? 'bg-orange-500' : 
+                          passwordStrength <= 75 ? 'bg-yellow-500' : 'bg-green-500'
+                        }`}
+                      />
+                    </div>
                   </div>
+                )}
+              </div>
 
-                  <Input
-                    label="Company Name"
-                    type="text"
-                    required
-                    value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="Acme Corp"
-                  />
-                  <Input
-                    label="Company Email"
-                    type="email"
-                    required
-                    value={companyEmail}
-                    onChange={(e) => setCompanyEmail(e.target.value)}
-                    placeholder="billing@acme.com"
-                  />
-                  <Input
-                    label="Job Title"
-                    type="text"
-                    required
-                    value={jobTitle}
-                    onChange={(e) => setJobTitle(e.target.value)}
-                    placeholder="QA Engineer"
-                  />
-                </div>
-              )}
+              <AnimatePresence mode="wait">
+                {mode === 'signup' && (
+                  <motion.div 
+                    key="signup-fields"
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.3 }}
+                    className="space-y-5 overflow-hidden"
+                  >
+                    <div className="relative pt-2">
+                      <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                        <div className="w-full border-t border-slate-200 dark:border-slate-800" />
+                      </div>
+                      <div className="relative flex justify-center text-sm font-medium leading-6">
+                        <span className="bg-white dark:bg-slate-900 px-6 text-slate-500">
+                          Company Details
+                        </span>
+                      </div>
+                    </div>
+
+                    <Input
+                      label="Company Name"
+                      type="text"
+                      required
+                      value={companyName}
+                      onChange={(e) => setCompanyName(e.target.value)}
+                      placeholder="Acme Corp"
+                    />
+                    <Input
+                      label="Company Email"
+                      type="email"
+                      required
+                      value={companyEmail}
+                      onChange={(e) => setCompanyEmail(e.target.value)}
+                      placeholder="billing@acme.com"
+                    />
+                    <Input
+                      label="Job Title"
+                      type="text"
+                      required
+                      value={jobTitle}
+                      onChange={(e) => setJobTitle(e.target.value)}
+                      placeholder="QA Engineer"
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {error && !error.toLowerCase().includes('confirm') && (
-                <div className="p-3 text-sm text-red-600 bg-red-50 dark:bg-red-900/30 dark:text-red-400 rounded-md border border-red-200 dark:border-red-800">
+                <motion.div 
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="p-3 text-sm text-red-600 bg-red-50 dark:bg-red-900/30 dark:text-red-400 rounded-md border border-red-200 dark:border-red-800"
+                >
                   {error}
-                </div>
+                </motion.div>
               )}
 
               {error && error.toLowerCase().includes('confirm') && (
-                <div className="p-4 text-sm text-blue-700 bg-blue-50 dark:bg-blue-900/40 dark:text-blue-300 rounded-xl border border-blue-200 dark:border-blue-800 flex flex-col gap-2 shadow-sm animate-in fade-in zoom-in duration-300">
+                <motion.div 
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="p-4 text-sm text-blue-700 bg-blue-50 dark:bg-blue-900/40 dark:text-blue-300 rounded-xl border border-blue-200 dark:border-blue-800 flex flex-col gap-2 shadow-sm"
+                >
                   <div className="flex items-center gap-2 font-bold">
                     <CheckCircle2 size={16} />
                     <span>Email verification required</span>
                   </div>
                   <p className="opacity-90">Please check your inbox and click the verification link before signing in.</p>
-                </div>
+                </motion.div>
               )}
 
               <Button type="submit" className="w-full h-11 text-base font-medium" disabled={loading}>
@@ -204,7 +279,10 @@ export function AuthPage() {
               </Button>
             </form>
 
-            <div className="mt-8">
+            <motion.div 
+              layout
+              className="mt-8"
+            >
               <div className="relative">
                 <div className="absolute inset-0 flex items-center" aria-hidden="true">
                   <div className="w-full border-t border-slate-200 dark:border-slate-800" />
@@ -253,7 +331,7 @@ export function AuthPage() {
                   GitHub
                 </Button>
               </div>
-            </div>
+            </motion.div>
           </div>
         </div>
       </div>
@@ -261,21 +339,30 @@ export function AuthPage() {
       {/* Right side - Image/Decoration */}
       <div className="hidden lg:block relative flex-1 bg-slate-900 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-blue-600/20 to-purple-600/20 z-10 mix-blend-overlay"></div>
-        <img
-          className="absolute inset-0 h-full w-full object-cover opacity-50"
+        <motion.img
+          initial={{ scale: 1.1, opacity: 0 }}
+          animate={{ scale: 1, opacity: 0.5 }}
+          transition={{ duration: 1.5 }}
+          className="absolute inset-0 h-full w-full object-cover"
           src="https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=2070&auto=format&fit=crop"
           alt="Premium workspace"
         />
         <div className="absolute inset-0 z-20 flex flex-col justify-center items-start p-16 sm:p-24 lg:p-32">
-          <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-white tracking-tight mb-6 leading-tight">
-            Elevate your <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">
-              quality assurance
-            </span>
-          </h1>
-          <p className="mt-4 text-xl text-slate-300 max-w-lg leading-relaxed">
-            Join the platform that helps enterprise teams build robust automation flows and ensure unparalleled software quality.
-          </p>
+          <motion.div
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.3, duration: 0.8 }}
+          >
+            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-white tracking-tight mb-6 leading-tight">
+              Elevate your <br />
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">
+                quality assurance
+              </span>
+            </h1>
+            <p className="mt-4 text-xl text-slate-300 max-w-lg leading-relaxed">
+              Join the platform that helps enterprise teams build robust automation flows and ensure unparalleled software quality.
+            </p>
+          </motion.div>
         </div>
       </div>
     </div>
