@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { TopBar } from '@/components/layout/TopBar';
 
 const yamlFiles = [
   { name: 'login_flow.yaml', meta: '2 giờ trước • 1.2 KB' },
@@ -17,8 +16,6 @@ export const YamlExport: React.FC = () => {
 
   return (
     <>
-      <TopBar userName="Alex Nguyen" userRole="Lead Architect" />
-
       {isModalOpen && (
         <div className="fixed inset-0 z-[100] bg-on-surface/40 backdrop-blur-sm flex items-center justify-center p-6">
           <div className="app-panel w-full max-w-2xl h-[70vh] flex flex-col overflow-hidden animate-fade-up">
@@ -64,7 +61,7 @@ export const YamlExport: React.FC = () => {
         </div>
       )}
 
-      <div className="pt-20 px-6 pb-6 min-h-screen flex flex-col gap-6 overflow-hidden animate-fade-up">
+      <div className="px-6 py-4 flex flex-col gap-6 h-full overflow-hidden animate-fade-up">
         <div className="flex items-center justify-between shrink-0">
           <div>
             <h2 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight">Xuất kịch bản YAML</h2>
