@@ -68,7 +68,7 @@ export const Sidebar: React.FC = () => {
       <div className="mt-auto p-6">
         <Button variant="primary" className="w-full py-3 text-sm">
           <span className="material-symbols-outlined text-base">play_arrow</span>
-          Run Agent Now
+          Run Agent
         </Button>
       </div>
     </aside>
