@@ -6,18 +6,45 @@ Converts QA Manual Test Scenarios into automation YAML code.
 from __future__ import annotations
 
 import json
+import re
 import os
 import logging
 from typing import Any, AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_core.output_parsers import JsonOutputParser
 from langchain_openai import ChatOpenAI
 
 from src.prompts import AGENT_3_AUTOMATION
 from src.schemas import Agent3Input, Agent3Output, AutomationFile
 
 logger = logging.getLogger(__name__)
+
+
+def _extract_text(content: Any) -> str:
+    """Extract plain text from LLM response content (handles string or content-block list)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, dict):
+                if block.get("type") == "thinking":
+                    continue  # skip extended-thinking blocks
+                parts.append(block.get("text", ""))
+            else:
+                parts.append(str(block))
+        return "".join(parts)
+    return str(content)
+
+
+def _parse_json(text: str) -> dict:
+    """Parse JSON from LLM text, stripping markdown fences if present."""
+    text = text.strip()
+    # Strip ```json ... ``` or ``` ... ```
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
+    if fence_match:
+        text = fence_match.group(1).strip()
+    return json.loads(text)
 
 
 def _get_llm(model: str | None = None) -> ChatOpenAI:
@@ -38,16 +65,14 @@ async def run_agent_3(input_data: Agent3Input, model: str | None = None) -> Agen
     Processes scenarios one by one to ensure accuracy and prevent overflow.
     """
     llm = _get_llm(model)
-    parser = JsonOutputParser(pydantic_object=Agent3Output)
-    
     all_yaml_files = []
-    
+
     # Process structured scenarios
     if input_data.scenarios:
         logger.info(f"Agent 3: Processing {len(input_data.scenarios)} scenarios sequentially.")
         for i, scenario in enumerate(input_data.scenarios):
             logger.info(f"Agent 3: Converting scenario {i+1}/{len(input_data.scenarios)}: {scenario.name}")
-            
+
             messages = [
                 SystemMessage(content=AGENT_3_AUTOMATION),
                 HumanMessage(content=(
@@ -57,18 +82,17 @@ async def run_agent_3(input_data: Agent3Input, model: str | None = None) -> Agen
                     f"Scenario to convert: {json.dumps(scenario.model_dump(), indent=2)}"
                 ))
             ]
-            
+
             try:
                 response = await llm.ainvoke(messages)
-                chunk_data = parser.parse(response.content)
-                if "yaml_files" in chunk_data:
-                    for f in chunk_data["yaml_files"]:
-                        all_yaml_files.append(AutomationFile(**f))
+                text = _extract_text(response.content)
+                chunk_data = _parse_json(text)
+                for f in chunk_data.get("yaml_files", []):
+                    all_yaml_files.append(AutomationFile(**f))
             except Exception as e:
                 logger.error(f"Error converting scenario {scenario.id}: {e}")
                 continue
     else:
-        # Fallback for raw text
         logger.warning("Agent 3: No structured scenarios provided. Falling back to single-turn processing.")
         messages = [
             SystemMessage(content=AGENT_3_AUTOMATION),
@@ -79,10 +103,10 @@ async def run_agent_3(input_data: Agent3Input, model: str | None = None) -> Agen
             ))
         ]
         response = await llm.ainvoke(messages)
-        chunk_data = parser.parse(response.content)
-        if "yaml_files" in chunk_data:
-            for f in chunk_data["yaml_files"]:
-                all_yaml_files.append(AutomationFile(**f))
+        text = _extract_text(response.content)
+        chunk_data = _parse_json(text)
+        for f in chunk_data.get("yaml_files", []):
+            all_yaml_files.append(AutomationFile(**f))
 
     return Agent3Output(
         yaml_files=all_yaml_files,
@@ -98,33 +122,76 @@ async def stream_agent_3(
     Stream Agent 3 progress scenario-by-scenario.
     """
     llm = _get_llm(model)
-    
+
     if not input_data.scenarios:
         messages = [
             SystemMessage(content=AGENT_3_AUTOMATION),
             HumanMessage(content=f"Scenarios: {input_data.test_scenarios_text}")
         ]
         async for chunk in llm.astream(messages):
-            yield {"event": "progress", "data": {"token": chunk.content}}
+            yield {"event": "progress", "data": {"token": _extract_text(chunk.content)}}
         return
 
     total = len(input_data.scenarios)
+    all_yaml_files = []
+
     for i, scenario in enumerate(input_data.scenarios):
         yield {
             "event": "progress",
-            "data": {"status": f"Converting scenario {i+1}/{total}", "percentage": int((i/total)*100)}
-        }
-        
-        messages = [
-            SystemMessage(content=AGENT_3_AUTOMATION),
-            HumanMessage(content=f"Scenario: {json.dumps(scenario.model_dump())}\nUI: {input_data.ui_description}")
-        ]
-        
-        response = await llm.ainvoke(messages)
-        # Assuming we just yield individual completed files
-        yield {
-            "event": "progress",
-            "data": {"scenario_id": scenario.id, "result": response.content}
+            "data": {
+                "status": f"Converting scenario {i+1}/{total}: {scenario.name}",
+                "percentage": int((i / total) * 100),
+            }
         }
 
-    yield {"event": "completed", "data": {"done": True}}
+        messages = [
+            SystemMessage(content=AGENT_3_AUTOMATION),
+            HumanMessage(content=(
+                f"Feature: {input_data.feature_name}\n"
+                f"Framework: {input_data.framework}\n"
+                f"UI Description: {input_data.ui_description}\n"
+                f"Scenario: {json.dumps(scenario.model_dump())}"
+            ))
+        ]
+
+        response = None
+        try:
+            response = await llm.ainvoke(messages)
+            text = _extract_text(response.content)
+            data = _parse_json(text)
+            yaml_files = data.get("yaml_files", [])
+            if not yaml_files:
+                # Emit visible warning into SSE stream so it shows in Node.js logs
+                yield {
+                    "event": "progress",
+                    "data": {
+                        "status": f"[WARN] scenario {scenario.id}: no yaml_files. Response keys={list(data.keys())}. Preview={text[:200]}",
+                    }
+                }
+            all_yaml_files.extend(yaml_files)
+            yield {
+                "event": "progress",
+                "data": {
+                    "new_files": yaml_files,
+                    "count": len(yaml_files),
+                    "scenario_id": scenario.id,
+                }
+            }
+        except Exception as e:
+            raw_preview = str(response.content)[:300] if response is not None else "NO_RESPONSE"
+            yield {
+                "event": "progress",
+                "data": {
+                    "status": f"[ERROR] scenario {scenario.id}: {e} | raw={raw_preview}",
+                }
+            }
+            logger.error(f"Error converting scenario {scenario.id}: {e} | raw={raw_preview}")
+            continue
+
+    yield {
+        "event": "completed",
+        "data": {
+            "yaml_files": all_yaml_files,
+            "summary": f"Generated {len(all_yaml_files)} automation scripts.",
+        }
+    }

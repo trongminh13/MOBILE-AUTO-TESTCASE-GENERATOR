@@ -6,6 +6,7 @@ import { TopBar } from '@/components/layout/TopBar';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
 import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
+import type { DocPreviewCacheItem } from '@/store/useAppStore';
 
 const TEXT_TYPES = ['text/plain', 'text/markdown', 'application/json', 'text/yaml', 'text/x-yaml'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/svg+xml'];
@@ -239,7 +240,7 @@ function TreeNode({
   return (
     <div
       style={style}
-      className={`flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-all duration-200 cursor-pointer select-none ${
+      className={`w-full min-w-0 flex items-center gap-2 h-full rounded-lg px-2 text-xs border transition-all duration-200 cursor-pointer select-none ${
         isProcessing ? 'opacity-70' : ''
       } ${
         isFlashing ? 'ring-1 ring-primary/35 bg-primary/5' : ''
@@ -274,11 +275,13 @@ function TreeNode({
       <span ref={dragHandle} className={`material-symbols-outlined text-base transition-transform duration-200 ${colorClass} ${node.isSelected ? 'scale-105' : ''}`}>
         {icon}
       </span>
-      <span className="truncate">{data.name}</span>
-      {isProcessing && (
-        <span className="material-symbols-outlined text-sm animate-spin text-primary ml-auto">progress_activity</span>
-      )}
-      {data.type === 'file' && data.document && <span className="ml-auto">{statusBadge(data.document.status)}</span>}
+      <span className="flex-1 min-w-0 truncate text-left">{data.name}</span>
+      <span className="shrink-0 w-[86px] flex items-center justify-end gap-1">
+        {isProcessing && (
+          <span className="material-symbols-outlined text-sm animate-spin text-primary">progress_activity</span>
+        )}
+        {data.type === 'file' && data.document && statusBadge(data.document.status)}
+      </span>
     </div>
   );
 }
@@ -366,16 +369,26 @@ export const DocumentManagement: React.FC = () => {
     folders,
     currentProjectId,
     documentsLoading,
+    treeLoaded,
+    docMgmtSelectedNodeId,
+    docMgmtSelectedDocId,
+    docMgmtPreviewCache,
     fetchTree,
+    upsertProject,
+    removeProject,
+    upsertFolder,
+    removeFolder,
+    upsertDocument,
+    removeDocument,
+    setDocMgmtSelection,
+    setDocMgmtPreviewCache,
     setCurrentProject,
     setCurrentDocument,
   } = useAppStore();
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>({
     open: false,
     x: 0,
@@ -399,6 +412,13 @@ export const DocumentManagement: React.FC = () => {
   const [processing, setProcessing] = useState<ProcessingState | null>(null);
   const [flashNodeId, setFlashNodeId] = useState<string | null>(null);
   const [togglingNodeId, setTogglingNodeId] = useState<string | null>(null);
+  const selectedDoc = useMemo(
+    () =>
+      docMgmtSelectedDocId
+        ? documents.find((d) => d.document_id === docMgmtSelectedDocId) ?? null
+        : null,
+    [docMgmtSelectedDocId, documents]
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const treeRef = useRef<any>(null);
@@ -407,8 +427,10 @@ export const DocumentManagement: React.FC = () => {
   const [treeHeight, setTreeHeight] = useState(560);
 
   useEffect(() => {
-    fetchTree();
-  }, [fetchTree]);
+    if (!treeLoaded) {
+      void fetchTree();
+    }
+  }, [fetchTree, treeLoaded]);
 
   useEffect(() => {
     const container = docxPreviewRef.current;
@@ -441,6 +463,26 @@ export const DocumentManagement: React.FC = () => {
     return () => observer.disconnect();
   }, []);
 
+  const applyPreviewState = (preview: DocPreviewCacheItem) => {
+    setPreviewUrl(preview.url ?? null);
+    setPreviewText(preview.text ?? null);
+    setPreviewDocxBuffer(preview.docxBuffer ?? null);
+    setPreviewError(preview.error ?? null);
+    setPreviewLoading(false);
+  };
+
+  useEffect(() => {
+    if (docMgmtSelectedDocId && !selectedDoc) {
+      setDocMgmtSelection(null, null);
+      setCurrentDocument(null);
+      setPreviewUrl(null);
+      setPreviewText(null);
+      setPreviewDocxBuffer(null);
+      setPreviewError(null);
+      setPreviewLoading(false);
+    }
+  }, [docMgmtSelectedDocId, selectedDoc, setCurrentDocument, setDocMgmtSelection]);
+
   const triggerFlash = (nodeId: string | null) => {
     if (!nodeId) return;
     setFlashNodeId(nodeId);
@@ -467,7 +509,7 @@ export const DocumentManagement: React.FC = () => {
     [projects, folders, documents]
   );
   const nodeMap = useMemo(() => collectNodes(treeData), [treeData]);
-  const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) : undefined;
+  const selectedNode = docMgmtSelectedNodeId ? nodeMap.get(docMgmtSelectedNodeId) : undefined;
   const contextMenuNode = contextMenu.nodeId ? nodeMap.get(contextMenu.nodeId) : undefined;
   const uploadTarget = useMemo(() => {
     if (!selectedNode) return null;
@@ -522,9 +564,11 @@ export const DocumentManagement: React.FC = () => {
 
   const createProjectNode = async (name: string) => {
     const created = await withProcessing('Đang tạo project...', () => api.createProject(name));
+    upsertProject(created.data);
     setCurrentProject(created.data.project_id);
-    await fetchTree();
-    triggerFlash(makeNodeId('project', created.data.project_id));
+    const nodeId = makeNodeId('project', created.data.project_id);
+    setDocMgmtSelection(nodeId, null);
+    triggerFlash(nodeId);
     return created.data.project_id;
   };
 
@@ -533,7 +577,7 @@ export const DocumentManagement: React.FC = () => {
     if (!parent) return null;
     const projectId = parent.projectId;
     const folderParentId = parent.type === 'folder' ? parent.folderId : null;
-    await withProcessing(
+    const created = await withProcessing(
       'Đang tạo folder...',
       () => api.createFolder({
         project_id: projectId,
@@ -542,9 +586,11 @@ export const DocumentManagement: React.FC = () => {
       }),
       parent.id
     );
+    upsertFolder(created.data);
     setCurrentProject(projectId);
-    await fetchTree();
-    triggerFlash(parent.id);
+    const folderNodeId = makeNodeId('folder', created.data.folder_id);
+    setDocMgmtSelection(folderNodeId, null);
+    triggerFlash(folderNodeId);
     return projectId;
   };
 
@@ -562,8 +608,8 @@ export const DocumentManagement: React.FC = () => {
   const openCreateFolderDialog = (sourceNodeId?: string) => {
     const active = sourceNodeId
       ? nodeMap.get(sourceNodeId)
-      : selectedNodeId
-        ? nodeMap.get(selectedNodeId)
+      : docMgmtSelectedNodeId
+        ? nodeMap.get(docMgmtSelectedNodeId)
         : selectedNode;
     const fallbackParent = active?.type !== 'file'
       ? active?.id
@@ -583,7 +629,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const openRenameDialog = (targetNodeId?: string) => {
-    const effectiveNodeId = targetNodeId ?? selectedNodeId;
+    const effectiveNodeId = targetNodeId ?? docMgmtSelectedNodeId;
     if (!effectiveNodeId) return;
     const node = nodeMap.get(effectiveNodeId);
     if (!node) return;
@@ -612,13 +658,15 @@ export const DocumentManagement: React.FC = () => {
       if (!nameDialog.targetNodeId) return;
       const parsed = parseNodeId(nameDialog.targetNodeId);
       if (parsed.type === 'project') {
-        await withProcessing('Đang đổi tên project...', () => api.renameProject(parsed.rawId, name), makeNodeId('project', parsed.rawId));
+        const res = await withProcessing('Đang đổi tên project...', () => api.renameProject(parsed.rawId, name), makeNodeId('project', parsed.rawId));
+        upsertProject(res.data);
       } else if (parsed.type === 'folder') {
-        await withProcessing('Đang đổi tên folder...', () => api.renameFolder(parsed.rawId, name), makeNodeId('folder', parsed.rawId));
+        const res = await withProcessing('Đang đổi tên folder...', () => api.renameFolder(parsed.rawId, name), makeNodeId('folder', parsed.rawId));
+        upsertFolder(res.data);
       } else {
-        await withProcessing('Đang đổi tên file...', () => api.renameDocument(parsed.rawId, name), makeNodeId('file', parsed.rawId));
+        const res = await withProcessing('Đang đổi tên file...', () => api.renameDocument(parsed.rawId, name), makeNodeId('file', parsed.rawId));
+        upsertDocument(res.data);
       }
-      await fetchTree();
       triggerFlash(nameDialog.targetNodeId ?? null);
     }
     closeNameDialog();
@@ -645,6 +693,12 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const fetchPreview = async (doc: DocumentItem) => {
+    const cached = docMgmtPreviewCache[doc.document_id];
+    if (cached) {
+      applyPreviewState(cached);
+      return;
+    }
+
     setPreviewUrl(null);
     setPreviewText(null);
     setPreviewDocxBuffer(null);
@@ -654,20 +708,23 @@ export const DocumentManagement: React.FC = () => {
     try {
       const res = await api.getDocumentPreview(doc.document_id);
       const url = res.data.url;
-      setPreviewUrl(url);
+      let text: string | null = null;
+      let docxBuffer: ArrayBuffer | null = null;
 
       if (isDocxType(doc.file_type, doc.file_name)) {
         try {
           const blobRes = await fetch(url);
-          const buffer = await blobRes.arrayBuffer();
-          setPreviewDocxBuffer(buffer);
+          docxBuffer = await blobRes.arrayBuffer();
         } catch {
-          setPreviewError('Không thể tải nội dung DOCX');
+          const error = 'Không thể tải nội dung DOCX';
+          setPreviewError(error);
+          setPreviewLoading(false);
+          return;
         }
       } else if (isTextType(doc.file_type, doc.file_name) || isJsonType(doc.file_type, doc.file_name)) {
         try {
           const contentRes = await api.getDocumentContent(doc.document_id);
-          let text = contentRes.data.content ?? '';
+          text = contentRes.data.content ?? '';
           if (isJsonType(doc.file_type, doc.file_name)) {
             try {
               text = JSON.stringify(JSON.parse(text), null, 2);
@@ -675,17 +732,33 @@ export const DocumentManagement: React.FC = () => {
               // keep raw text if invalid json
             }
           }
-          setPreviewText(text);
         } catch {
-          setPreviewError('Không thể tải nội dung tệp');
+          const error = 'Không thể tải nội dung tệp';
+          setPreviewError(error);
+          setPreviewLoading(false);
+          return;
         }
       }
+
+      const nextPreview: DocPreviewCacheItem = {
+        url,
+        text,
+        docxBuffer,
+        error: null,
+      };
+      setDocMgmtPreviewCache(doc.document_id, nextPreview);
+      applyPreviewState(nextPreview);
     } catch {
       setPreviewError('Không thể tạo link xem trước');
-    } finally {
       setPreviewLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!selectedDoc) return;
+    void fetchPreview(selectedDoc);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDoc?.document_id]);
 
   const handleUploadFiles = async (files: File[]) => {
     const context = getUploadContext();
@@ -720,17 +793,18 @@ export const DocumentManagement: React.FC = () => {
     try {
       for (const file of validFiles) {
         try {
-          await withProcessing(
+          const uploaded = await withProcessing(
             `Đang tải lên: ${file.name}`,
             () => api.uploadDocument(file, context.projectId, context.folderId ?? undefined),
             selectedNode?.id ?? null
           );
+          const detail = await api.getDocument(uploaded.data.document_id);
+          upsertDocument(detail);
         } catch {
           failedUploads.push(file.name);
         }
       }
       setCurrentProject(context.projectId);
-      await fetchTree();
       triggerFlash(selectedNode?.id ?? makeNodeId('project', context.projectId));
 
       const messages: string[] = [];
@@ -767,13 +841,15 @@ export const DocumentManagement: React.FC = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
     if (parsed.type === 'project') {
-      await withProcessing('Đang đổi tên project...', () => api.renameProject(parsed.rawId, trimmed), id);
+      const res = await withProcessing('Đang đổi tên project...', () => api.renameProject(parsed.rawId, trimmed), id);
+      upsertProject(res.data);
     } else if (parsed.type === 'folder') {
-      await withProcessing('Đang đổi tên folder...', () => api.renameFolder(parsed.rawId, trimmed), id);
+      const res = await withProcessing('Đang đổi tên folder...', () => api.renameFolder(parsed.rawId, trimmed), id);
+      upsertFolder(res.data);
     } else {
-      await withProcessing('Đang đổi tên file...', () => api.renameDocument(parsed.rawId, trimmed), id);
+      const res = await withProcessing('Đang đổi tên file...', () => api.renameDocument(parsed.rawId, trimmed), id);
+      upsertDocument(res.data);
     }
-    await fetchTree();
     triggerFlash(id);
   };
 
@@ -783,15 +859,16 @@ export const DocumentManagement: React.FC = () => {
       if (parsed.type === 'project') {
         if (!window.confirm('Xóa project này và toàn bộ thư mục/tài liệu bên trong?')) return;
         await withProcessing('Đang xóa project...', () => api.deleteProject(parsed.rawId), id);
+        removeProject(parsed.rawId);
         if (currentProjectId === parsed.rawId) setCurrentProject(null);
       } else if (parsed.type === 'folder') {
         await withProcessing('Đang xóa folder...', () => api.deleteFolder(parsed.rawId), id);
+        removeFolder(parsed.rawId);
       } else {
         await withProcessing('Đang xóa file...', () => api.deleteDocument(parsed.rawId), id);
-        if (selectedDoc?.document_id === parsed.rawId) setSelectedDoc(null);
+        removeDocument(parsed.rawId);
       }
     }
-    await fetchTree();
   };
 
   const onMove: MoveHandler<TreeNodeData> = async ({ dragIds, parentId, index }) => {
@@ -817,7 +894,7 @@ export const DocumentManagement: React.FC = () => {
       }
 
       if (dragged.type === 'folder') {
-        await withProcessing(
+        const res = await withProcessing(
           'Đang di chuyển folder...',
           () => api.moveFolder(parseNodeId(dragId).rawId, {
             project_id: targetProjectId,
@@ -826,8 +903,9 @@ export const DocumentManagement: React.FC = () => {
           }),
           dragId
         );
+        upsertFolder(res.data);
       } else if (dragged.type === 'file') {
-        await withProcessing(
+        const res = await withProcessing(
           'Đang di chuyển file...',
           () => api.moveDocument(parseNodeId(dragId).rawId, {
             project_id: targetProjectId,
@@ -835,22 +913,22 @@ export const DocumentManagement: React.FC = () => {
           }),
           dragId
         );
+        upsertDocument(res.data);
       }
     }
 
-    await fetchTree();
     triggerFlash(dragIds[0] ?? null);
   };
 
   const deleteNodeById = async (nodeId: string) => {
-    setSelectedNodeId(nodeId);
+    setDocMgmtSelection(nodeId, docMgmtSelectedDocId);
     await onDelete({ ids: [nodeId] });
   };
 
   const triggerUploadForNode = (nodeId: string) => {
     const node = nodeMap.get(nodeId);
     if (!node || node.type === 'file') return;
-    setSelectedNodeId(nodeId);
+    setDocMgmtSelection(nodeId, docMgmtSelectedDocId);
     setCurrentProject(node.projectId);
     fileInputRef.current?.click();
   };
@@ -865,7 +943,7 @@ export const DocumentManagement: React.FC = () => {
     const menuHeight = node.data.type === 'file' ? 90 : 140;
     const x = Math.min(event.clientX, viewportWidth - menuWidth - 8);
     const y = Math.min(event.clientY, viewportHeight - menuHeight - 8);
-    setSelectedNodeId(node.data.id);
+    setDocMgmtSelection(node.data.id, docMgmtSelectedDocId);
     setCurrentProject(node.data.projectId);
     setContextMenu({
       open: true,
@@ -886,15 +964,14 @@ export const DocumentManagement: React.FC = () => {
 
   const selectAndPreview = async (node: TreeNodeData) => {
     if (processing) return;
-    setSelectedNodeId(node.id);
     setCurrentProject(node.projectId);
 
     if (node.type === 'file' && node.document) {
-      setSelectedDoc(node.document);
+      setDocMgmtSelection(node.id, node.document.document_id);
       setCurrentDocument(node.document.document_id);
       await fetchPreview(node.document);
     } else {
-      setSelectedDoc(null);
+      setDocMgmtSelection(node.id, null);
       setCurrentDocument(null);
       setPreviewUrl(null);
       setPreviewText(null);

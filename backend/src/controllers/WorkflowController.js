@@ -91,14 +91,14 @@ class WorkflowController {
             stopAll(); res.end(); return;
           }
 
-          // For agent_2 tasks: flush any newly-persisted testcases as 'partial' events
-          if (task.type === 'generate-testcases' && task.status === 'processing') {
+          // For agent_2 and agent_3 tasks: flush any newly-persisted testcases as 'partial' events
+          if ((task.type === 'generate-testcases' || task.type === 'generate-automation') && task.status === 'processing') {
             await flushPartialTestcases();
           }
 
           if (task.status === 'completed') {
             // Final flush before closing — catches any testcases saved right at the end
-            if (task.type === 'generate-testcases') {
+            if (task.type === 'generate-testcases' || task.type === 'generate-automation') {
               await flushPartialTestcases();
             }
             sendEvent('completed', task.result);
@@ -199,7 +199,7 @@ class WorkflowController {
    */
   async generateAutomation(req, res, next) {
     try {
-      const { task_id } = req.body;
+      const { task_id, framework } = req.body;
 
       if (!task_id) {
         return res.status(400).json({
@@ -208,7 +208,7 @@ class WorkflowController {
         });
       }
 
-      const task = await WorkflowService.generateAutomation({ taskId: task_id });
+      const task = await WorkflowService.generateAutomation({ taskId: task_id, framework });
 
       // For automation, we can wait for completion or return task ID
       // In a real implementation, this would also use SSE

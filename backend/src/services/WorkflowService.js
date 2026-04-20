@@ -102,7 +102,7 @@ class WorkflowService {
    * @param {string} data.taskId - Testcase generation task ID
    * @returns {Promise<Object>} New task for automation generation
    */
-  async generateAutomation({ taskId }) {
+  async generateAutomation({ taskId, framework = "appium" }) {
     const sourceTask = await Task.findById(taskId);
     if (!sourceTask) {
       throw new Error("Source task not found");
@@ -120,7 +120,7 @@ class WorkflowService {
     });
 
     // Trigger agent asynchronously
-    this._runAgent3Automation(task, sourceTask).catch((error) => {
+    this._runAgent3Automation(task, sourceTask, framework).catch((error) => {
       console.error("[WorkflowService] Agent 3 automation failed:", error);
     });
 
@@ -563,27 +563,38 @@ class WorkflowService {
    * Internal: Run Agent 3 automation code generation
    * @private
    */
-  async _runAgent3Automation(task, sourceTask) {
+  async _runAgent3Automation(task, sourceTask, framework = "appium") {
     await Task.update(task.id, { status: "processing" });
+
+    // Read scenarios from testcases DB (more reliable than result field)
+    const savedTestcases = await Testcase.findByTaskId(sourceTask.id);
+    const scenarios = savedTestcases
+      .filter((tc) => tc.scenarioData)
+      .map((tc) => tc.scenarioData);
+
+    const featureName = sourceTask.result?.feature_name || "Unknown";
+
+    console.log(`[Agent3] Starting task=${task.id}, scenarios=${scenarios.length}, framework=${framework}`);
 
     try {
       const response = await AgentService.runAgent({
         sessionId: task.id,
         nodeTarget: "agent_3_automation",
         context: {
-          feature_name: sourceTask.result?.feature_name,
-          scenarios: sourceTask.result?.scenarios || [],
-          ui_description: sourceTask.ui_description || "", // If task has it
-          framework: "appium",
+          feature_name: featureName,
+          scenarios,
+          ui_description: "",
+          framework,
         },
       });
 
-      // Collect stream response - parse SSE events
-      let result = "";
       let buffer = "";
       let completedData = null;
+      let agentError = null;
+      let chunkCount = 0;
 
       response.data.on("data", (chunk) => {
+        chunkCount++;
         buffer += chunk.toString();
 
         const lines = buffer.split("\n");
@@ -594,19 +605,40 @@ class WorkflowService {
         for (const line of lines) {
           if (line.startsWith("event: ")) {
             currentEvent = line.slice(7).trim();
+            if (currentEvent !== "progress") {
+              console.log(`[Agent3] SSE event="${currentEvent}" (chunk #${chunkCount})`);
+            }
           } else if (line.startsWith("data: ") && currentEvent) {
-            try {
-              const data = JSON.parse(line.slice(6));
-
-              if (currentEvent === "progress" && data.token) {
-                result += data.token;
-              } else if (currentEvent === "completed") {
-                completedData = data;
-              } else if (currentEvent === "error") {
-                throw new Error(data.message || "Agent execution error");
-              }
-            } catch (parseError) {
-              // Skip malformed JSON
+            if (currentEvent === "error") {
+              let errorMsg = "Agent 3 execution error";
+              try { errorMsg = JSON.parse(line.slice(6)).message || errorMsg; } catch (_) {}
+              console.error(`[Agent3] ERROR: ${errorMsg}`);
+              agentError = errorMsg;
+            } else {
+              try {
+                const data = JSON.parse(line.slice(6));
+                if (currentEvent === "progress") {
+                  const msg = data.status || data.log || "";
+                  if (msg) console.log(`[Agent3] progress: ${msg}`);
+                  // Partial save: persist each scenario's YAML immediately as it arrives
+                  if (data.new_files?.length > 0) {
+                    const partialYamls = data.new_files.map((f) => ({
+                      id: uuidv4(),
+                      taskId: task.id,
+                      featureName: f.filename.replace(/\.yaml$/, ""),
+                      flowName: "automation",
+                      automationYaml: f.content,
+                      yamlFilename: f.filename,
+                    }));
+                    Testcase.bulkCreate(partialYamls)
+                      .then((saved) => console.log(`[Agent3] Partial save: +${saved.length} YAML (${data.new_files[0]?.filename})`))
+                      .catch((err) => console.warn("[Agent3] Partial save failed:", err.message));
+                  }
+                } else if (currentEvent === "completed") {
+                  console.log(`[Agent3] completed — yaml_files=${data.yaml_files?.length ?? 0}`);
+                  completedData = data;
+                }
+              } catch (_) {}
             }
           } else if (line === "" && currentEvent) {
             currentEvent = null;
@@ -615,66 +647,58 @@ class WorkflowService {
       });
 
       response.data.on("end", async () => {
+        console.log(`[Agent3] Stream ended — chunks=${chunkCount}, agentError=${agentError}, hasCompleted=${!!completedData}`);
         try {
-          // Agent 3 should return JSON with yaml_files list
-          const yamlFiles =
-            completedData?.yaml_files || this._parseYamlResponse(result);
+          if (agentError) throw new Error(`Agent error: ${agentError}`);
+          if (!completedData) throw new Error("Agent returned empty result");
 
-          await Task.update(task.id, {
-            result: {
-              yaml_files: yamlFiles,
-              summary: completedData?.summary || "",
-            },
-            status: "completed",
-          });
+          const yamlFiles = completedData.yaml_files || [];
+          console.log(`[Agent3] Saving ${yamlFiles.length} YAML files for task=${task.id}`);
 
-          // Save automation files to DB via bulk insert
-          if (yamlFiles && yamlFiles.length > 0) {
-            const automationsToCreate = yamlFiles.map(yamlFile => ({
+          // Dedup: partial saves may have already persisted some files
+          const alreadySaved = await Testcase.findByTaskId(task.id);
+          const savedFilenames = new Set(alreadySaved.map((tc) => tc.yamlFilename).filter(Boolean));
+          const remaining = yamlFiles.filter((f) => !savedFilenames.has(f.filename));
+          if (remaining.length > 0) {
+            const automationsToCreate = remaining.map((f) => ({
               id: uuidv4(),
               taskId: task.id,
-              featureName: yamlFile.filename.replace(".yaml", ""),
+              featureName: f.filename.replace(/\.yaml$/, ""),
               flowName: "automation",
-              automationYaml: yamlFile.content,
-              yamlFilename: yamlFile.filename,
+              automationYaml: f.content,
+              yamlFilename: f.filename,
             }));
             await Testcase.bulkCreate(automationsToCreate);
+            console.log(`[Agent3] Final save: +${remaining.length} new (${alreadySaved.length} already partial-saved) for task=${task.id}`);
+          } else if (alreadySaved.length > 0) {
+            console.log(`[Agent3] All ${alreadySaved.length} YAML files already partial-saved for task=${task.id}`);
+          } else {
+            console.warn(`[Agent3] No YAML files returned for task=${task.id}`);
           }
-        } catch (parseError) {
+
+          // Mark completed AFTER files are persisted
           await Task.update(task.id, {
-            error: `Failed to parse agent response: ${parseError.message}`,
+            result: { yaml_files: yamlFiles, summary: completedData.summary || "", framework },
+            status: "completed",
+          });
+        } catch (err) {
+          console.error(`[Agent3] Save error for task=${task.id}:`, err.message);
+          await Task.update(task.id, {
+            error: `Failed to save agent response: ${err.message}`,
             status: "failed",
           });
         }
       });
 
       response.data.on("error", async (error) => {
-        await Task.update(task.id, {
-          status: "failed",
-          error: `Stream error: ${error.message}`,
-        });
+        console.error(`[Agent3] Stream error for task=${task.id}:`, error.message);
+        await Task.update(task.id, { status: "failed", error: `Stream error: ${error.message}` });
       });
     } catch (error) {
-      await Task.update(task.id, {
-        status: "failed",
-        error: error.message,
-      });
+      await Task.update(task.id, { status: "failed", error: error.message });
     }
   }
 
-  /**
-   * Parse YAML response from agent
-   * @private
-   */
-  _parseYamlResponse(response) {
-    try {
-      const parsed = JSON.parse(response);
-      return parsed.yaml_files || [];
-    } catch {
-      // If not JSON, treat as single YAML file
-      return [{ filename: "testcase.yaml", content: response }];
-    }
-  }
 }
 
 module.exports = new WorkflowService();
