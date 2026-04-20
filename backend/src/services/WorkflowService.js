@@ -592,6 +592,7 @@ class WorkflowService {
       let completedData = null;
       let agentError = null;
       let chunkCount = 0;
+      let currentEvent = null;
 
       response.data.on("data", (chunk) => {
         chunkCount++;
@@ -599,8 +600,6 @@ class WorkflowService {
 
         const lines = buffer.split("\n");
         buffer = lines.pop() || "";
-
-        let currentEvent = null;
 
         for (const line of lines) {
           if (line.startsWith("event: ")) {

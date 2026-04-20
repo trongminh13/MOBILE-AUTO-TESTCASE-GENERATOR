@@ -38,13 +38,19 @@ def _extract_text(content: Any) -> str:
 
 
 def _parse_json(text: str) -> dict:
-    """Parse JSON from LLM text, stripping markdown fences if present."""
+    """Parse JSON from LLM text, stripping markdown fences and preamble if present."""
     text = text.strip()
-    # Strip ```json ... ``` or ``` ... ```
     fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
     if fence_match:
         text = fence_match.group(1).strip()
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    obj_match = re.search(r'\{[\s\S]*\}', text)
+    if obj_match:
+        return json.loads(obj_match.group(0))
+    raise ValueError(f"No JSON object found in LLM response. Preview: {text[:200]}")
 
 
 def _get_llm(model: str | None = None) -> ChatOpenAI:

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button';
 import * as api from '@/services/api';
 import type { TestcaseItem } from '@/services/api';
+import { useAppStore } from '@/store';
 
 // =============================================================================
 // Types
@@ -143,6 +144,8 @@ function YamlLine({ line }: { line: string }) {
 // =============================================================================
 
 export const YamlExport: React.FC = () => {
+  const { currentProjectId, restoreAgent2Session, restoreAgent3Session } = useAppStore();
+
   const [agent3TaskId, setAgent3TaskId] = useState<string | null>(null);
   const [agent2Testcases, setAgent2Testcases] = useState<TestcaseItem[]>([]);
   const [yamlFiles, setYamlFiles] = useState<TestcaseItem[]>([]);
@@ -236,6 +239,10 @@ export const YamlExport: React.FC = () => {
       const s2 = await api.getSessionState('test_scenarios');
       if (s2?.taskId) {
         previousSelectedSourceTaskId = s2.taskId;
+        const t2 = await api.getTaskStatus(s2.taskId);
+        if (t2?.status === 'completed') {
+          restoreAgent2Session(s2.taskId, currentProjectId ?? '');
+        }
       }
     } catch { /* no session */ }
 
@@ -252,6 +259,9 @@ export const YamlExport: React.FC = () => {
         const t3 = await api.getTaskStatus(s3.taskId);
         const files = (t3?.testcases ?? []).filter((tc) => !!tc.automationYaml);
         setYamlFiles(files);
+        if (t3?.status === 'completed') {
+          restoreAgent3Session(s3.taskId, currentProjectId ?? '');
+        }
       }
     } catch { /* no session */ }
 

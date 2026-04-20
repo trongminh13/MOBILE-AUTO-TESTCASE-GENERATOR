@@ -74,6 +74,8 @@ interface AppState {
   runGenerateTestcases: (sourceTaskId: string) => Promise<void>;
   runGenerateAutomation: (sourceTaskId: string) => Promise<void>;
   resolveUnknowns: (resolutions: UnknownResolution[]) => Promise<void>;
+  notifyAgent2Started: (taskId: string, projectId: string) => void;
+  notifyAgent2Completed: (projectId: string) => void;
 
   // --- Actions: SSE ---
   startSSE: (taskId: string) => void;
@@ -85,6 +87,8 @@ interface AppState {
   fetchTaskResult: (taskId: string) => Promise<void>;
   clearTaskState: () => void;
   restoreAgent1Session: (result: Record<string, unknown>, taskId: string, projectId: string) => void;
+  restoreAgent2Session: (taskId: string, projectId: string) => void;
+  restoreAgent3Session: (taskId: string, projectId: string) => void;
 
   // --- Actions: UI ---
   setActiveTab: (tab: string) => void;
@@ -420,6 +424,25 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  // Bridge: called by TestScenarios page (which manages its own SSE) to sync store state
+  notifyAgent2Started: (taskId, projectId) =>
+    set({
+      currentTaskId: taskId,
+      taskStatus: 'processing',
+      taskProjectId: projectId,
+      activeAgentType: 'agent2',
+      taskResult: null,
+      taskError: null,
+    }),
+
+  notifyAgent2Completed: (projectId) =>
+    set({
+      taskStatus: 'completed',
+      taskProjectId: projectId,
+      activeAgentType: 'agent2',
+      sseActive: false,
+    }),
+
   // --- SSE ---
 
   startSSE: (taskId: string) => {
@@ -509,6 +532,22 @@ export const useAppStore = create<AppState>((set, get) => ({
       taskStatus: 'completed',
       taskProjectId: projectId,
       activeAgentType: 'agent1',
+    }),
+
+  restoreAgent2Session: (taskId, projectId) =>
+    set({
+      currentTaskId: taskId,
+      taskStatus: 'completed',
+      taskProjectId: projectId,
+      activeAgentType: 'agent2',
+    }),
+
+  restoreAgent3Session: (taskId, projectId) =>
+    set({
+      currentTaskId: taskId,
+      taskStatus: 'completed',
+      taskProjectId: projectId,
+      activeAgentType: 'agent3',
     }),
 
   // --- UI ---
