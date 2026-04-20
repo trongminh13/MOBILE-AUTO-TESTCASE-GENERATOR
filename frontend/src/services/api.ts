@@ -180,6 +180,7 @@ export interface GenerateTestcasesResponse {
 
 export interface GenerateAutomationRequest {
   task_id: string;
+  framework?: string;
 }
 
 export interface GenerateAutomationResponse {

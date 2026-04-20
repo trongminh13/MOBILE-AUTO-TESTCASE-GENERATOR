@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/Button';
 
 const navItems = [
   {
@@ -65,10 +66,10 @@ export const Sidebar: React.FC = () => {
         </nav>
       </div>
       <div className="mt-auto p-6">
-        <button className="w-full py-3 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-sm shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+        <Button variant="primary" className="w-full py-3 text-sm">
           <span className="material-symbols-outlined text-base">play_arrow</span>
           Run Agent
-        </button>
+        </Button>
       </div>
     </aside>
   );
