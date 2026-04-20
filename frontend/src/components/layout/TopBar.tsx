@@ -1,21 +1,29 @@
 import React from 'react';
 import { useTheme } from '@/theme';
 import { Button } from '@/components/ui/Button';
+import { useAuthStore } from '@/store/useAuthStore';
+import { useNavigate } from 'react-router-dom';
 
 interface TopBarProps {
-  userName?: string;
-  userRole?: string;
-  avatarUrl?: string;
   searchPlaceholder?: string;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
-  userName = 'Admin Console',
-  userRole = 'v1.2.4',
-  avatarUrl = 'https://i.pravatar.cc/150?img=11',
   searchPlaceholder = 'Search...',
 }) => {
   const { resolvedMode, toggleMode } = useTheme();
+  const { user, signOut } = useAuthStore();
+  const navigate = useNavigate();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/auth');
+  };
+
+  const displayName = user?.user_metadata?.company_name || user?.email?.split('@')[0] || 'Admin Console';
+  const roleName = user?.user_metadata?.job_title || 'Enterprise';
+  // Use UI Avatars to generate a placeholder avatar based on the display name
+  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=0D8ABC&color=fff`;
 
   return (
     <header className="fixed top-0 right-0 left-64 h-16 z-40 border-b border-outline-variant/30 bg-surface/80 backdrop-blur-xl flex justify-between items-center px-8 shadow-[0_8px_40px_-28px_rgba(36,42,66,0.45)]">
@@ -45,15 +53,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Button variant="toolbar">
             <span className="material-symbols-outlined text-[20px] leading-none">notifications</span>
           </Button>
-          <Button variant="toolbar">
-            <span className="material-symbols-outlined text-[20px] leading-none">settings</span>
+          <Button variant="toolbar" onClick={handleSignOut} title="Sign Out">
+            <span className="material-symbols-outlined text-[20px] leading-none text-red-500">logout</span>
           </Button>
         </div>
         <div className="flex items-center gap-3">
           <div className="text-right">
-            <p className="text-xs font-bold font-headline leading-none">{userName}</p>
+            <p className="text-xs font-bold font-headline leading-none">{displayName}</p>
             <p className="text-[10px] text-on-surface-variant font-label uppercase tracking-widest leading-none mt-1">
-              {userRole}
+              {roleName}
             </p>
           </div>
           <div className="w-9 h-9 rounded-full border border-outline-variant/20 bg-surface-container-highest overflow-hidden">

@@ -5,15 +5,16 @@ const folderRoutes = require('./folders');
 const treeRoutes = require('./tree');
 const workflowRoutes = require('./workflows');
 const sessionRoutes = require('./sessions');
+const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-// Mount routes under /api/v1
-router.use('/documents', documentRoutes);
-router.use('/projects', projectRoutes);
-router.use('/folders', folderRoutes);
-router.use('/tree', treeRoutes);
-router.use('/workflows', workflowRoutes);
-router.use('/sessions', sessionRoutes);
+// Mount protected routes under /api/v1
+router.use('/documents', authMiddleware, documentRoutes);
+router.use('/projects', authMiddleware, projectRoutes);
+router.use('/folders', authMiddleware, folderRoutes);
+router.use('/tree', authMiddleware, treeRoutes);
+router.use('/workflows', authMiddleware, workflowRoutes);
+router.use('/sessions', authMiddleware, sessionRoutes);
 
 module.exports = router;

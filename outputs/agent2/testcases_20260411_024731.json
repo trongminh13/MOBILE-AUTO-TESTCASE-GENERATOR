@@ -1,0 +1,481 @@
+{
+  "suites": [
+    {
+      "feature_id": "feat_login",
+      "feature_name": "Login",
+      "flow_id": "flow_login_email",
+      "generated_at": "2024-03-14T10:30:00Z",
+      "test_cases": [
+        {
+          "id": "TC_LOGIN_001",
+          "priority": "High",
+          "type": "Functional",
+          "path_type": "Happy",
+          "scenario": "Đăng nhập thành công với email và mật khẩu hợp lệ đã đăng ký",
+          "precondition": "App đã cài đặt. User đã đăng ký tài khoản với email testuser@example.com và password ValidPass123!",
+          "steps": [
+            {
+              "step_number": 1,
+              "action": "Mở ứng dụng",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 2,
+              "action": "Điều hướng đến màn hình Login",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 3,
+              "action": "Nhập email vào trường email",
+              "data": "testuser@example.com",
+              "element_id": "accessibility_id/email_input"
+            },
+            {
+              "step_number": 4,
+              "action": "Nhập mật khẩu vào trường password",
+              "data": "ValidPass123!",
+              "element_id": "accessibility_id/password_input"
+            },
+            {
+              "step_number": 5,
+              "action": "Nhấn nút Login",
+              "data": null,
+              "element_id": "accessibility_id/btn_login"
+            }
+          ],
+          "expected_result": "Điều hướng đến Dashboard screen và hiển thị text 'Xin chào testuser@example.com' trong element accessibility_id/user_greeting",
+          "mobile_specific": {
+            "gesture": "tap",
+            "orientation": "portrait",
+            "network_condition": "normal",
+            "permission": null
+          },
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_LOGIN_002",
+          "priority": "High",
+          "type": "Functional",
+          "path_type": "Negative",
+          "scenario": "Đăng nhập thất bại với các trường hợp email và mật khẩu không hợp lệ",
+          "precondition": "App đã cài đặt. User có tài khoản đăng ký với email testuser@example.com và password ValidPass123!",
+          "steps": [
+            {
+              "step_number": 1,
+              "action": "Mở ứng dụng",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 2,
+              "action": "Điều hướng đến màn hình Login",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 3,
+              "action": "Nhập email",
+              "data": "invalid@example.com",
+              "element_id": "accessibility_id/email_input"
+            },
+            {
+              "step_number": 4,
+              "action": "Nhập mật khẩu",
+              "data": "wrongpassword",
+              "element_id": "accessibility_id/password_input"
+            },
+            {
+              "step_number": 5,
+              "action": "Nhấn nút Login",
+              "data": null,
+              "element_id": "accessibility_id/btn_login"
+            }
+          ],
+          "expected_result": "Hiển thị error message 'Email hoặc mật khẩu không đúng' trong element accessibility_id/error_message. Vẫn ở màn hình Login",
+          "mobile_specific": {
+            "gesture": "tap",
+            "orientation": "portrait",
+            "network_condition": "normal",
+            "permission": null
+          },
+          "test_data_variants": [
+            {
+              "email": "invalid@example.com",
+              "password": "wrongpassword",
+              "note": "email và password đều sai"
+            },
+            {
+              "email": "testuser@example.com",
+              "password": "wrongpassword",
+              "note": "email đúng, password sai"
+            },
+            {
+              "email": "invalid@example.com",
+              "password": "ValidPass123!",
+              "note": "email sai, password đúng"
+            },
+            {
+              "email": "",
+              "password": "ValidPass123!",
+              "note": "email trống"
+            },
+            {
+              "email": "testuser@example.com",
+              "password": "",
+              "note": "password trống"
+            },
+            {
+              "email": "notanemail",
+              "password": "ValidPass123!",
+              "note": "email format sai"
+            }
+          ]
+        },
+        {
+          "id": "TC_LOGIN_003",
+          "priority": "Medium",
+          "type": "Functional",
+          "path_type": "Edge",
+          "scenario": "Đăng nhập trong điều kiện mạng chậm và race condition khi nhấn nút Login nhiều lần",
+          "precondition": "App đã cài đặt. User có tài khoản hợp lệ testuser@example.com. Mạng chậm 3G",
+          "steps": [
+            {
+              "step_number": 1,
+              "action": "Mở ứng dụng",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 2,
+              "action": "Nhập email vào trường email",
+              "data": "testuser@example.com",
+              "element_id": "accessibility_id/email_input"
+            },
+            {
+              "step_number": 3,
+              "action": "Nhập mật khẩu vào trường password",
+              "data": "ValidPass123!",
+              "element_id": "accessibility_id/password_input"
+            },
+            {
+              "step_number": 4,
+              "action": "Nhấn nút Login liên tiếp 3 lần trong 1 giây",
+              "data": null,
+              "element_id": "accessibility_id/btn_login"
+            }
+          ],
+          "expected_result": "Hiển thị loading indicator. Chỉ thực hiện 1 request login duy nhất. Sau 10 giây điều hướng đến Dashboard hoặc hiển thị timeout error",
+          "mobile_specific": {
+            "gesture": "tap",
+            "orientation": "portrait",
+            "network_condition": "slow_3g",
+            "permission": null
+          },
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_LOGIN_004",
+          "priority": "Medium",
+          "type": "UI",
+          "path_type": "Edge",
+          "scenario": "Đăng nhập với boundary values và thay đổi orientation thiết bị",
+          "precondition": "App đã cài đặt. Device hỗ trợ landscape mode",
+          "steps": [
+            {
+              "step_number": 1,
+              "action": "Mở ứng dụng",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 2,
+              "action": "Nhập email có độ dài tối đa 254 ký tự",
+              "data": "verylongemailaddresstotestboundaryvaluesverylongemailaddresstotestboundaryvaluesverylongemailaddresstotestboundaryvaluesverylongemailaddresstotestboundaryvaluesverylongemailaddresstotestboundaryvaluesverylongemailaddress@example.com",
+              "element_id": "accessibility_id/email_input"
+            },
+            {
+              "step_number": 3,
+              "action": "Xoay thiết bị sang landscape",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 4,
+              "action": "Nhập mật khẩu có 128 ký tự",
+              "data": "ValidPass123!ValidPass123!ValidPass123!ValidPass123!ValidPass123!ValidPass123!ValidPass123!ValidPass123!ValidPass123!ValidPass123!",
+              "element_id": "accessibility_id/password_input"
+            },
+            {
+              "step_number": 5,
+              "action": "Nhấn nút Login",
+              "data": null,
+              "element_id": "accessibility_id/btn_login"
+            }
+          ],
+          "expected_result": "UI layout hiển thị đúng trong landscape mode. Hiển thị error message 'Email quá dài' hoặc 'Định dạng không hợp lệ'",
+          "mobile_specific": {
+            "gesture": "tap",
+            "orientation": "landscape",
+            "network_condition": "normal",
+            "permission": null
+          },
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_LOGIN_005",
+          "priority": "Low",
+          "type": "Security",
+          "path_type": "Edge",
+          "scenario": "Đăng nhập với SQL injection và XSS attempts trong input fields",
+          "precondition": "App đã cài đặt",
+          "steps": [
+            {
+              "step_number": 1,
+              "action": "Mở ứng dụng",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 2,
+              "action": "Nhập SQL injection vào email field",
+              "data": "admin'--",
+              "element_id": "accessibility_id/email_input"
+            },
+            {
+              "step_number": 3,
+              "action": "Nhập XSS script vào password field",
+              "data": "<script>alert('xss')</script>",
+              "element_id": "accessibility_id/password_input"
+            },
+            {
+              "step_number": 4,
+              "action": "Nhấn nút Login",
+              "data": null,
+              "element_id": "accessibility_id/btn_login"
+            }
+          ],
+          "expected_result": "Input được sanitize. Hiển thị error message 'Định dạng email không hợp lệ'. Không thực thi script. Vẫn ở màn hình Login",
+          "mobile_specific": {
+            "gesture": "tap",
+            "orientation": "portrait",
+            "network_condition": "normal",
+            "permission": null
+          },
+          "test_data_variants": [
+            {
+              "email": "admin'--",
+              "password": "normalpass",
+              "note": "SQL injection trong email"
+            },
+            {
+              "email": "test@example.com",
+              "password": "<script>alert('xss')</script>",
+              "note": "XSS trong password"
+            },
+            {
+              "email": "' OR '1'='1",
+              "password": "' OR '1'='1",
+              "note": "SQL injection trong cả 2 field"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "feature_id": "feat_login",
+      "feature_name": "Login",
+      "flow_id": "flow_login_sso",
+      "generated_at": "2024-03-14T10:30:00Z",
+      "test_cases": [
+        {
+          "id": "TC_SSOLOGIN_001",
+          "priority": "High",
+          "type": "Functional",
+          "path_type": "Happy",
+          "scenario": "Đăng nhập thành công bằng Google SSO với tài khoản Google hợp lệ",
+          "precondition": "App đã cài đặt. User có tài khoản Google hợp lệ. Device đã đăng nhập Google account. Internet connection available",
+          "steps": [
+            {
+              "step_number": 1,
+              "action": "Mở ứng dụng",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 2,
+              "action": "Điều hướng đến màn hình Login",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 3,
+              "action": "Nhấn nút Continue with Google",
+              "data": null,
+              "element_id": "accessibility_id/btn_google_login"
+            },
+            {
+              "step_number": 4,
+              "action": "Chọn tài khoản Google trong popup",
+              "data": "testuser.google@gmail.com",
+              "element_id": null
+            }
+          ],
+          "expected_result": "Điều hướng đến Dashboard screen và hiển thị text 'Xin chào testuser.google@gmail.com' trong element accessibility_id/user_greeting",
+          "mobile_specific": {
+            "gesture": "tap",
+            "orientation": "portrait",
+            "network_condition": "normal",
+            "permission": null
+          },
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_SSOLOGIN_002",
+          "priority": "High",
+          "type": "Functional",
+          "path_type": "Negative",
+          "scenario": "Đăng nhập thất bại khi user từ chối permission hoặc hủy Google SSO flow",
+          "precondition": "App đã cài đặt. User có tài khoản Google",
+          "steps": [
+            {
+              "step_number": 1,
+              "action": "Mở ứng dụng",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 2,
+              "action": "Nhấn nút Continue with Google",
+              "data": null,
+              "element_id": "accessibility_id/btn_google_login"
+            },
+            {
+              "step_number": 3,
+              "action": "Nhấn nút Cancel trong Google OAuth popup",
+              "data": null,
+              "element_id": null
+            }
+          ],
+          "expected_result": "Quay lại màn hình Login. Hiển thị thông báo 'Đăng nhập bị hủy' trong element accessibility_id/info_message",
+          "mobile_specific": {
+            "gesture": "tap",
+            "orientation": "portrait",
+            "network_condition": "normal",
+            "permission": null
+          },
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_SSOLOGIN_003",
+          "priority": "Medium",
+          "type": "Functional",
+          "path_type": "Edge",
+          "scenario": "Đăng nhập Google SSO khi mạng bị gián đoạn giữa chừng",
+          "precondition": "App đã cài đặt. User có tài khoản Google. Internet connection khả dụng",
+          "steps": [
+            {
+              "step_number": 1,
+              "action": "Mở ứng dụng",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 2,
+              "action": "Nhấn nút Continue with Google",
+              "data": null,
+              "element_id": "accessibility_id/btn_google_login"
+            },
+            {
+              "step_number": 3,
+              "action": "Tắt WiFi/Mobile data khi Google popup đang loading",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 4,
+              "action": "Chờ 15 giây",
+              "data": null,
+              "element_id": null
+            }
+          ],
+          "expected_result": "Hiển thị error message 'Không có kết nối mạng. Vui lòng thử lại' trong element accessibility_id/error_message. Đóng Google popup và quay về Login screen",
+          "mobile_specific": {
+            "gesture": "tap",
+            "orientation": "portrait",
+            "network_condition": "offline",
+            "permission": null
+          },
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_SSOLOGIN_004",
+          "priority": "Medium",
+          "type": "UI",
+          "path_type": "Edge",
+          "scenario": "Đăng nhập Google SSO khi app không có quyền truy cập hoặc Google OAuth bị revoke",
+          "precondition": "App đã cài đặt. Google OAuth permissions đã bị revoke từ Google Account settings",
+          "steps": [
+            {
+              "step_number": 1,
+              "action": "Mở ứng dụng",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 2,
+              "action": "Nhấn nút Continue with Google",
+              "data": null,
+              "element_id": "accessibility_id/btn_google_login"
+            },
+            {
+              "step_number": 3,
+              "action": "Chờ Google response",
+              "data": null,
+              "element_id": null
+            }
+          ],
+          "expected_result": "Hiển thị error message 'Không thể đăng nhập bằng Google. Vui lòng thử lại sau' trong element accessibility_id/error_message. Vẫn ở màn hình Login",
+          "mobile_specific": {
+            "gesture": "tap",
+            "orientation": "portrait",
+            "network_condition": "normal",
+            "permission": null
+          },
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_SSOLOGIN_005",
+          "priority": "Low",
+          "type": "Performance",
+          "path_type": "Edge",
+          "scenario": "Nhấn nút Google SSO nhiều lần liên tiếp để test race condition",
+          "precondition": "App đã cài đặt. User có tài khoản Google hợp lệ",
+          "steps": [
+            {
+              "step_number": 1,
+              "action": "Mở ứng dụng",
+              "data": null,
+              "element_id": null
+            },
+            {
+              "step_number": 2,
+              "action": "Nhấn nút Continue with Google 5 lần liên tiếp trong 2 giây",
+              "data": null,
+              "element_id": "accessibility_id/btn_google_login"
+            }
+          ],
+          "expected_result": "Chỉ mở 1 Google OAuth popup duy nhất. Button bị disable sau lần click đầu tiên cho đến khi có response",
+          "mobile_specific": {
+            "gesture": "tap",
+            "orientation": "portrait",
+            "network_condition": "normal",
+            "permission": null
+          },
+          "test_data_variants": null
+        }
+      ]
+    }
+  ]
+}

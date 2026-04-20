@@ -673,7 +673,26 @@ export async function pollTaskStatus(
 // Interceptors
 // =============================================================================
 
-api.interceptors.request.use((config) => config);
+api.interceptors.request.use(async (config) => {
+  // Get token from local storage (Supabase default location)
+  // Format: sb-{project-id}-auth-token
+  const storageKeys = Object.keys(localStorage);
+  const authKey = storageKeys.find(key => key.includes('-auth-token'));
+  
+  if (authKey) {
+    try {
+      const sessionData = JSON.parse(localStorage.getItem(authKey) || '{}');
+      const token = sessionData.access_token;
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    } catch (e) {
+      console.warn('Failed to parse auth token from storage');
+    }
+  }
+  
+  return config;
+});
 
 api.interceptors.response.use(
   (res) => res,
@@ -681,6 +700,14 @@ api.interceptors.response.use(
     const message =
       error.response?.data?.message ?? error.message ?? 'Unknown error';
     console.error('[API Error]', message, error.response?.status);
+    
+    // If unauthorized, could trigger a logout/redirect here
+    if (error.response?.status === 401) {
+      if (window.location.pathname !== '/auth') {
+        window.location.href = '/auth';
+      }
+    }
+    
     return Promise.reject(error);
   }
 );

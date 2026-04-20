@@ -1,0 +1,778 @@
+{
+  "suites": [
+    {
+      "feature": "Login",
+      "feature_id": "feat_login",
+      "flow_id": "flow_login_email",
+      "generated_at": "2024-01-15T10:30:00Z",
+      "testcases": [
+        {
+          "id": "TC_LOGIN_001",
+          "name": "Login success with valid credentials",
+          "priority": "High",
+          "type": "Functional",
+          "path_type": "Happy",
+          "description": "Người dùng đăng nhập thành công với email và mật khẩu hợp lệ đã đăng ký",
+          "preconditions": [
+            {
+              "type": "state",
+              "value": "App đã được cài đặt và mở lần đầu"
+            },
+            {
+              "type": "data",
+              "value": "Tài khoản test@example.com đã đăng ký với mật khẩu Password@123"
+            },
+            {
+              "type": "network",
+              "value": "Kết nối internet ổn định"
+            }
+          ],
+          "steps": [
+            {
+              "id": "step_1",
+              "type": "navigate",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "id": "step_2",
+              "type": "input",
+              "field": "email",
+              "value": "test@example.com",
+              "ui_hint": {
+                "text_contains": "Email"
+              }
+            },
+            {
+              "id": "step_3",
+              "type": "input",
+              "field": "password",
+              "value": "Password@123",
+              "ui_hint": {
+                "text_contains": "Password"
+              }
+            },
+            {
+              "id": "step_4",
+              "type": "submit",
+              "target": "login_button",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            }
+          ],
+          "expected": [
+            {
+              "type": "navigation",
+              "target": "dashboard_screen",
+              "ui_hint": {
+                "text_contains": "Home"
+              }
+            },
+            {
+              "type": "visible",
+              "target": "user_name",
+              "ui_hint": {
+                "text_contains": "Welcome"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "error_message",
+              "ui_hint": {
+                "text_contains": "Invalid"
+              }
+            }
+          ],
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_LOGIN_002",
+          "name": "Login fail with wrong password",
+          "priority": "High",
+          "type": "Functional",
+          "path_type": "Negative",
+          "description": "Người dùng đăng nhập thất bại với mật khẩu sai",
+          "preconditions": [
+            {
+              "type": "state",
+              "value": "App đã được mở và ở màn hình Login"
+            },
+            {
+              "type": "data",
+              "value": "Tài khoản test@example.com đã tồn tại trong hệ thống"
+            }
+          ],
+          "steps": [
+            {
+              "id": "step_1",
+              "type": "navigate",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "id": "step_2",
+              "type": "input",
+              "field": "email",
+              "value": "test@example.com",
+              "ui_hint": {
+                "text_contains": "Email"
+              }
+            },
+            {
+              "id": "step_3",
+              "type": "input",
+              "field": "password",
+              "value": "wrongpassword",
+              "ui_hint": {
+                "text_contains": "Password"
+              }
+            },
+            {
+              "id": "step_4",
+              "type": "submit",
+              "target": "login_button",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            }
+          ],
+          "expected": [
+            {
+              "type": "error_message",
+              "target": "password_error",
+              "ui_hint": {
+                "text_contains": "Invalid password"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "dashboard_screen",
+              "ui_hint": {
+                "text_contains": "Home"
+              }
+            }
+          ],
+          "test_data_variants": [
+            {
+              "password": "wrongpass",
+              "note": "sai mật khẩu"
+            },
+            {
+              "password": "",
+              "note": "mật khẩu rỗng"
+            },
+            {
+              "password": "123",
+              "note": "mật khẩu quá ngắn"
+            },
+            {
+              "password": "password",
+              "note": "không có ký tự đặc biệt"
+            }
+          ]
+        },
+        {
+          "id": "TC_LOGIN_003",
+          "name": "Login fail with invalid email format",
+          "priority": "High",
+          "type": "Functional",
+          "path_type": "Negative",
+          "description": "Người dùng đăng nhập thất bại với định dạng email không hợp lệ",
+          "preconditions": [
+            {
+              "type": "state",
+              "value": "App đã được mở và ở màn hình Login"
+            }
+          ],
+          "steps": [
+            {
+              "id": "step_1",
+              "type": "navigate",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "id": "step_2",
+              "type": "input",
+              "field": "email",
+              "value": "invalid-email",
+              "ui_hint": {
+                "text_contains": "Email"
+              }
+            },
+            {
+              "id": "step_3",
+              "type": "input",
+              "field": "password",
+              "value": "Password@123",
+              "ui_hint": {
+                "text_contains": "Password"
+              }
+            },
+            {
+              "id": "step_4",
+              "type": "submit",
+              "target": "login_button",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            }
+          ],
+          "expected": [
+            {
+              "type": "error_message",
+              "target": "email_error",
+              "ui_hint": {
+                "text_contains": "Invalid email format"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "dashboard_screen",
+              "ui_hint": {
+                "text_contains": "Home"
+              }
+            }
+          ],
+          "test_data_variants": [
+            {
+              "email": "invalid-email",
+              "note": "thiếu @ và domain"
+            },
+            {
+              "email": "test@",
+              "note": "thiếu domain"
+            },
+            {
+              "email": "@example.com",
+              "note": "thiếu local part"
+            },
+            {
+              "email": "test..test@example.com",
+              "note": "double dot"
+            }
+          ]
+        },
+        {
+          "id": "TC_LOGIN_004",
+          "name": "Login with network interruption during submit",
+          "priority": "Medium",
+          "type": "Functional",
+          "path_type": "Edge",
+          "description": "Xử lý trường hợp mất mạng khi đang submit form login",
+          "preconditions": [
+            {
+              "type": "state",
+              "value": "App đã được mở và ở màn hình Login"
+            },
+            {
+              "type": "data",
+              "value": "Tài khoản test@example.com đã đăng ký hợp lệ"
+            },
+            {
+              "type": "network",
+              "value": "Có khả năng tắt mạng trong quá trình test"
+            }
+          ],
+          "steps": [
+            {
+              "id": "step_1",
+              "type": "navigate",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "id": "step_2",
+              "type": "input",
+              "field": "email",
+              "value": "test@example.com",
+              "ui_hint": {
+                "text_contains": "Email"
+              }
+            },
+            {
+              "id": "step_3",
+              "type": "input",
+              "field": "password",
+              "value": "Password@123",
+              "ui_hint": {
+                "text_contains": "Password"
+              }
+            },
+            {
+              "id": "step_4",
+              "type": "submit",
+              "target": "login_button",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            }
+          ],
+          "expected": [
+            {
+              "type": "error_message",
+              "target": "network_error",
+              "ui_hint": {
+                "text_contains": "Network error"
+              }
+            },
+            {
+              "type": "visible",
+              "target": "retry_button",
+              "ui_hint": {
+                "text_contains": "Retry"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "dashboard_screen",
+              "ui_hint": {
+                "text_contains": "Home"
+              }
+            }
+          ],
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_LOGIN_005",
+          "name": "Double tap login button race condition",
+          "priority": "Medium",
+          "type": "Functional",
+          "path_type": "Edge",
+          "description": "Xử lý trường hợp người dùng nhấn nút Login nhiều lần liên tiếp",
+          "preconditions": [
+            {
+              "type": "state",
+              "value": "App đã được mở và ở màn hình Login"
+            },
+            {
+              "type": "data",
+              "value": "Tài khoản test@example.com đã đăng ký hợp lệ"
+            }
+          ],
+          "steps": [
+            {
+              "id": "step_1",
+              "type": "navigate",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "id": "step_2",
+              "type": "input",
+              "field": "email",
+              "value": "test@example.com",
+              "ui_hint": {
+                "text_contains": "Email"
+              }
+            },
+            {
+              "id": "step_3",
+              "type": "input",
+              "field": "password",
+              "value": "Password@123",
+              "ui_hint": {
+                "text_contains": "Password"
+              }
+            },
+            {
+              "id": "step_4",
+              "type": "submit",
+              "target": "login_button",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            }
+          ],
+          "expected": [
+            {
+              "type": "navigation",
+              "target": "dashboard_screen",
+              "ui_hint": {
+                "text_contains": "Home"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "duplicate_session",
+              "ui_hint": {
+                "text_contains": "Multiple sessions"
+              }
+            },
+            {
+              "type": "visible",
+              "target": "loading_indicator",
+              "ui_hint": {
+                "text_contains": "Loading"
+              }
+            }
+          ],
+          "test_data_variants": null
+        }
+      ]
+    },
+    {
+      "feature": "Login",
+      "feature_id": "feat_login",
+      "flow_id": "flow_login_sso",
+      "generated_at": "2024-01-15T10:30:00Z",
+      "testcases": [
+        {
+          "id": "TC_SSO_001",
+          "name": "Google SSO login success",
+          "priority": "High",
+          "type": "Functional",
+          "path_type": "Happy",
+          "description": "Người dùng đăng nhập thành công bằng tài khoản Google SSO",
+          "preconditions": [
+            {
+              "type": "state",
+              "value": "App đã được cài đặt và mở lần đầu"
+            },
+            {
+              "type": "permission",
+              "value": "App có quyền truy cập Google OAuth"
+            },
+            {
+              "type": "data",
+              "value": "Người dùng có tài khoản Google hợp lệ"
+            }
+          ],
+          "steps": [
+            {
+              "id": "step_1",
+              "type": "navigate",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "id": "step_2",
+              "type": "submit",
+              "target": "google_login_button",
+              "ui_hint": {
+                "text_contains": "Continue with Google"
+              }
+            },
+            {
+              "id": "step_3",
+              "type": "verify",
+              "target": "google_popup",
+              "ui_hint": {
+                "text_contains": "Choose an account"
+              }
+            },
+            {
+              "id": "step_4",
+              "type": "submit",
+              "target": "google_account",
+              "ui_hint": {
+                "text_contains": "test@gmail.com"
+              }
+            }
+          ],
+          "expected": [
+            {
+              "type": "navigation",
+              "target": "dashboard_screen",
+              "ui_hint": {
+                "text_contains": "Home"
+              }
+            },
+            {
+              "type": "visible",
+              "target": "user_profile",
+              "ui_hint": {
+                "text_contains": "Welcome"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "error_message",
+              "ui_hint": {
+                "text_contains": "Authentication failed"
+              }
+            }
+          ],
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_SSO_002",
+          "name": "Google SSO login cancelled by user",
+          "priority": "Medium",
+          "type": "Functional",
+          "path_type": "Negative",
+          "description": "Người dùng hủy quá trình đăng nhập Google SSO",
+          "preconditions": [
+            {
+              "type": "state",
+              "value": "App đã được mở và ở màn hình Login"
+            },
+            {
+              "type": "permission",
+              "value": "App có quyền truy cập Google OAuth"
+            }
+          ],
+          "steps": [
+            {
+              "id": "step_1",
+              "type": "navigate",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "id": "step_2",
+              "type": "submit",
+              "target": "google_login_button",
+              "ui_hint": {
+                "text_contains": "Continue with Google"
+              }
+            },
+            {
+              "id": "step_3",
+              "type": "verify",
+              "target": "google_popup",
+              "ui_hint": {
+                "text_contains": "Choose an account"
+              }
+            },
+            {
+              "id": "step_4",
+              "type": "submit",
+              "target": "cancel_button",
+              "ui_hint": {
+                "text_contains": "Cancel"
+              }
+            }
+          ],
+          "expected": [
+            {
+              "type": "navigation",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "dashboard_screen",
+              "ui_hint": {
+                "text_contains": "Home"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "error_message",
+              "ui_hint": {
+                "text_contains": "Authentication failed"
+              }
+            }
+          ],
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_SSO_003",
+          "name": "Google SSO without internet connection",
+          "priority": "Medium",
+          "type": "Functional",
+          "path_type": "Edge",
+          "description": "Xử lý trường hợp không có kết nối mạng khi thực hiện Google SSO",
+          "preconditions": [
+            {
+              "type": "state",
+              "value": "App đã được mở và ở màn hình Login"
+            },
+            {
+              "type": "network",
+              "value": "Không có kết nối internet"
+            },
+            {
+              "type": "permission",
+              "value": "App có quyền truy cập Google OAuth"
+            }
+          ],
+          "steps": [
+            {
+              "id": "step_1",
+              "type": "navigate",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "id": "step_2",
+              "type": "submit",
+              "target": "google_login_button",
+              "ui_hint": {
+                "text_contains": "Continue with Google"
+              }
+            }
+          ],
+          "expected": [
+            {
+              "type": "error_message",
+              "target": "network_error",
+              "ui_hint": {
+                "text_contains": "No internet connection"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "google_popup",
+              "ui_hint": {
+                "text_contains": "Choose an account"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "dashboard_screen",
+              "ui_hint": {
+                "text_contains": "Home"
+              }
+            }
+          ],
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_SSO_004",
+          "name": "Google SSO permission denied",
+          "priority": "Medium",
+          "type": "Functional",
+          "path_type": "Negative",
+          "description": "Xử lý trường hợp app không có quyền truy cập Google OAuth",
+          "preconditions": [
+            {
+              "type": "state",
+              "value": "App đã được mở và ở màn hình Login"
+            },
+            {
+              "type": "permission",
+              "value": "App không có quyền truy cập Google OAuth"
+            }
+          ],
+          "steps": [
+            {
+              "id": "step_1",
+              "type": "navigate",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "id": "step_2",
+              "type": "submit",
+              "target": "google_login_button",
+              "ui_hint": {
+                "text_contains": "Continue with Google"
+              }
+            }
+          ],
+          "expected": [
+            {
+              "type": "error_message",
+              "target": "permission_error",
+              "ui_hint": {
+                "text_contains": "Permission denied"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "google_popup",
+              "ui_hint": {
+                "text_contains": "Choose an account"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "dashboard_screen",
+              "ui_hint": {
+                "text_contains": "Home"
+              }
+            }
+          ],
+          "test_data_variants": null
+        },
+        {
+          "id": "TC_SSO_005",
+          "name": "Multiple rapid taps on Google SSO button",
+          "priority": "Low",
+          "type": "Functional",
+          "path_type": "Edge",
+          "description": "Xử lý trường hợp người dùng nhấn nút Google SSO nhiều lần liên tiếp",
+          "preconditions": [
+            {
+              "type": "state",
+              "value": "App đã được mở và ở màn hình Login"
+            },
+            {
+              "type": "permission",
+              "value": "App có quyền truy cập Google OAuth"
+            },
+            {
+              "type": "data",
+              "value": "Người dùng có tài khoản Google hợp lệ"
+            }
+          ],
+          "steps": [
+            {
+              "id": "step_1",
+              "type": "navigate",
+              "target": "login_screen",
+              "ui_hint": {
+                "text_contains": "Login"
+              }
+            },
+            {
+              "id": "step_2",
+              "type": "submit",
+              "target": "google_login_button",
+              "ui_hint": {
+                "text_contains": "Continue with Google"
+              }
+            }
+          ],
+          "expected": [
+            {
+              "type": "visible",
+              "target": "google_popup",
+              "ui_hint": {
+                "text_contains": "Choose an account"
+              }
+            },
+            {
+              "type": "not_exists",
+              "target": "multiple_popups",
+              "ui_hint": {
+                "text_contains": "Multiple windows"
+              }
+            },
+            {
+              "type": "visible",
+              "target": "loading_indicator",
+              "ui_hint": {
+                "text_contains": "Loading"
+              }
+            }
+          ],
+          "test_data_variants": null
+        }
+      ]
+    }
+  ]
+}
