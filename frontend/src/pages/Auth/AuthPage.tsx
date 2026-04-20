@@ -33,6 +33,38 @@ export function AuthPage() {
     setPasswordStrength(strength);
   }, [password]);
 
+  // Hero Carousel State
+  const HERO_MESSAGES = [
+    {
+      title: <>Elevate your <br /> <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">quality assurance</span></>,
+      desc: "Join the platform that helps enterprise teams build robust automation flows and ensure unparalleled software quality."
+    },
+    {
+      title: <>Accelerate your <br /> <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">AI innovation</span></>,
+      desc: "Join the ecosystem designed for engineers to deploy high-performance models and scale intelligent workflows with ease."
+    },
+    {
+      title: <>Master your <br /> <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">automation architecture</span></>,
+      desc: "Empower your team with tools that transform complex backend logic into seamless, production-ready automation flows."
+    },
+    {
+      title: <>Ensure mission-critical <br /> <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">reliability</span></>,
+      desc: "Build on a foundation that guarantees unparalleled stability for enterprise-grade systems and high-stakes data processing."
+    },
+    {
+      title: <>Scale with <br /> <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">intelligent precision</span></>,
+      desc: "Integrate cutting-edge automation into your core business processes and maintain full control over your digital infrastructure."
+    }
+  ];
+  const [heroIndex, setHeroIndex] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % HERO_MESSAGES.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -88,7 +120,7 @@ export function AuthPage() {
   if (mode === 'success') {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           className="max-w-md w-full bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-6"
@@ -124,7 +156,7 @@ export function AuthPage() {
               </div>
               <span className="text-xl font-bold text-slate-900 dark:text-white">Enterprise App</span>
             </div>
-            
+
             <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
               {mode === 'signin' ? 'Welcome back' : 'Create an account'}
             </h2>
@@ -153,7 +185,7 @@ export function AuthPage() {
                 placeholder="you@company.com"
                 autoComplete="email"
               />
-              
+
               <div className="relative group">
                 <Input
                   label="Password"
@@ -169,32 +201,31 @@ export function AuthPage() {
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-[38px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
                 >
-                  {showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
-                
+
                 {mode === 'signup' && password.length > 0 && (
                   <div className="mt-2 space-y-1.5 animate-in fade-in duration-300">
                     <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider text-slate-500">
                       <span>Security Strength</span>
                       <span className={
-                        passwordStrength <= 25 ? 'text-red-500' : 
-                        passwordStrength <= 50 ? 'text-orange-500' : 
-                        passwordStrength <= 75 ? 'text-yellow-500' : 'text-green-500'
+                        passwordStrength <= 25 ? 'text-red-500' :
+                          passwordStrength <= 50 ? 'text-orange-500' :
+                            passwordStrength <= 75 ? 'text-yellow-500' : 'text-green-500'
                       }>
-                        {passwordStrength <= 25 ? 'Weak' : 
-                         passwordStrength <= 50 ? 'Fair' : 
-                         passwordStrength <= 75 ? 'Good' : 'Very Strong'}
+                        {passwordStrength <= 25 ? 'Weak' :
+                          passwordStrength <= 50 ? 'Fair' :
+                            passwordStrength <= 75 ? 'Good' : 'Very Strong'}
                       </span>
                     </div>
                     <div className="h-1 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                      <motion.div 
+                      <motion.div
                         initial={{ width: 0 }}
                         animate={{ width: `${passwordStrength}%` }}
-                        className={`h-full transition-colors duration-500 ${
-                          passwordStrength <= 25 ? 'bg-red-500' : 
-                          passwordStrength <= 50 ? 'bg-orange-500' : 
-                          passwordStrength <= 75 ? 'bg-yellow-500' : 'bg-green-500'
-                        }`}
+                        className={`h-full transition-colors duration-500 ${passwordStrength <= 25 ? 'bg-red-500' :
+                            passwordStrength <= 50 ? 'bg-orange-500' :
+                              passwordStrength <= 75 ? 'bg-yellow-500' : 'bg-green-500'
+                          }`}
                       />
                     </div>
                   </div>
@@ -203,7 +234,7 @@ export function AuthPage() {
 
               <AnimatePresence mode="wait">
                 {mode === 'signup' && (
-                  <motion.div 
+                  <motion.div
                     key="signup-fields"
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: 'auto', opacity: 1 }}
@@ -251,7 +282,7 @@ export function AuthPage() {
               </AnimatePresence>
 
               {error && !error.toLowerCase().includes('confirm') && (
-                <motion.div 
+                <motion.div
                   initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
                   className="p-3 text-sm text-red-600 bg-red-50 dark:bg-red-900/30 dark:text-red-400 rounded-md border border-red-200 dark:border-red-800"
@@ -261,7 +292,7 @@ export function AuthPage() {
               )}
 
               {error && error.toLowerCase().includes('confirm') && (
-                <motion.div 
+                <motion.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="p-4 text-sm text-blue-700 bg-blue-50 dark:bg-blue-900/40 dark:text-blue-300 rounded-xl border border-blue-200 dark:border-blue-800 flex flex-col gap-2 shadow-sm"
@@ -279,7 +310,7 @@ export function AuthPage() {
               </Button>
             </form>
 
-            <motion.div 
+            <motion.div
               layout
               className="mt-8"
             >
@@ -348,21 +379,34 @@ export function AuthPage() {
           alt="Premium workspace"
         />
         <div className="absolute inset-0 z-20 flex flex-col justify-center items-start p-16 sm:p-24 lg:p-32">
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.3, duration: 0.8 }}
-          >
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-white tracking-tight mb-6 leading-tight">
-              Elevate your <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">
-                quality assurance
-              </span>
-            </h1>
-            <p className="mt-4 text-xl text-slate-300 max-w-lg leading-relaxed">
-              Join the platform that helps enterprise teams build robust automation flows and ensure unparalleled software quality.
-            </p>
-          </motion.div>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={heroIndex}
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              transition={{ duration: 0.8, ease: "easeInOut" }}
+            >
+              <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-white tracking-tight mb-6 leading-tight">
+                {HERO_MESSAGES[heroIndex].title}
+              </h1>
+              <p className="mt-4 text-xl text-slate-300 max-w-lg leading-relaxed">
+                {HERO_MESSAGES[heroIndex].desc}
+              </p>
+            </motion.div>
+          </AnimatePresence>
+
+          {/* Progress Indicators */}
+          {/* <div className="flex gap-2 mt-8">
+            {HERO_MESSAGES.map((_, i) => (
+              <div 
+                key={i} 
+                className={`h-1 rounded-full transition-all duration-500 ${
+                  i === heroIndex ? 'w-8 bg-blue-400' : 'w-2 bg-white/30'
+                }`} 
+              />
+            ))}
+          </div> */}
         </div>
       </div>
     </div>
