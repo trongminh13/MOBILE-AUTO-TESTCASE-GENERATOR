@@ -8,6 +8,73 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 type AuthMode = 'signin' | 'signup' | 'success';
 
+const MatrixRain = () => {
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let width = canvas.width = canvas.parentElement?.offsetWidth || window.innerWidth;
+    let height = canvas.height = canvas.parentElement?.offsetHeight || window.innerHeight;
+
+    const columns = Math.floor(width / 20);
+    const drops: number[] = [];
+    for (let i = 0; i < columns; i++) {
+      drops[i] = Math.random() * -100; // Start at different heights
+    }
+
+    const chars = "0101010101010101".split(""); // Binary style for cleaner enterprise look
+
+    let animationFrameId: number;
+
+    const draw = () => {
+      // Background matches slate-950
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.15)';
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.font = "14px monospace";
+      
+      for (let i = 0; i < drops.length; i++) {
+        const text = chars[Math.floor(Math.random() * chars.length)];
+        
+        // Light white/gray code
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillText(text, i * 20, drops[i] * 20);
+
+        if (drops[i] * 20 > height && Math.random() > 0.99) {
+          drops[i] = 0;
+        }
+        drops[i] += 0.15; // Extremely slow and elegant descent
+      }
+      animationFrameId = requestAnimationFrame(draw);
+    };
+
+    const handleResize = () => {
+      if (!canvas.parentElement) return;
+      width = canvas.width = canvas.parentElement.offsetWidth;
+      height = canvas.height = canvas.parentElement.offsetHeight;
+    };
+
+    window.addEventListener('resize', handleResize);
+    draw();
+
+    return () => {
+      cancelAnimationFrame(animationFrameId);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
+  return (
+    <canvas 
+      ref={canvasRef} 
+      className="absolute inset-0 w-full h-full pointer-events-none opacity-80"
+    />
+  );
+};
+
 export function AuthPage() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<AuthMode>('signin');
@@ -141,10 +208,11 @@ export function AuthPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex overflow-hidden">
+    <div className="min-h-screen bg-slate-950 flex overflow-hidden">
       {/* Left side - Form */}
-      <div className="flex-1 flex flex-col justify-center px-4 sm:px-6 lg:flex-none lg:w-1/2 xl:w-5/12 bg-white dark:bg-slate-900 z-10 shadow-2xl relative">
-        <div className="mx-auto w-full max-w-sm lg:w-96 py-12">
+      <div className="flex-1 flex flex-col justify-center px-4 sm:px-6 lg:flex-none lg:w-1/2 xl:w-5/12 bg-slate-950 z-10 shadow-2xl relative border-r border-white/5">
+        <MatrixRain />
+        <div className="mx-auto w-full max-w-sm lg:w-96 py-12 relative z-10">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -154,20 +222,20 @@ export function AuthPage() {
               <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
                 <span className="text-white font-bold text-xl">A</span>
               </div>
-              <span className="text-xl font-bold text-slate-900 dark:text-white">Enterprise App</span>
+              <span className="text-xl font-bold text-white">Enterprise App</span>
             </div>
 
-            <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h2 className="text-3xl font-bold tracking-tight text-white">
               {mode === 'signin' ? 'Welcome back' : 'Create an account'}
             </h2>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-sm text-slate-400">
               {mode === 'signin' ? "Don't have an account? " : "Already have an account? "}
               <button
                 onClick={() => {
                   setMode(mode === 'signin' ? 'signup' : 'signin');
                   setError(null);
                 }}
-                className="font-medium text-blue-600 hover:text-blue-500 transition-colors"
+                className="font-medium text-blue-400 hover:text-blue-300 transition-colors"
               >
                 {mode === 'signin' ? 'Start for free' : 'Sign in instead'}
               </button>
@@ -316,10 +384,10 @@ export function AuthPage() {
             >
               <div className="relative">
                 <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                  <div className="w-full border-t border-slate-200 dark:border-slate-800" />
+                  <div className="w-full border-t border-white/10" />
                 </div>
                 <div className="relative flex justify-center text-sm font-medium leading-6">
-                  <span className="bg-white dark:bg-slate-900 px-6 text-slate-500">
+                  <span className="bg-slate-950 px-6 text-slate-400">
                     Or continue with
                   </span>
                 </div>
