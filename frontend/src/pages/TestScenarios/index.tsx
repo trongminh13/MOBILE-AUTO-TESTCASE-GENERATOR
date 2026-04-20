@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { TopBar } from '@/components/layout/TopBar';
 import * as api from '@/services/api';
 import type { TestcaseItem } from '@/services/api';
 
@@ -1213,9 +1212,7 @@ export const TestScenarios: React.FC = () => {
   // ============================================================
   return (
     <>
-      <TopBar userName="Agent 2 System" userRole="QA Logic Architect" />
-
-      <div className="pt-20 px-6 pb-6 min-h-screen flex flex-col overflow-hidden animate-fade-up">
+      <div className="px-6 py-4 flex flex-col h-full overflow-hidden animate-fade-up">
         {/* Header */}
         <div className="mb-6 flex justify-between items-end shrink-0">
           <div>

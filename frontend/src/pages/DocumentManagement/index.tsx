@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tree, type MoveHandler, type NodeApi, type NodeRendererProps, type RenameHandler } from 'react-arborist';
 import { createPortal } from 'react-dom';
 import { renderAsync } from 'docx-preview';
-import { TopBar } from '@/components/layout/TopBar';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
 import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
@@ -509,25 +508,33 @@ export const DocumentManagement: React.FC = () => {
     [projects, folders, documents]
   );
   const nodeMap = useMemo(() => collectNodes(treeData), [treeData]);
+
+  // Chỉ hiển thị nội dung của project đang chọn (không hiện project node)
+  const visibleTreeData = useMemo(() => {
+    if (!currentProjectId) return [];
+    const projectNode = treeData.find(n => n.type === 'project' && n.projectId === currentProjectId);
+    return projectNode?.children ?? [];
+  }, [treeData, currentProjectId]);
+
   const selectedNode = docMgmtSelectedNodeId ? nodeMap.get(docMgmtSelectedNodeId) : undefined;
   const contextMenuNode = contextMenu.nodeId ? nodeMap.get(contextMenu.nodeId) : undefined;
   const uploadTarget = useMemo(() => {
-    if (!selectedNode) return null;
-    if (selectedNode.type === 'project') {
-      return {
-        projectName: selectedNode.name,
-        folderName: null as string | null,
-      };
-    }
-    if (selectedNode.type === 'folder') {
+    if (selectedNode?.type === 'folder') {
       const project = projects.find((p) => p.project_id === selectedNode.projectId);
       return {
-        projectName: project?.name ?? 'Unknown Project',
+        projectName: project?.name ?? '',
         folderName: selectedNode.name,
       };
     }
+    if (currentProjectId) {
+      const project = projects.find((p) => p.project_id === currentProjectId);
+      return {
+        projectName: project?.name ?? '',
+        folderName: null as string | null,
+      };
+    }
     return null;
-  }, [selectedNode, projects]);
+  }, [selectedNode, projects, currentProjectId]);
   const canUpload = !!uploadTarget;
 
   useEffect(() => {
@@ -547,17 +554,11 @@ export const DocumentManagement: React.FC = () => {
   }, [contextMenu.open]);
 
   const getUploadContext = () => {
-    if (selectedNode && selectedNode.type === 'project') {
-      return {
-        projectId: selectedNode.projectId,
-        folderId: null as string | null,
-      };
+    if (selectedNode?.type === 'folder') {
+      return { projectId: selectedNode.projectId, folderId: selectedNode.folderId ?? null };
     }
-    if (selectedNode && selectedNode.type === 'folder') {
-      return {
-        projectId: selectedNode.projectId,
-        folderId: selectedNode.folderId ?? null,
-      };
+    if (currentProjectId) {
+      return { projectId: currentProjectId, folderId: null as string | null };
     }
     return null;
   };
@@ -989,9 +990,7 @@ export const DocumentManagement: React.FC = () => {
 
   return (
     <>
-      <TopBar />
-
-      <div className="pt-20 px-6 pb-6 min-h-screen flex flex-col gap-6 overflow-hidden animate-fade-up">
+      <div className="px-6 py-4 flex flex-col gap-6 h-full overflow-hidden animate-fade-up">
         <div className="flex items-center justify-between shrink-0">
           <div>
             <h2 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight">Quản lý tài liệu</h2>
@@ -1042,7 +1041,7 @@ export const DocumentManagement: React.FC = () => {
                   ? 'Đang tải lên...'
                   : canUpload
                     ? 'Kéo thả hoặc bấm để tải nhiều file'
-                    : 'Chọn Project/Folder để bật tải file'}
+                    : 'Chọn dự án ở panel trái để bật tải file'}
               </p>
               <p className="text-[11px] text-on-surface-variant mt-1">
                 {uploadTarget
@@ -1067,7 +1066,9 @@ export const DocumentManagement: React.FC = () => {
             <section className="app-panel flex-1 p-4 overflow-hidden flex flex-col">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-[10px] uppercase tracking-widest font-bold text-on-surface-variant">
-                  Projects ({projects.length})
+                  {currentProjectId
+                    ? `Tài liệu (${visibleTreeData.length} mục)`
+                    : 'Tài liệu'}
                 </h3>
                 <button onClick={fetchTree} className="p-1 rounded-lg hover:bg-primary/10">
                   <span className="material-symbols-outlined text-lg text-primary">refresh</span>
@@ -1076,11 +1077,16 @@ export const DocumentManagement: React.FC = () => {
               <div className="flex-1 overflow-hidden rounded-xl border border-outline-variant/20 bg-surface-container-lowest">
                 {documentsLoading ? (
                   <div className="h-full flex items-center justify-center text-xs text-on-surface-variant">Đang tải cây dữ liệu...</div>
+                ) : !currentProjectId ? (
+                  <div className="h-full flex flex-col items-center justify-center opacity-40 gap-2">
+                    <span className="material-symbols-outlined text-4xl">folder_open</span>
+                    <p className="text-xs font-medium text-center">Chọn dự án ở panel trái để xem tài liệu</p>
+                  </div>
                 ) : (
                   <div ref={treeContainerRef} className="relative h-full overflow-hidden">
                     <Tree<TreeNodeData>
                       ref={treeRef}
-                      data={treeData}
+                      data={visibleTreeData}
                       width="100%"
                       height={treeHeight}
                       rowHeight={34}

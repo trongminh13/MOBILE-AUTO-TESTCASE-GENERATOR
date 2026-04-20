@@ -40,11 +40,16 @@ interface AppState {
   taskResult: Record<string, unknown> | null;
   taskError: string | null;
 
+  // --- Pipeline context ---
+  taskProjectId: string | null;          // project ID khi task chạy
+  activeAgentType: 'agent1' | 'agent2' | 'agent3' | null;
+  agent1Result: Record<string, unknown> | null; // kết quả Agent 1 riêng, không bị ghi đè bởi Agent 2
+
   // --- SSE / Progress ---
   sseLogs: string[];
   sseActive: boolean;
-  sseTokenCount: number; // Track tokens received during streaming
-  sseStartTime: number | null; // Track when streaming started
+  sseTokenCount: number;
+  sseStartTime: number | null;
 
   // --- UI State ---
   activeTab: string;
@@ -79,6 +84,7 @@ interface AppState {
   setCurrentTaskId: (taskId: string | null) => void;
   fetchTaskResult: (taskId: string) => Promise<void>;
   clearTaskState: () => void;
+  restoreAgent1Session: (result: Record<string, unknown>, taskId: string, projectId: string) => void;
 
   // --- Actions: UI ---
   setActiveTab: (tab: string) => void;
@@ -112,6 +118,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   taskStatus: null,
   taskResult: null,
   taskError: null,
+
+  taskProjectId: null,
+  activeAgentType: null,
+  agent1Result: null,
 
   sseLogs: [],
   sseActive: false,
@@ -287,12 +297,39 @@ export const useAppStore = create<AppState>((set, get) => ({
     }),
 
   setCurrentProject: (id) => {
-    if (id) {
-      localStorage.setItem('currentProjectId', id);
-    } else {
-      localStorage.removeItem('currentProjectId');
-    }
-    set({ currentProjectId: id });
+    const current = get().currentProjectId;
+    // Không reset nếu không đổi project
+    if (current === id) return;
+
+    // Dừng SSE nếu đang chạy
+    if (sseAbort) { sseAbort.abort(); sseAbort = null; }
+
+    // Xóa session state phía backend (fire-and-forget)
+    api.deleteSessionState('flow_analysis').catch(() => {});
+
+    if (id) localStorage.setItem('currentProjectId', id);
+    else localStorage.removeItem('currentProjectId');
+
+    set({
+      currentProjectId: id,
+      // Reset pipeline state
+      currentTaskId: null,
+      currentTask: null,
+      taskStatus: null,
+      taskResult: null,
+      taskError: null,
+      taskProjectId: null,
+      activeAgentType: null,
+      agent1Result: null,
+      sseLogs: [],
+      sseActive: false,
+      sseTokenCount: 0,
+      sseStartTime: null,
+      // Reset doc selection
+      docMgmtSelectedNodeId: null,
+      docMgmtSelectedDocId: null,
+      currentDocumentId: null,
+    });
   },
 
   setCurrentDocument: (id) => set({ currentDocumentId: id }),
@@ -300,9 +337,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   // --- Workflow: Agent 1 ---
 
   runExtractFlows: async (documentIds: string[]) => {
+    const projectId = get().currentProjectId;
     const res = await api.extractFlows({ document_ids: documentIds });
-    
-    // Save session state
+
     try {
       await api.saveSessionState('flow_analysis', {
         selectedDocIds: documentIds,
@@ -310,16 +347,19 @@ export const useAppStore = create<AppState>((set, get) => ({
         metadata: {
           lastRunAt: new Date().toISOString(),
           docCount: documentIds.length,
-          projectId: get().currentProjectId || undefined,
+          projectId: projectId || undefined,
         },
       });
     } catch (e) {
       console.error('Failed to save session state:', e);
     }
-    
+
     set({
       currentTaskId: res.task_id,
       taskStatus: res.status,
+      taskProjectId: projectId,
+      activeAgentType: 'agent1',
+      agent1Result: null, // clear kết quả Agent 1 cũ
       sseLogs: [],
       taskError: null,
       taskResult: null,
@@ -332,10 +372,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   // --- Workflow: Agent 2 ---
 
   runGenerateTestcases: async (sourceTaskId: string) => {
+    const projectId = get().currentProjectId;
     const res = await api.generateTestcases({ task_id: sourceTaskId });
     set({
       currentTaskId: res.task_id,
       taskStatus: res.status,
+      taskProjectId: projectId,
+      activeAgentType: 'agent2',
       sseLogs: [],
       taskError: null,
       taskResult: null,
@@ -396,10 +439,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         }));
       },
       onCompleted: (event) => {
+        const isAgent1 = get().activeAgentType === 'agent1';
         set({
           taskResult: event.data,
           taskStatus: 'completed',
           sseActive: false,
+          // Giữ riêng kết quả Agent 1 — không bị ghi đè khi Agent 2 chạy
+          ...(isAgent1 ? { agent1Result: event.data } : {}),
         });
       },
       onError: (event) => {
@@ -445,10 +491,24 @@ export const useAppStore = create<AppState>((set, get) => ({
       taskStatus: null,
       taskResult: null,
       taskError: null,
+      taskProjectId: null,
+      activeAgentType: null,
+      agent1Result: null,
       sseLogs: [],
       sseActive: false,
       sseTokenCount: 0,
       sseStartTime: null,
+    }),
+
+  // Khôi phục kết quả Agent 1 từ session (gọi khi load trang FlowAnalysis)
+  restoreAgent1Session: (result, taskId, projectId) =>
+    set({
+      taskResult: result,
+      agent1Result: result,
+      currentTaskId: taskId,
+      taskStatus: 'completed',
+      taskProjectId: projectId,
+      activeAgentType: 'agent1',
     }),
 
   // --- UI ---
