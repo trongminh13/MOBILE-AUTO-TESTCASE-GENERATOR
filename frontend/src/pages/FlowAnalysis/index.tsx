@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tree, type NodeRendererProps } from 'react-arborist';
 import { TopBar } from '@/components/layout/TopBar';
+import { Button } from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
 import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
@@ -570,16 +571,16 @@ export const FlowAnalysis: React.FC = () => {
 
             {/* Run button */}
             <div className="px-4 py-3 border-t border-outline-variant/10">
-              <button
+              <Button
                 onClick={handleRunAgent1}
                 disabled={running || sseActive || selectedDocIds.length === 0}
-                className="w-full py-2.5 bg-gradient-to-br from-primary to-primary-container text-white rounded-xl font-headline font-bold text-xs shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-2.5 text-xs"
               >
                 <span className="material-symbols-outlined text-base">
                   {sseActive ? 'hourglass_top' : 'smart_toy'}
                 </span>
                 {sseActive ? 'Đang chạy Agent...' : 'Chạy Agent 1'}
-              </button>
+              </Button>
               {runError && <p className="text-[10px] text-error mt-1 text-center">{runError}</p>}
             </div>
 
@@ -595,8 +596,9 @@ export const FlowAnalysis: React.FC = () => {
                   {flowGroups.map((group) => {
                     const isActive = selectedFeature === group.featureName;
                     return (
-                      <button
+                      <Button
                         key={group.featureName}
+                        variant="ghost"
                         onClick={() => setSelectedFeature(group.featureName)}
                         className={`flex items-center text-left w-full py-1.5 px-3 rounded-lg text-xs font-medium transition-all mb-1
                           ${isActive
@@ -611,7 +613,7 @@ export const FlowAnalysis: React.FC = () => {
                         <span className={`ml-auto text-[9px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-primary/20' : 'bg-surface-container-highest'}`}>
                           {group.flows.length}
                         </span>
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>
@@ -706,13 +708,14 @@ export const FlowAnalysis: React.FC = () => {
                       {errorInfo.message}
                     </p>
                     {errorInfo.canRetry && (
-                      <button
+                      <Button
+                        variant="primary"
                         onClick={handleRunAgent1}
-                        className="px-4 py-2 bg-primary text-on-primary rounded-lg font-bold text-xs hover:bg-primary/80 transition-colors flex items-center gap-2"
+                        className="px-4 py-2 text-xs"
                       >
                         <span className="material-symbols-outlined text-base">refresh</span>
                         Thử lại
-                      </button>
+                      </Button>
                     )}
                   </div>
                 );

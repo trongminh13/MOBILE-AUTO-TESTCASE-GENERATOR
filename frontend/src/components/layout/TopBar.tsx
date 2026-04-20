@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTheme } from '@/theme';
+import { Button } from '@/components/ui/Button';
 
 interface TopBarProps {
   userName?: string;
@@ -31,22 +32,22 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
       <div className="flex items-center gap-4">
-        <button
+        <Button
+          variant="toolbar"
           onClick={toggleMode}
           title="Toggle theme"
-          className="h-9 w-9 rounded-xl border border-outline-variant/30 bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors"
         >
           <span className="material-symbols-outlined text-[19px]">
             {resolvedMode === 'dark' ? 'dark_mode' : 'light_mode'}
           </span>
-        </button>
+        </Button>
         <div className="flex items-center gap-2 border-r border-outline-variant/20 pr-4">
-          <button className="h-9 w-9 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-highest transition-colors">
+          <Button variant="toolbar">
             <span className="material-symbols-outlined text-[20px] leading-none">notifications</span>
-          </button>
-          <button className="h-9 w-9 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-highest transition-colors">
+          </Button>
+          <Button variant="toolbar">
             <span className="material-symbols-outlined text-[20px] leading-none">settings</span>
-          </button>
+          </Button>
         </div>
         <div className="flex items-center gap-3">
           <div className="text-right">

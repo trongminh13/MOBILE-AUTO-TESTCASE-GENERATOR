@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TopBar } from '@/components/layout/TopBar';
+import { Button } from '@/components/ui/Button';
 import * as api from '@/services/api';
 import type { TestcaseItem } from '@/services/api';
 
@@ -563,18 +564,19 @@ export const YamlExport: React.FC = () => {
           </p>
         )}
 
-        <button
+        <Button
           onClick={handleRun}
           disabled={!selectedSourceTaskId || running}
+          variant={totalYaml > 0 ? 'toolbar' : 'primary'}
           className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
             ${totalYaml > 0
               ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
-              : 'bg-gradient-to-br from-tertiary to-tertiary-container text-white shadow-lg shadow-tertiary/20 hover:scale-[1.02] active:scale-[0.98]'}
+              : 'shadow-lg shadow-tertiary/20'}
             disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
         >
           <span className="material-symbols-outlined text-sm">{totalYaml > 0 ? 'refresh' : 'code'}</span>
           {totalYaml > 0 ? 'Chạy lại Agent 3' : 'Chạy Agent 3'}
-        </button>
+        </Button>
 
         {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
       </div>
@@ -619,7 +621,8 @@ export const YamlExport: React.FC = () => {
 
                 return (
                   <div key={flow.flowName}>
-                    <button
+                    <Button
+                      variant="ghost"
                       onClick={() => toggleFlow(flowKey)}
                       className="w-full flex items-center gap-2 pl-7 pr-3 py-1.5 hover:bg-surface-container-highest text-left transition-colors"
                     >
@@ -631,14 +634,15 @@ export const YamlExport: React.FC = () => {
                       <span className={`text-[9px] shrink-0 ${flowYamlCount === flow.scenarios.length ? 'text-primary' : 'text-on-surface-variant'}`}>
                         {flowYamlCount}/{flow.scenarios.length}
                       </span>
-                    </button>
+                    </Button>
 
                     {flowExpanded && flow.scenarios.map(({ tc, sd, yaml }) => {
                       const isActive = selected?.tc.id === tc.id;
                       const typeColor = TYPE_COLOR[sd.type.toLowerCase()] ?? 'text-on-surface-variant';
                       return (
-                        <button
+                        <Button
                           key={tc.id}
+                          variant="ghost"
                           onClick={() => setSelected({ tc, sd, yaml })}
                           className={`w-full flex items-center gap-2 pl-14 pr-3 py-2 text-left transition-all
                             ${isActive ? 'bg-tertiary/10 border-r-2 border-tertiary' : 'hover:bg-surface-container-highest'}
@@ -656,7 +660,7 @@ export const YamlExport: React.FC = () => {
                               {yaml && <span className="text-[9px] text-on-surface-variant">· {formatSize(yaml.automationYaml!)}</span>}
                             </div>
                           </div>
-                        </button>
+                        </Button>
                       );
                     })}
                   </div>
@@ -751,13 +755,13 @@ export const YamlExport: React.FC = () => {
                   <span className="material-symbols-outlined text-sm">check_circle</span>
                   {totalYaml} scripts · {framework}
                 </div>
-                <button
+                <Button
                   onClick={downloadAllZip}
                   className="flex items-center gap-2 px-3 py-1.5 bg-secondary text-white rounded-full text-[10px] font-bold hover:opacity-90 transition-opacity"
                 >
                   <span className="material-symbols-outlined text-sm">folder_zip</span>
                   Download ZIP
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -792,20 +796,22 @@ export const YamlExport: React.FC = () => {
               </div>
               {selected?.yaml?.automationYaml && (
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
+                  <Button
+                    variant="utility"
                     onClick={handleCopy}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all text-on-surface-variant hover:text-primary hover:bg-primary/10"
+                    className="flex items-center gap-1.5 text-on-surface-variant hover:text-primary hover:bg-primary/10"
                   >
                     <span className="material-symbols-outlined text-sm">{copied ? 'check' : 'content_copy'}</span>
                     {copied ? 'COPIED' : 'COPY'}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="utility"
                     onClick={() => downloadFile(selected.yaml!)}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-tertiary text-white hover:opacity-90 transition-opacity"
+                    className="flex items-center gap-1.5 bg-tertiary text-white hover:opacity-90 transition-opacity"
                   >
                     <span className="material-symbols-outlined text-sm">download</span>
                     Download
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
