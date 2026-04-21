@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tree, type NodeRendererProps } from 'react-arborist';
-import { TopBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
@@ -230,8 +229,8 @@ export const FlowAnalysis: React.FC = () => {
     sseStartTime,
     runExtractFlows,
     setCurrentProject,
-    setTaskResult,
-    setCurrentTaskId,
+    restoreAgent1Session,
+    clearTaskState,
   } = useAppStore();
 
   const [selectedFeature, setSelectedFeature] = useState<string | null>(null);
@@ -293,11 +292,14 @@ export const FlowAnalysis: React.FC = () => {
         
         // Fetch task result if taskId exists
         if (session.taskId) {
+          const projectId = session.metadata?.projectId as string | undefined;
           api.getTaskStatus(session.taskId).then((task) => {
             if (task && task.result && task.status === 'completed') {
-              console.log('[FlowAnalysis] Setting task result from session');
-              setTaskResult(task.result as unknown as Record<string, unknown>);
-              setCurrentTaskId(task.task_id);
+              restoreAgent1Session(
+                task.result as unknown as Record<string, unknown>,
+                task.task_id,
+                projectId ?? '',
+              );
             }
           }).catch(() => { /* Task not found, will clear session */ });
         }
@@ -359,8 +361,7 @@ export const FlowAnalysis: React.FC = () => {
         // If no docs left, clear everything
         const remainingDocs = selectedDocIds.filter(id => existingDocIds.includes(id));
         if (remainingDocs.length === 0) {
-          setTaskResult(null);
-          setCurrentTaskId(null);
+          clearTaskState();
           api.deleteSessionState('flow_analysis').catch(() => {});
         }
       }
@@ -471,9 +472,7 @@ export const FlowAnalysis: React.FC = () => {
 
   return (
     <>
-      <TopBar userName="Agent 1 System" userRole="UX Normalizer" />
-
-      <div className="pt-20 px-6 pb-6 h-screen flex flex-col overflow-hidden animate-fade-up">
+      <div className="px-6 py-4 flex flex-col h-full overflow-hidden animate-fade-up">
         {/* Header */}
         <div className="mb-6 flex justify-between items-end shrink-0">
           <div>

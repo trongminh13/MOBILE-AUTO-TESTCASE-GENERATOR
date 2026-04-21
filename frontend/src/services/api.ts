@@ -693,6 +693,8 @@ export function subscribeTaskSSE(
 ): AbortController {
   const es = createTaskEventSource(taskId);
   const ctrl = new AbortController();
+  let isTerminal = false;
+  let isAborted = false;
 
   es.addEventListener('progress', (raw) => {
     try {
@@ -713,8 +715,10 @@ export function subscribeTaskSSE(
   });
 
   es.addEventListener('completed', (raw) => {
+    if (isTerminal || isAborted) return;
     try {
       const data = JSON.parse((raw as MessageEvent).data);
+      isTerminal = true;
       handlers.onCompleted?.({ event: 'completed', data });
       es.close();
     } catch {
@@ -723,8 +727,10 @@ export function subscribeTaskSSE(
   });
 
   es.addEventListener('error', (raw) => {
+    if (isTerminal || isAborted) return;
     try {
       const data = JSON.parse((raw as MessageEvent).data);
+      isTerminal = true;
       handlers.onError?.({ event: 'error', data });
     } catch {
       /* skip malformed */
@@ -732,15 +738,49 @@ export function subscribeTaskSSE(
     es.close();
   });
 
-  es.onerror = (raw) => {
-    // Only fire user error handler when connection is truly closed (not reconnecting)
+  es.onerror = async () => {
+    if (isTerminal || isAborted) return;
+
+    // Transient network/proxy issues can trigger onerror while EventSource is reconnecting.
+    // Let native auto-reconnect continue instead of force-closing.
+    if (es.readyState === EventSource.CONNECTING) {
+      return;
+    }
+
+    // Only treat as fatal when browser has fully closed the connection.
     if (es.readyState === EventSource.CLOSED) {
+      try {
+        const task = await getTaskStatus(taskId);
+        if (task.status === 'completed') {
+          isTerminal = true;
+          handlers.onCompleted?.({
+            event: 'completed',
+            data: task.result ?? {},
+          });
+          return;
+        }
+
+        if (task.status === 'failed') {
+          isTerminal = true;
+          handlers.onError?.({
+            event: 'error',
+            data: { message: task.error ?? 'Task failed' },
+          });
+          return;
+        }
+      } catch {
+        // Ignore status lookup errors and fallback to generic message below.
+      }
+
+      isTerminal = true;
       handlers.onError?.({ event: 'error', data: { message: 'SSE connection closed unexpectedly' } });
     }
-    es.close();
   };
 
-  ctrl.signal.addEventListener('abort', () => es.close(), { once: true });
+  ctrl.signal.addEventListener('abort', () => {
+    isAborted = true;
+    es.close();
+  }, { once: true });
 
   return ctrl;
 }
