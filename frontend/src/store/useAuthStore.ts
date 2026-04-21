@@ -1,34 +1,81 @@
 import { create } from 'zustand';
-import { supabase } from '@/lib/supabase';
-import type { Session, User } from '@supabase/supabase-js';
+import {
+  clearStoredAuthSession,
+  getCurrentUser,
+  getStoredAuthSession,
+  setStoredAuthSession,
+  signOutAuth,
+  type AuthSession,
+  type AuthUser,
+} from '@/services/api';
 
 interface AuthState {
-  session: Session | null;
-  user: User | null;
+  session: AuthSession | null;
+  user: AuthUser | null;
   isInitialized: boolean;
-  setSession: (session: Session | null) => void;
+  setSession: (session: AuthSession | null) => void;
   initializeAuth: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   session: null,
   user: null,
   isInitialized: false,
 
-  setSession: (session) => set({ session, user: session?.user || null }),
+  setSession: (session) => {
+    setStoredAuthSession(session);
+    set({ session, user: session?.user || null });
+  },
 
   initializeAuth: async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    set({ session, user: session?.user || null, isInitialized: true });
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const hashAccessToken = hashParams.get('access_token');
+    const hashRefreshToken = hashParams.get('refresh_token');
+    const hashExpiresIn = hashParams.get('expires_in');
 
-    supabase.auth.onAuthStateChange((_event, session) => {
-      set({ session, user: session?.user || null });
-    });
+    if (hashAccessToken) {
+      const expiresAt = hashExpiresIn
+        ? Math.floor(Date.now() / 1000) + Number(hashExpiresIn)
+        : null;
+      const hashSession: AuthSession = {
+        access_token: hashAccessToken,
+        refresh_token: hashRefreshToken,
+        expires_at: Number.isNaN(expiresAt) ? null : expiresAt,
+        user: null,
+      };
+      setStoredAuthSession(hashSession);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+
+    const session = getStoredAuthSession();
+    if (!session) {
+      set({ session: null, user: null, isInitialized: true });
+      return;
+    }
+
+    set({ session, user: session.user, isInitialized: false });
+
+    try {
+      const user = await getCurrentUser();
+      const nextSession = { ...session, user };
+      setStoredAuthSession(nextSession);
+      set({ session: nextSession, user, isInitialized: true });
+    } catch {
+      clearStoredAuthSession();
+      set({ session: null, user: null, isInitialized: true });
+    }
   },
 
   signOut: async () => {
-    await supabase.auth.signOut();
+    try {
+      if (get().session?.access_token) {
+        await signOutAuth();
+      }
+    } catch {
+      // Local sign out should still happen even if backend sign-out fails.
+    }
+    clearStoredAuthSession();
     set({ session: null, user: null });
   },
 }));

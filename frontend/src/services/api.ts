@@ -16,6 +16,8 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+const AUTH_STORAGE_KEY = 'a20_app_auth_session';
+
 // =============================================================================
 // TypeScript interfaces — matching API contract & Backend responses
 // =============================================================================
@@ -193,6 +195,21 @@ export interface YamlFile {
   content: string;
 }
 
+// --- Auth ---
+
+export interface AuthUser {
+  id: string;
+  email: string | null;
+  user_metadata?: Record<string, any> | null;
+}
+
+export interface AuthSession {
+  access_token: string;
+  refresh_token: string | null;
+  expires_at: number | null;
+  user: AuthUser | null;
+}
+
 // --- SSE Events (parsed from event-stream) ---
 
 export interface SSEProgressEvent {
@@ -228,6 +245,86 @@ export type SSEEvent = SSEProgressEvent | SSEPartialEvent | SSECompletedEvent | 
 // =============================================================================
 // API functions
 // =============================================================================
+
+// --- Auth ---
+
+const parseSession = (raw: string | null): AuthSession | null => {
+  if (!raw) return null;
+
+  try {
+    const parsed = JSON.parse(raw) as AuthSession;
+    if (!parsed?.access_token) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+export function getStoredAuthSession(): AuthSession | null {
+  return parseSession(localStorage.getItem(AUTH_STORAGE_KEY));
+}
+
+export function setStoredAuthSession(session: AuthSession | null): void {
+  if (!session) {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    return;
+  }
+
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+}
+
+export function clearStoredAuthSession(): void {
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+}
+
+export async function signUpWithEmail(payload: {
+  email: string;
+  password: string;
+  company_name?: string;
+  company_email?: string;
+  job_title?: string;
+  redirect_to?: string;
+}): Promise<{ session: AuthSession | null; user: AuthUser | null }> {
+  const { data } = await api.post<{
+    status: 'success';
+    data: { session: AuthSession | null; user: AuthUser | null };
+  }>('/auth/sign-up', payload);
+  return data.data;
+}
+
+export async function signInWithEmail(payload: {
+  email: string;
+  password: string;
+}): Promise<{ session: AuthSession | null; user: AuthUser | null }> {
+  const { data } = await api.post<{
+    status: 'success';
+    data: { session: AuthSession | null; user: AuthUser | null };
+  }>('/auth/sign-in', payload);
+  return data.data;
+}
+
+export async function getOAuthUrl(payload: {
+  provider: 'google' | 'github';
+  redirect_to?: string;
+}): Promise<{ url: string | null }> {
+  const { data } = await api.post<{
+    status: 'success';
+    data: { url: string | null };
+  }>('/auth/oauth-url', payload);
+  return data.data;
+}
+
+export async function getCurrentUser(): Promise<AuthUser> {
+  const { data } = await api.get<{
+    status: 'success';
+    data: { user: AuthUser };
+  }>('/auth/me');
+  return data.data.user;
+}
+
+export async function signOutAuth(): Promise<void> {
+  await api.post('/auth/sign-out');
+}
 
 // --- Document Management ---
 
@@ -552,7 +649,11 @@ export async function getLatestTask(documentId: string): Promise<TaskItem | null
  */
 export function createTaskEventSource(taskId: string): EventSource {
   const baseURL = getBaseURL();
-  const url = `${baseURL}/workflows/status/${taskId}`;
+  const session = getStoredAuthSession();
+  const query = session?.access_token
+    ? `?access_token=${encodeURIComponent(session.access_token)}`
+    : '';
+  const url = `${baseURL}/workflows/status/${taskId}${query}`;
   return new EventSource(url);
 }
 
@@ -674,23 +775,10 @@ export async function pollTaskStatus(
 // =============================================================================
 
 api.interceptors.request.use(async (config) => {
-  // Get token from local storage (Supabase default location)
-  // Format: sb-{project-id}-auth-token
-  const storageKeys = Object.keys(localStorage);
-  const authKey = storageKeys.find(key => key.includes('-auth-token'));
-  
-  if (authKey) {
-    try {
-      const sessionData = JSON.parse(localStorage.getItem(authKey) || '{}');
-      const token = sessionData.access_token;
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    } catch (e) {
-      console.warn('Failed to parse auth token from storage');
-    }
+  const session = getStoredAuthSession();
+  if (session?.access_token) {
+    config.headers.Authorization = `Bearer ${session.access_token}`;
   }
-  
   return config;
 });
 
@@ -701,8 +789,8 @@ api.interceptors.response.use(
       error.response?.data?.message ?? error.message ?? 'Unknown error';
     console.error('[API Error]', message, error.response?.status);
     
-    // If unauthorized, could trigger a logout/redirect here
     if (error.response?.status === 401) {
+      clearStoredAuthSession();
       if (window.location.pathname !== '/auth') {
         window.location.href = '/auth';
       }

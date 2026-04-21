@@ -1,4 +1,5 @@
 const express = require('express');
+const authRoutes = require('./auth');
 const documentRoutes = require('./documents');
 const projectRoutes = require('./projects');
 const folderRoutes = require('./folders');
@@ -8,6 +9,8 @@ const sessionRoutes = require('./sessions');
 const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
+
+router.use('/auth', authRoutes);
 
 // Mount protected routes under /api/v1
 router.use('/documents', authMiddleware, documentRoutes);

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '@/lib/supabase';
+import { getOAuthUrl, signInWithEmail, signUpWithEmail } from '@/services/api';
+import { useAuthStore } from '@/store/useAuthStore';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Mail, Briefcase, Building2, Lock, Github, CheckCircle2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
@@ -77,6 +78,7 @@ const MatrixRain = () => {
 
 export function AuthPage() {
   const navigate = useNavigate();
+  const { session, setSession } = useAuthStore();
   const [mode, setMode] = useState<AuthMode>('signin');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +128,12 @@ export function AuthPage() {
   const [heroIndex, setHeroIndex] = useState(0);
 
   useEffect(() => {
+    if (session) {
+      navigate('/');
+    }
+  }, [session, navigate]);
+
+  useEffect(() => {
     const timer = setInterval(() => {
       setHeroIndex((prev) => (prev + 1) % HERO_MESSAGES.length);
     }, 5000);
@@ -139,29 +147,31 @@ export function AuthPage() {
 
     try {
       if (mode === 'signup') {
-        const { error: signUpError } = await supabase.auth.signUp({
+        const result = await signUpWithEmail({
           email,
           password,
-          options: {
-            data: {
-              company_name: companyName,
-              company_email: companyEmail,
-              job_title: jobTitle,
-            },
-          },
+          company_name: companyName,
+          company_email: companyEmail,
+          job_title: jobTitle,
+          redirect_to: `${window.location.origin}/auth`,
         });
-        if (signUpError) throw signUpError;
-        setMode('success');
+        if (result.session) {
+          setSession(result.session);
+          navigate('/');
+        } else {
+          setMode('success');
+        }
       } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
+        const result = await signInWithEmail({
           email,
           password,
         });
-        if (signInError) throw signInError;
+        if (!result.session) throw new Error('No active session returned');
+        setSession(result.session);
         navigate('/');
       }
     } catch (err: any) {
-      setError(err.message || 'Authentication failed');
+      setError(err?.response?.data?.message || err.message || 'Authentication failed');
     } finally {
       setLoading(false);
     }
@@ -171,15 +181,14 @@ export function AuthPage() {
     try {
       setLoading(true);
       setError(null);
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { url } = await getOAuthUrl({
         provider,
-        options: {
-          redirectTo: `${window.location.origin}/`,
-        },
+        redirect_to: `${window.location.origin}/auth`,
       });
-      if (error) throw error;
+      if (!url) throw new Error('OAuth URL is not available');
+      window.location.href = url;
     } catch (err: any) {
-      setError(err.message || `Failed to authenticate with ${provider}`);
+      setError(err?.response?.data?.message || err.message || `Failed to authenticate with ${provider}`);
       setLoading(false);
     }
   };

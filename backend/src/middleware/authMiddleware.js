@@ -5,15 +5,18 @@ const supabase = require('../config/database');
  */
 const authMiddleware = async (req, res, next) => {
   const authHeader = req.headers.authorization;
+  const queryToken = req.query?.access_token;
+  const tokenFromHeader = authHeader && authHeader.startsWith('Bearer ')
+    ? authHeader.split(' ')[1]
+    : null;
+  const token = tokenFromHeader || queryToken;
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (!token) {
     return res.status(401).json({
       error: 'Unauthenticated',
-      message: 'Missing or invalid Authorization header'
+      message: 'Missing or invalid access token'
     });
   }
-
-  const token = authHeader.split(' ')[1];
 
   try {
     const { data: { user }, error } = await supabase.auth.getUser(token);
