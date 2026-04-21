@@ -22,6 +22,7 @@ You must:
 <output>
 A valid JSON object containing the generated YAML content.
 
+
 Output Schema:
 {
   "yaml_files": [
