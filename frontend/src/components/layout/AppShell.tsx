@@ -137,19 +137,12 @@ const STEP_COMPONENTS: Record<StepId, React.ComponentType> = {
   export:    YamlExport,
 };
 
-const RUN_LABELS: Record<StepId, string> = {
-  documents: 'Chạy Agent 1',
-  flows:     'Chạy Agent 2',
-  scenarios: 'Chạy Agent 3',
-  export:    'Export YAML',
-};
-
 // ---------------------------------------------------------------------------
 // AppShell
 // ---------------------------------------------------------------------------
 export const AppShell: React.FC = () => {
   const workflow = useWorkflowState();
-  const { projects, currentProjectId, setCurrentProject, upsertProject, sseActive } = useAppStore();
+  const { projects, currentProjectId, setCurrentProject, upsertProject } = useAppStore();
 
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
     return localStorage.getItem('project-panel-collapsed') === 'true';
@@ -201,10 +194,6 @@ export const AppShell: React.FC = () => {
             steps={workflow.steps}
             activeStep={workflow.activeStep}
             onStepClick={workflow.setActiveStep}
-            onRunAction={() => {}}
-            runActionLabel={RUN_LABELS[workflow.activeStep]}
-            runActionDisabled={sseActive}
-            isRunning={sseActive}
           />
         </main>
       </div>

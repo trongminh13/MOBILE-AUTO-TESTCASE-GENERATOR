@@ -5,10 +5,6 @@ interface WorkflowStepperProps {
   steps: WorkflowStep[];
   activeStep: StepId;
   onStepClick: (id: StepId) => void;
-  onRunAction: () => void;
-  runActionLabel: string;
-  runActionDisabled: boolean;
-  isRunning: boolean;
 }
 
 function NumberCircle({ step }: { step: WorkflowStep }) {
@@ -45,10 +41,6 @@ export const WorkflowStepper: React.FC<WorkflowStepperProps> = ({
   steps,
   activeStep,
   onStepClick,
-  onRunAction,
-  runActionLabel,
-  runActionDisabled,
-  isRunning,
 }) => {
   return (
     <div className="h-16 flex items-center px-4 border-t border-outline-variant/20 bg-surface-container-lowest shrink-0">
@@ -116,30 +108,6 @@ export const WorkflowStepper: React.FC<WorkflowStepperProps> = ({
         })}
       </div>
 
-      {/* Run action button */}
-      <button
-        onClick={onRunAction}
-        disabled={runActionDisabled}
-        className={`
-          ml-4 flex items-center gap-2 px-4 py-2 rounded-xl
-          font-headline font-bold text-xs transition-all shrink-0
-          ${runActionDisabled
-            ? 'bg-surface-container text-on-surface-variant/50 cursor-not-allowed'
-            : 'bg-primary text-on-primary hover:opacity-90 active:scale-[0.98]'}
-        `}
-      >
-        {isRunning ? (
-          <>
-            <span className="material-symbols-outlined text-[15px] animate-spin">progress_activity</span>
-            <span>{runActionLabel}</span>
-          </>
-        ) : (
-          <>
-            <span className="material-symbols-outlined text-[15px]">play_arrow</span>
-            <span>{runActionLabel}</span>
-          </>
-        )}
-      </button>
     </div>
   );
 };
