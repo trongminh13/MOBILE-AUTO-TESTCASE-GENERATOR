@@ -5,6 +5,30 @@ const DocumentService = require("./DocumentService");
 // parseAgent1Output is deprecated - kept for backward compatibility only
 // const { parseAgent1Output } = require('../utils/agentParser');
 
+/**
+ * Normalize scenario payload for Agent 3 schema compatibility.
+ * Some historical rows store numeric IDs, while agent schema expects strings.
+ */
+const normalizeScenarioForAgent3 = (scenario) => {
+  if (!scenario || typeof scenario !== "object") return scenario;
+
+  const normalized = { ...scenario };
+
+  if (normalized.id !== undefined && normalized.id !== null) {
+    normalized.id = String(normalized.id);
+  }
+
+  if (Array.isArray(normalized.steps)) {
+    normalized.steps = normalized.steps.map((step) => {
+      if (!step || typeof step !== "object") return step;
+      if (step.id === undefined || step.id === null) return { ...step };
+      return { ...step, id: String(step.id) };
+    });
+  }
+
+  return normalized;
+};
+
 class WorkflowService {
   /**
    * Create and start a flow extraction task (Agent 1)
@@ -570,7 +594,7 @@ class WorkflowService {
     const savedTestcases = await Testcase.findByTaskId(sourceTask.id);
     const scenarios = savedTestcases
       .filter((tc) => tc.scenarioData)
-      .map((tc) => tc.scenarioData);
+      .map((tc) => normalizeScenarioForAgent3(tc.scenarioData));
 
     const featureName = sourceTask.result?.feature_name || "Unknown";
 
