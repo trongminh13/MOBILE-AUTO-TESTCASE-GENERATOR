@@ -9,6 +9,8 @@ import {
   type AuthUser,
 } from '@/services/api';
 
+export const PASSWORD_RECOVERY_FLOW_KEY = 'a20_app_password_recovery';
+
 interface AuthState {
   session: AuthSession | null;
   user: AuthUser | null;
@@ -33,6 +35,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const hashAccessToken = hashParams.get('access_token');
     const hashRefreshToken = hashParams.get('refresh_token');
     const hashExpiresIn = hashParams.get('expires_in');
+    const hashType = hashParams.get('type');
 
     if (hashAccessToken) {
       const expiresAt = hashExpiresIn
@@ -45,11 +48,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         user: null,
       };
       setStoredAuthSession(hashSession);
+      if (hashType === 'recovery') {
+        sessionStorage.setItem(PASSWORD_RECOVERY_FLOW_KEY, '1');
+      } else {
+        sessionStorage.removeItem(PASSWORD_RECOVERY_FLOW_KEY);
+      }
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
 
     const session = getStoredAuthSession();
     if (!session) {
+      sessionStorage.removeItem(PASSWORD_RECOVERY_FLOW_KEY);
       set({ session: null, user: null, isInitialized: true });
       return;
     }
@@ -63,6 +72,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ session: nextSession, user, isInitialized: true });
     } catch {
       clearStoredAuthSession();
+      sessionStorage.removeItem(PASSWORD_RECOVERY_FLOW_KEY);
       set({ session: null, user: null, isInitialized: true });
     }
   },
@@ -76,6 +86,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Local sign out should still happen even if backend sign-out fails.
     }
     clearStoredAuthSession();
+    sessionStorage.removeItem(PASSWORD_RECOVERY_FLOW_KEY);
     set({ session: null, user: null });
   },
 }));

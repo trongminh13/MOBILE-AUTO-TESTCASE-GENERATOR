@@ -52,6 +52,30 @@ class AuthController {
       message: 'Signed out',
     });
   }
+
+  async resetPassword(req, res, next) {
+    try {
+      const data = await AuthService.requestPasswordReset(req.body);
+      return res.json({
+        status: 'success',
+        data,
+      });
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  async updatePassword(req, res, next) {
+    try {
+      const data = await AuthService.updatePassword(req.accessToken, req.body);
+      return res.json({
+        status: 'success',
+        data,
+      });
+    } catch (error) {
+      return next(error);
+    }
+  }
 }
 
 module.exports = new AuthController();

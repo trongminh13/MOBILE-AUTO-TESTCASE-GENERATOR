@@ -1,6 +1,11 @@
+const { createClient } = require('@supabase/supabase-js');
 const supabase = require('../config/database');
 const { ApiError } = require('../middleware/errorHandler');
-const { SUPABASE_AUTH_REDIRECT_URL } = require('../config/environment');
+const {
+  SUPABASE_AUTH_REDIRECT_URL,
+  SUPABASE_URL,
+  SUPABASE_SERVICE_KEY,
+} = require('../config/environment');
 
 class AuthService {
   async signUp(payload) {
@@ -89,6 +94,51 @@ class AuthService {
     }
 
     return user;
+  }
+
+  async requestPasswordReset(payload) {
+    const email = payload?.email?.trim();
+    if (!email) {
+      throw new ApiError(400, 'Email is required');
+    }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: payload?.redirect_to || SUPABASE_AUTH_REDIRECT_URL,
+    });
+
+    if (error) {
+      throw new ApiError(400, error.message);
+    }
+
+    return { sent: true };
+  }
+
+  async updatePassword(accessToken, payload) {
+    if (!accessToken) {
+      throw new ApiError(401, 'Missing access token');
+    }
+
+    const password = payload?.password;
+    if (!password || password.length < 8) {
+      throw new ApiError(400, 'Password must be at least 8 characters');
+    }
+
+    const supabaseWithToken = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
+      global: {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
+    });
+
+    const { data, error } = await supabaseWithToken.auth.updateUser({ password });
+    if (error) {
+      throw new ApiError(400, error.message);
+    }
+
+    return {
+      user: data?.user || null,
+    };
   }
 }
 

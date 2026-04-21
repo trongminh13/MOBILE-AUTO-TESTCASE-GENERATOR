@@ -30,6 +30,7 @@ const authMiddleware = async (req, res, next) => {
 
     // Attach user to request object
     req.user = user;
+    req.accessToken = token;
     next();
   } catch (err) {
     console.error('[AuthMiddleware] Error:', err);

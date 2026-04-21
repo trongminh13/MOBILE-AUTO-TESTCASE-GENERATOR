@@ -326,6 +326,19 @@ export async function signOutAuth(): Promise<void> {
   await api.post('/auth/sign-out');
 }
 
+export async function requestPasswordReset(payload: {
+  email: string;
+  redirect_to?: string;
+}): Promise<void> {
+  await api.post('/auth/reset-password', payload);
+}
+
+export async function updatePassword(payload: {
+  password: string;
+}): Promise<void> {
+  await api.post('/auth/update-password', payload);
+}
+
 // --- Document Management ---
 
 /**
