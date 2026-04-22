@@ -8,6 +8,13 @@ const {
 } = require('../config/environment');
 
 class AuthService {
+  resolveRedirectUrl(payload) {
+    const redirectTo = typeof payload?.redirect_to === 'string'
+      ? payload.redirect_to.trim()
+      : '';
+    return redirectTo || SUPABASE_AUTH_REDIRECT_URL;
+  }
+
   async signUp(payload) {
     const email = payload?.email?.trim();
     const password = payload?.password;
@@ -25,7 +32,7 @@ class AuthService {
           company_email: payload?.company_email || '',
           job_title: payload?.job_title || '',
         },
-        emailRedirectTo: payload?.redirect_to || SUPABASE_AUTH_REDIRECT_URL,
+        emailRedirectTo: this.resolveRedirectUrl(payload),
       },
     });
 
@@ -71,7 +78,7 @@ class AuthService {
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: payload?.redirect_to || SUPABASE_AUTH_REDIRECT_URL,
+        redirectTo: this.resolveRedirectUrl(payload),
         skipBrowserRedirect: true,
       },
     });
@@ -103,7 +110,7 @@ class AuthService {
     }
 
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: payload?.redirect_to || SUPABASE_AUTH_REDIRECT_URL,
+      redirectTo: this.resolveRedirectUrl(payload),
     });
 
     if (error) {

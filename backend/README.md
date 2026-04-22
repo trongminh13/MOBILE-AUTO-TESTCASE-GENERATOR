@@ -62,9 +62,13 @@ NODE_ENV=development
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_KEY=your-supabase-service-role-key
 SUPABASE_STORAGE_BUCKET=documents
+SUPABASE_AUTH_REDIRECT_URL=http://localhost:5173/auth
 
 # AI Agents
 AGENTS_BASE_URL=http://localhost:8000
+
+# Frontend URL (for CORS + fallback redirect URL)
+FRONTEND_URL=http://localhost:5173
 
 # Upload limits (bytes)
 MAX_FILE_SIZE=10485760
@@ -143,16 +147,27 @@ Các biến môi trường bắt buộc trên Render:
 - `SUPABASE_SERVICE_KEY`
 - `AGENTS_BASE_URL`
 - `FRONTEND_URL` (URL frontend Vercel, ví dụ `https://your-app.vercel.app`)
+- `SUPABASE_AUTH_REDIRECT_URL` (ví dụ `https://your-app.vercel.app/auth`)
 
 Frontend trên Vercel cần cấu hình:
 
 - `VITE_API_URL=https://<render-backend-domain>/api/v1`
+
+Auth redirect trên Supabase (để tránh bị trả về localhost):
+
+1. Vào `Supabase Dashboard -> Authentication -> URL Configuration`.
+2. Đặt `Site URL` = URL frontend production (ví dụ `https://your-app.vercel.app`).
+3. Trong `Redirect URLs`, thêm cả:
+   - `https://your-app.vercel.app/auth`
+   - `http://localhost:5173/auth`
+4. Giá trị `redirect_to` gửi từ frontend phải khớp allow-list ở trên.
 
 Gợi ý kiểm tra sau khi deploy:
 
 1. Gọi `GET /health` trên backend Render.
 2. Mở frontend Vercel, kiểm tra các request đi đúng domain backend.
 3. Nếu lỗi CORS, kiểm tra lại `FRONTEND_URL` trên Render có đúng URL production không.
+4. Nếu OAuth redirect sai, kiểm tra `SUPABASE_AUTH_REDIRECT_URL` trên Render và allow-list trong Supabase.
 
 ## API Endpoints
 
