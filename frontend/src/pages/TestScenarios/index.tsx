@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { TopBar } from '@/components/layout/TopBar';
 import * as api from '@/services/api';
 import type { TestcaseItem } from '@/services/api';
+import { useAppStore } from '@/store';
 
 // =============================================================================
 // Types
@@ -430,6 +430,8 @@ const ScenarioRow: React.FC<{ tc: TestcaseItem; idx: number; isLast: boolean; is
 // =============================================================================
 
 export const TestScenarios: React.FC = () => {
+  const { currentProjectId, notifyAgent2Started, notifyAgent2Completed, restoreAgent2Session } = useAppStore();
+
   const [sourceTaskId, setSourceTaskId] = useState<string | null>(null);
   const [agent2TaskId, setAgent2TaskId] = useState<string | null>(null);
   const [testcases, setTestcases] = useState<TestcaseItem[]>([]);
@@ -578,8 +580,9 @@ export const TestScenarios: React.FC = () => {
         }
 
         const task = await api.getTaskStatus(s2.taskId);
-        if (task?.testcases?.length) {
-          setTestcases(task.testcases);
+        if (task?.status === 'completed') {
+          restoreAgent2Session(s2.taskId, currentProjectId ?? '');
+          if (task?.testcases?.length) setTestcases(task.testcases);
         }
       }
     } catch { /* no session */ }
@@ -742,6 +745,7 @@ export const TestScenarios: React.FC = () => {
       const res = await api.generateTestcases({ task_id: selectedSourceTaskId });
       const newTaskId = res.task_id;
       setAgent2TaskId(newTaskId);
+      notifyAgent2Started(newTaskId, currentProjectId ?? '');
       setSavedInputSignature(manifest.signature);
       setSavedInputFlowKeys(manifest.flowKeys);
 
@@ -798,6 +802,7 @@ export const TestScenarios: React.FC = () => {
           });
         },
         onCompleted: async () => {
+          notifyAgent2Completed(currentProjectId ?? '');
           setRunning(false);
           setStatusBarText('');
           // Mark all remaining loading/pending sections as done
@@ -1213,9 +1218,7 @@ export const TestScenarios: React.FC = () => {
   // ============================================================
   return (
     <>
-      <TopBar userName="Agent 2 System" userRole="QA Logic Architect" />
-
-      <div className="pt-20 px-6 pb-6 min-h-screen flex flex-col overflow-hidden animate-fade-up">
+      <div className="px-6 py-4 flex flex-col h-full overflow-hidden animate-fade-up">
         {/* Header */}
         <div className="mb-6 flex justify-between items-end shrink-0">
           <div>

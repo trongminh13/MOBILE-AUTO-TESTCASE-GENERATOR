@@ -20,6 +20,8 @@ Logs are saved to `.ai-log/session.jsonl` and submitted automatically on `git pu
 
 ### 2. Setup (One-time)
 
+
+
 ```bash
 # Install git pre-push hook
 bash scripts/setup_hooks.sh
@@ -35,6 +37,8 @@ bash scripts/setup_hooks.sh
   - List of changed files
 
 PR description format:
+
+
 
 ```
 ## Summary
