@@ -62,7 +62,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setMode,
       toggleMode,
     }),
-    [mode, resolvedMode]
+    [mode, resolvedMode],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -75,4 +75,3 @@ export function useTheme() {
   }
   return context;
 }
-
