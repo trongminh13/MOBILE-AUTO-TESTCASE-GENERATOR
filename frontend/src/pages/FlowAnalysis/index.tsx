@@ -64,7 +64,11 @@ function makeNodeId(type: TreeNodeType, id: string) {
   return `${type}:${id}`;
 }
 
-function buildTree(projects: ProjectItem[], folders: FolderItem[], docs: DocumentItem[]): FlowTreeNode[] {
+function buildTree(
+  projects: ProjectItem[],
+  folders: FolderItem[],
+  docs: DocumentItem[],
+): FlowTreeNode[] {
   const folderByParent = new Map<string | null, FolderItem[]>();
   const docsByFolder = new Map<string | null, DocumentItem[]>();
 
@@ -143,23 +147,29 @@ function FlowDocTreeNode({
   const docId = data.document?.document_id;
   const isChecked = !!docId && selectedDocIds.includes(docId);
 
-  const icon = data.type === 'project'
-    ? 'workspaces'
-    : data.type === 'folder'
-      ? (node.isOpen ? 'folder_open' : 'folder')
-      : 'description';
+  const icon =
+    data.type === 'project'
+      ? 'workspaces'
+      : data.type === 'folder'
+        ? node.isOpen
+          ? 'folder_open'
+          : 'folder'
+        : 'description';
 
-  const iconClass = data.type === 'project'
-    ? 'text-indigo-600'
-    : data.type === 'folder'
-      ? 'text-amber-600'
-      : 'text-primary';
+  const iconClass =
+    data.type === 'project'
+      ? 'text-indigo-600'
+      : data.type === 'folder'
+        ? 'text-amber-600'
+        : 'text-primary';
 
   return (
     <div
       style={style}
       className={`grid grid-cols-[16px_18px_1fr] items-center gap-2 h-full rounded-lg px-2 text-xs border transition-colors cursor-pointer select-none ${
-        node.isSelected ? 'bg-primary/10 border-primary/30' : 'border-transparent hover:bg-surface-container'
+        node.isSelected
+          ? 'bg-primary/10 border-primary/30'
+          : 'border-transparent hover:bg-surface-container'
       }`}
     >
       {!isFile ? (
@@ -171,7 +181,9 @@ function FlowDocTreeNode({
             node.toggle();
           }}
         >
-          <span className={`material-symbols-outlined text-sm transition-transform duration-200 ${node.isOpen ? 'rotate-0' : '-rotate-90'}`}>
+          <span
+            className={`material-symbols-outlined text-sm transition-transform duration-200 ${node.isOpen ? 'rotate-0' : '-rotate-90'}`}
+          >
             expand_more
           </span>
         </button>
@@ -243,19 +255,19 @@ export const FlowAnalysis: React.FC = () => {
   const [treeHeight, setTreeHeight] = useState(460);
   const scopedDocuments = useMemo(
     () => documents.filter((d) => !currentProjectId || d.project_id === currentProjectId),
-    [documents, currentProjectId]
+    [documents, currentProjectId],
   );
   const scopedProjects = useMemo(
     () => projects.filter((p) => !currentProjectId || p.project_id === currentProjectId),
-    [projects, currentProjectId]
+    [projects, currentProjectId],
   );
   const scopedFolders = useMemo(
     () => folders.filter((f) => !currentProjectId || f.project_id === currentProjectId),
-    [folders, currentProjectId]
+    [folders, currentProjectId],
   );
   const treeData = useMemo(
     () => buildTree(scopedProjects, scopedFolders, scopedDocuments),
-    [scopedProjects, scopedFolders, scopedDocuments]
+    [scopedProjects, scopedFolders, scopedDocuments],
   );
 
   // Update elapsed time every second while streaming
@@ -264,47 +276,57 @@ export const FlowAnalysis: React.FC = () => {
       setElapsed(0);
       return;
     }
-    
+
     const interval = setInterval(() => {
       setElapsed(Math.floor((Date.now() - sseStartTime) / 1000));
     }, 1000);
-    
+
     return () => clearInterval(interval);
   }, [sseActive, sseStartTime]);
 
   // Load documents and session state on mount
   useEffect(() => {
     fetchTree();
-    
-    // Load session state
-    api.getSessionState('flow_analysis').then((session) => {
-      if (session) {
-        console.log('[FlowAnalysis] Loaded session state:', session);
 
-        if (session.metadata?.projectId) {
-          setCurrentProject(session.metadata.projectId);
+    // Load session state
+    api
+      .getSessionState('flow_analysis')
+      .then((session) => {
+        if (session) {
+          console.log('[FlowAnalysis] Loaded session state:', session);
+
+          if (session.metadata?.projectId) {
+            setCurrentProject(session.metadata.projectId);
+          }
+
+          // Auto-select documents from session
+          if (session.selectedDocIds && session.selectedDocIds.length > 0) {
+            setSelectedDocIds(session.selectedDocIds);
+          }
+
+          // Fetch task result if taskId exists
+          if (session.taskId) {
+            const projectId = session.metadata?.projectId as string | undefined;
+            api
+              .getTaskStatus(session.taskId)
+              .then((task) => {
+                if (task && task.result && task.status === 'completed') {
+                  restoreAgent1Session(
+                    task.result as unknown as Record<string, unknown>,
+                    task.task_id,
+                    projectId ?? '',
+                  );
+                }
+              })
+              .catch(() => {
+                /* Task not found, will clear session */
+              });
+          }
         }
-        
-        // Auto-select documents from session
-        if (session.selectedDocIds && session.selectedDocIds.length > 0) {
-          setSelectedDocIds(session.selectedDocIds);
-        }
-        
-        // Fetch task result if taskId exists
-        if (session.taskId) {
-          const projectId = session.metadata?.projectId as string | undefined;
-          api.getTaskStatus(session.taskId).then((task) => {
-            if (task && task.result && task.status === 'completed') {
-              restoreAgent1Session(
-                task.result as unknown as Record<string, unknown>,
-                task.task_id,
-                projectId ?? '',
-              );
-            }
-          }).catch(() => { /* Task not found, will clear session */ });
-        }
-      }
-    }).catch(() => { /* No session state, continue with empty state */ });
+      })
+      .catch(() => {
+        /* No session state, continue with empty state */
+      });
   }, []);
 
   useEffect(() => {
@@ -330,20 +352,20 @@ export const FlowAnalysis: React.FC = () => {
       featureCount?: number;
     };
     const flows = r.flows ?? [];
-    
+
     // Debug: log flows to see source values
     if (flows.length > 0) {
       console.log('[FlowAnalysis] Parsed flows:', {
         count: flows.length,
         featureCount: r.featureCount,
-        sampleFlows: flows.slice(0, 3).map(f => ({
+        sampleFlows: flows.slice(0, 3).map((f) => ({
           flowName: f.flowName,
           source: f.source,
           stepsCount: f.steps.length,
         })),
       });
     }
-    
+
     return flows;
   })();
 
@@ -351,15 +373,15 @@ export const FlowAnalysis: React.FC = () => {
   useEffect(() => {
     if (taskResult && selectedDocIds.length > 0) {
       // Check if all selected docs still exist
-      const existingDocIds = scopedDocuments.map(d => d.document_id);
-      const missingDocs = selectedDocIds.filter(id => !existingDocIds.includes(id));
-      
+      const existingDocIds = scopedDocuments.map((d) => d.document_id);
+      const missingDocs = selectedDocIds.filter((id) => !existingDocIds.includes(id));
+
       if (missingDocs.length > 0) {
         console.log('[FlowAnalysis] Clearing session: missing docs', missingDocs);
-        setSelectedDocIds(prev => prev.filter(id => existingDocIds.includes(id)));
-        
+        setSelectedDocIds((prev) => prev.filter((id) => existingDocIds.includes(id)));
+
         // If no docs left, clear everything
-        const remainingDocs = selectedDocIds.filter(id => existingDocIds.includes(id));
+        const remainingDocs = selectedDocIds.filter((id) => existingDocIds.includes(id));
         if (remainingDocs.length === 0) {
           clearTaskState();
           api.deleteSessionState('flow_analysis').catch(() => {});
@@ -400,17 +422,19 @@ export const FlowAnalysis: React.FC = () => {
 
   const toggleDocSelection = (docId: string) => {
     setSelectedDocIds((prev) =>
-      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId],
     );
   };
 
   // ---- Error classification ----
 
-  const getErrorInfo = (error: string | null): { message: string; icon: string; color: string; canRetry: boolean } => {
+  const getErrorInfo = (
+    error: string | null,
+  ): { message: string; icon: string; color: string; canRetry: boolean } => {
     if (!error) return { message: '', icon: 'error', color: 'text-error', canRetry: false };
-    
+
     const lowerError = error.toLowerCase();
-    
+
     // Document errors
     if (lowerError.includes('document not found') || lowerError.includes('not found')) {
       return {
@@ -420,9 +444,13 @@ export const FlowAnalysis: React.FC = () => {
         canRetry: true,
       };
     }
-    
+
     // Agent processing errors
-    if (lowerError.includes('agent server error') || lowerError.includes('400') || lowerError.includes('500')) {
+    if (
+      lowerError.includes('agent server error') ||
+      lowerError.includes('400') ||
+      lowerError.includes('500')
+    ) {
       return {
         message: `Lỗi xử lý AI: ${error.split(':')[2] || error}`,
         icon: 'smart_toy_off',
@@ -430,19 +458,24 @@ export const FlowAnalysis: React.FC = () => {
         canRetry: true,
       };
     }
-    
+
     // Empty result
     if (lowerError.includes('empty result') || lowerError.includes('no flows')) {
       return {
-        message: 'Agent không trích xuất được luồng nào từ tài liệu. Kiểm tra lại nội dung tài liệu.',
+        message:
+          'Agent không trích xuất được luồng nào từ tài liệu. Kiểm tra lại nội dung tài liệu.',
         icon: 'search_off',
         color: 'text-warning',
         canRetry: false,
       };
     }
-    
+
     // Network/timeout
-    if (lowerError.includes('network') || lowerError.includes('timeout') || lowerError.includes('connection')) {
+    if (
+      lowerError.includes('network') ||
+      lowerError.includes('timeout') ||
+      lowerError.includes('connection')
+    ) {
       return {
         message: 'Kết nối bị gián đoạn. Vui lòng kiểm tra mạng và thử lại.',
         icon: 'wifi_off',
@@ -450,7 +483,7 @@ export const FlowAnalysis: React.FC = () => {
         canRetry: true,
       };
     }
-    
+
     // Generic error
     return {
       message: error,
@@ -463,7 +496,7 @@ export const FlowAnalysis: React.FC = () => {
   // ---- Selected flows ----
 
   const currentFlows = selectedFeature
-    ? flowGroups.find((g) => g.featureName === selectedFeature)?.flows ?? []
+    ? (flowGroups.find((g) => g.featureName === selectedFeature)?.flows ?? [])
     : [];
 
   // =============================================================================
@@ -530,7 +563,9 @@ export const FlowAnalysis: React.FC = () => {
               <div className="h-full rounded-xl border border-outline-variant/20 bg-surface-container-lowest overflow-hidden">
                 {documentsLoading ? (
                   <div className="h-full flex items-center justify-center text-on-surface-variant text-xs">
-                    <span className="material-symbols-outlined animate-spin mr-2">progress_activity</span>
+                    <span className="material-symbols-outlined animate-spin mr-2">
+                      progress_activity
+                    </span>
                     Đang tải docs tree...
                   </div>
                 ) : treeData.length === 0 ? (
@@ -600,16 +635,21 @@ export const FlowAnalysis: React.FC = () => {
                         variant="ghost"
                         onClick={() => setSelectedFeature(group.featureName)}
                         className={`flex items-center text-left w-full py-1.5 px-3 rounded-lg text-xs font-medium transition-all mb-1
-                          ${isActive
-                            ? 'bg-primary/10 text-primary font-bold'
-                            : 'text-on-surface hover:bg-surface-container-highest'
+                          ${
+                            isActive
+                              ? 'bg-primary/10 text-primary font-bold'
+                              : 'text-on-surface hover:bg-surface-container-highest'
                           }`}
                       >
-                        <span className={`material-symbols-outlined text-sm mr-2 ${isActive ? 'text-primary' : 'text-on-surface-variant opacity-60'}`}>
+                        <span
+                          className={`material-symbols-outlined text-sm mr-2 ${isActive ? 'text-primary' : 'text-on-surface-variant opacity-60'}`}
+                        >
                           folder_open
                         </span>
                         {group.featureName}
-                        <span className={`ml-auto text-[9px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-primary/20' : 'bg-surface-container-highest'}`}>
+                        <span
+                          className={`ml-auto text-[9px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-primary/20' : 'bg-surface-container-highest'}`}
+                        >
                           {group.flows.length}
                         </span>
                       </Button>
@@ -631,7 +671,9 @@ export const FlowAnalysis: React.FC = () => {
                     {selectedFeature || 'Chọn nhóm tính năng'}
                   </h2>
                   <span className="text-[10px] text-on-surface-variant uppercase tracking-widest">
-                    {selectedFeature ? `${currentFlows.length} luồng` : 'Luồng người dùng đã trích xuất'}
+                    {selectedFeature
+                      ? `${currentFlows.length} luồng`
+                      : 'Luồng người dùng đã trích xuất'}
                   </span>
                 </div>
               </div>
@@ -643,38 +685,49 @@ export const FlowAnalysis: React.FC = () => {
               {!taskResult && !sseActive && (
                 <div className="h-full flex flex-col items-center justify-center opacity-40">
                   <span className="material-symbols-outlined text-6xl mb-4">account_tree</span>
-                  <p className="text-sm font-medium">Chọn tài liệu và chạy Agent 1 để trích xuất luồng.</p>
+                  <p className="text-sm font-medium">
+                    Chọn tài liệu và chạy Agent 1 để trích xuất luồng.
+                  </p>
                 </div>
               )}
 
               {/* Running */}
               {sseActive && (
                 <div className="h-full flex flex-col items-center justify-center">
-                  <span className="material-symbols-outlined text-5xl mb-4 animate-spin text-primary">progress_activity</span>
+                  <span className="material-symbols-outlined text-5xl mb-4 animate-spin text-primary">
+                    progress_activity
+                  </span>
                   <p className="text-sm font-bold text-on-surface mb-2">
-                    Agent 1 đang phân tích {selectedDocIds.length > 1 ? `${selectedDocIds.length} tài liệu` : ''}...
+                    Agent 1 đang phân tích{' '}
+                    {selectedDocIds.length > 1 ? `${selectedDocIds.length} tài liệu` : ''}...
                   </p>
-                  
+
                   {/* Progress indicators */}
                   <div className="flex items-center gap-6 mb-4">
                     <div className="flex flex-col items-center">
-                      <span className="text-2xl font-bold text-primary font-mono">{sseTokenCount}</span>
-                      <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">tokens</span>
+                      <span className="text-2xl font-bold text-primary font-mono">
+                        {sseTokenCount}
+                      </span>
+                      <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">
+                        tokens
+                      </span>
                     </div>
                     <div className="flex flex-col items-center">
                       <span className="text-2xl font-bold text-tertiary font-mono">{elapsed}s</span>
-                      <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">elapsed</span>
+                      <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">
+                        elapsed
+                      </span>
                     </div>
                   </div>
 
                   {/* Progress bar animation */}
                   <div className="w-full max-w-md mb-4">
                     <div className="h-1.5 bg-surface-container-highest rounded-full overflow-hidden">
-                      <div 
+                      <div
                         className="h-full bg-gradient-to-r from-primary to-tertiary rounded-full transition-all duration-500"
-                        style={{ 
+                        style={{
                           width: `${Math.min((sseTokenCount / 500) * 100, 95)}%`,
-                          animation: 'pulse 2s ease-in-out infinite'
+                          animation: 'pulse 2s ease-in-out infinite',
                         }}
                       />
                     </div>
@@ -688,7 +741,9 @@ export const FlowAnalysis: React.FC = () => {
                     </summary>
                     <div className="mt-2 bg-[#1E1E1E] rounded-xl p-3 font-mono text-[10px] text-primary-fixed-dim/80 max-h-32 overflow-y-auto">
                       {sseLogs.slice(-20).map((log, i) => (
-                        <div key={i} className="mb-0.5 truncate">{log}</div>
+                        <div key={i} className="mb-0.5 truncate">
+                          {log}
+                        </div>
                       ))}
                     </div>
                   </details>
@@ -696,29 +751,35 @@ export const FlowAnalysis: React.FC = () => {
               )}
 
               {/* Error */}
-              {taskError && !sseActive && (() => {
-                const errorInfo = getErrorInfo(taskError);
-                return (
-                  <div className="h-full flex flex-col items-center justify-center">
-                    <span className={`material-symbols-outlined text-5xl mb-3 ${errorInfo.color}`}>
-                      {errorInfo.icon}
-                    </span>
-                    <p className={`text-sm font-bold ${errorInfo.color} mb-4 text-center max-w-md`}>
-                      {errorInfo.message}
-                    </p>
-                    {errorInfo.canRetry && (
-                      <Button
-                        variant="primary"
-                        onClick={handleRunAgent1}
-                        className="px-4 py-2 text-xs"
+              {taskError &&
+                !sseActive &&
+                (() => {
+                  const errorInfo = getErrorInfo(taskError);
+                  return (
+                    <div className="h-full flex flex-col items-center justify-center">
+                      <span
+                        className={`material-symbols-outlined text-5xl mb-3 ${errorInfo.color}`}
                       >
-                        <span className="material-symbols-outlined text-base">refresh</span>
-                        Thử lại
-                      </Button>
-                    )}
-                  </div>
-                );
-              })()}
+                        {errorInfo.icon}
+                      </span>
+                      <p
+                        className={`text-sm font-bold ${errorInfo.color} mb-4 text-center max-w-md`}
+                      >
+                        {errorInfo.message}
+                      </p>
+                      {errorInfo.canRetry && (
+                        <Button
+                          variant="primary"
+                          onClick={handleRunAgent1}
+                          className="px-4 py-2 text-xs"
+                        >
+                          <span className="material-symbols-outlined text-base">refresh</span>
+                          Thử lại
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })()}
 
               {/* Flows grid */}
               {selectedFeature && currentFlows.length > 0 && !sseActive && (
@@ -730,8 +791,12 @@ export const FlowAnalysis: React.FC = () => {
                     >
                       <div className="px-4 py-3 bg-surface border-b border-outline-variant/10 flex justify-between items-center">
                         <div className="flex items-center gap-2">
-                          <span className="material-symbols-outlined text-base text-primary">flag</span>
-                          <h3 className="text-sm font-bold text-on-surface truncate">{flow.flowName}</h3>
+                          <span className="material-symbols-outlined text-base text-primary">
+                            flag
+                          </span>
+                          <h3 className="text-sm font-bold text-on-surface truncate">
+                            {flow.flowName}
+                          </h3>
                         </div>
                         <span className="text-[9px] px-1.5 py-0.5 bg-surface-container-highest rounded text-on-surface-variant font-mono uppercase font-bold tracking-widest opacity-0 group-hover:opacity-100 transition-opacity">
                           {flow.steps.length} steps
@@ -773,7 +838,9 @@ export const FlowAnalysis: React.FC = () => {
               {/* Completed but no flows */}
               {taskStatus === 'completed' && parsedFlows.length === 0 && !sseActive && (
                 <div className="h-full flex flex-col items-center justify-center opacity-40">
-                  <span className="material-symbols-outlined text-4xl mb-3 text-on-surface-variant">hourglass_empty</span>
+                  <span className="material-symbols-outlined text-4xl mb-3 text-on-surface-variant">
+                    hourglass_empty
+                  </span>
                   <p className="text-sm font-medium">Không tìm thấy luồng nào trong tài liệu.</p>
                 </div>
               )}
