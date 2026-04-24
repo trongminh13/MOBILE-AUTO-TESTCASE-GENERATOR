@@ -41,7 +41,7 @@ interface AppState {
   taskError: string | null;
 
   // --- Pipeline context ---
-  taskProjectId: string | null;          // project ID khi task chạy
+  taskProjectId: string | null; // project ID khi task chạy
   activeAgentType: 'agent1' | 'agent2' | 'agent3' | null;
   agent1Result: Record<string, unknown> | null; // kết quả Agent 1 riêng, không bị ghi đè bởi Agent 2
 
@@ -86,7 +86,11 @@ interface AppState {
   setCurrentTaskId: (taskId: string | null) => void;
   fetchTaskResult: (taskId: string) => Promise<void>;
   clearTaskState: () => void;
-  restoreAgent1Session: (result: Record<string, unknown>, taskId: string, projectId: string) => void;
+  restoreAgent1Session: (
+    result: Record<string, unknown>,
+    taskId: string,
+    projectId: string,
+  ) => void;
   restoreAgent2Session: (taskId: string, projectId: string) => void;
   restoreAgent3Session: (taskId: string, projectId: string) => void;
 
@@ -182,7 +186,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   removeProject: (projectId) =>
     set((state) => {
       const folderIds = new Set(
-        state.folders.filter((f) => f.project_id === projectId).map((f) => f.folder_id)
+        state.folders.filter((f) => f.project_id === projectId).map((f) => f.folder_id),
       );
       const removedDocIds = state.documents
         .filter((d) => d.project_id === projectId || (d.folder_id && folderIds.has(d.folder_id)))
@@ -225,9 +229,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const descendants = new Set<string>();
       const collect = (targetId: string) => {
         descendants.add(targetId);
-        state.folders
-          .filter((f) => f.parent_id === targetId)
-          .forEach((f) => collect(f.folder_id));
+        state.folders.filter((f) => f.parent_id === targetId).forEach((f) => collect(f.folder_id));
       };
       collect(folderId);
 
@@ -274,9 +276,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         documents: state.documents.filter((d) => d.document_id !== documentId),
         docMgmtPreviewCache: nextPreviewCache,
         docMgmtSelectedNodeId:
-          state.docMgmtSelectedNodeId === `file:${documentId}`
-            ? null
-            : state.docMgmtSelectedNodeId,
+          state.docMgmtSelectedNodeId === `file:${documentId}` ? null : state.docMgmtSelectedNodeId,
         docMgmtSelectedDocId:
           state.docMgmtSelectedDocId === documentId ? null : state.docMgmtSelectedDocId,
       };
@@ -306,7 +306,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (current === id) return;
 
     // Dừng SSE nếu đang chạy
-    if (sseAbort) { sseAbort.abort(); sseAbort = null; }
+    if (sseAbort) {
+      sseAbort.abort();
+      sseAbort = null;
+    }
 
     // Xóa session state phía backend (fire-and-forget)
     api.deleteSessionState('flow_analysis').catch(() => {});
@@ -500,7 +503,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const task = await api.getTaskStatus(taskId);
       if (task.result) {
-        set({ taskResult: task.result as unknown as Record<string, unknown>, taskStatus: task.status });
+        set({
+          taskResult: task.result as unknown as Record<string, unknown>,
+          taskStatus: task.status,
+        });
       }
     } catch {
       // silent
