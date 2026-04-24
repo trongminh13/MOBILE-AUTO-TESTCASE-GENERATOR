@@ -33,7 +33,9 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
       `}
     >
       {/* Header */}
-      <div className={`flex items-center border-b border-outline-variant/20 shrink-0 ${collapsed ? 'justify-center h-12' : 'justify-between px-3 h-12'}`}>
+      <div
+        className={`flex items-center border-b border-outline-variant/20 shrink-0 ${collapsed ? 'justify-center h-12' : 'justify-between px-3 h-12'}`}
+      >
         {!collapsed && (
           <span className="text-[10px] font-bold font-headline text-on-surface-variant uppercase tracking-widest">
             Dự án
@@ -64,7 +66,9 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
               >
                 <div
                   className={`w-2.5 h-2.5 rounded-full ${dotColor} transition-all ${
-                    isActive ? 'scale-125 ring-2 ring-primary/30 ring-offset-1 ring-offset-surface-container-lowest' : 'opacity-60'
+                    isActive
+                      ? 'scale-125 ring-2 ring-primary/30 ring-offset-1 ring-offset-surface-container-lowest'
+                      : 'opacity-60'
                   }`}
                 />
               </div>
@@ -77,9 +81,11 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
               onClick={() => onSelectProject(project.id)}
               className={`
                 flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors
-                ${isActive
-                  ? 'bg-surface-container-high text-on-surface text-xs font-semibold'
-                  : 'text-on-surface-variant text-xs hover:bg-surface-container hover:text-on-surface'}
+                ${
+                  isActive
+                    ? 'bg-surface-container-high text-on-surface text-xs font-semibold'
+                    : 'text-on-surface-variant text-xs hover:bg-surface-container hover:text-on-surface'
+                }
               `}
             >
               <div className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
