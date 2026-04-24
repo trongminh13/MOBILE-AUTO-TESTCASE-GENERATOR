@@ -88,10 +88,7 @@ export interface TreeResponse {
 
 // --- Tasks / Workflows ---
 
-export type TaskType =
-  | 'extract-flows'
-  | 'generate-testcases'
-  | 'generate-automation';
+export type TaskType = 'extract-flows' | 'generate-testcases' | 'generate-automation';
 
 export type TaskStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
@@ -333,9 +330,7 @@ export async function requestPasswordReset(payload: {
   await api.post('/auth/reset-password', payload);
 }
 
-export async function updatePassword(payload: {
-  password: string;
-}): Promise<void> {
+export async function updatePassword(payload: { password: string }): Promise<void> {
   await api.post('/auth/update-password', payload);
 }
 
@@ -348,18 +343,16 @@ export async function updatePassword(payload: {
 export async function uploadDocument(
   file: File,
   projectId: string,
-  folderId?: string
+  folderId?: string,
 ): Promise<UploadDocumentResponse> {
   const formData = new FormData();
   formData.append('file', file);
   formData.append('project_id', projectId);
   if (folderId) formData.append('folder_id', folderId);
 
-  const { data } = await api.post<UploadDocumentResponse>(
-    '/documents/upload',
-    formData,
-    { headers: { 'Content-Type': 'multipart/form-data' } }
-  );
+  const { data } = await api.post<UploadDocumentResponse>('/documents/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
   return data;
 }
 
@@ -367,9 +360,11 @@ export async function uploadDocument(
  * List all documents with pagination.
  * GET /api/v1/documents
  */
-export async function listDocuments(
-  params?: { limit?: number; offset?: number; projectId?: string }
-): Promise<ListDocumentsResponse> {
+export async function listDocuments(params?: {
+  limit?: number;
+  offset?: number;
+  projectId?: string;
+}): Promise<ListDocumentsResponse> {
   const { data } = await api.get<ListDocumentsResponse>('/documents', {
     params: {
       limit: params?.limit ?? 50,
@@ -384,11 +379,9 @@ export async function listDocuments(
  * Get a single document by ID.
  * GET /api/v1/documents/:id
  */
-export async function getDocument(
-  documentId: string
-): Promise<DocumentItem> {
+export async function getDocument(documentId: string): Promise<DocumentItem> {
   const { data } = await api.get<{ status: string; data: DocumentItem }>(
-    `/documents/${documentId}`
+    `/documents/${documentId}`,
   );
   return data.data;
 }
@@ -403,22 +396,22 @@ export async function deleteDocument(documentId: string): Promise<void> {
 
 export async function renameDocument(
   documentId: string,
-  fileName: string
+  fileName: string,
 ): Promise<{ status: string; data: DocumentItem }> {
   const { data } = await api.patch<{ status: string; data: DocumentItem }>(
     `/documents/${documentId}`,
-    { file_name: fileName }
+    { file_name: fileName },
   );
   return data;
 }
 
 export async function moveDocument(
   documentId: string,
-  payload: { project_id?: string; folder_id?: string | null }
+  payload: { project_id?: string; folder_id?: string | null },
 ): Promise<{ status: string; data: DocumentItem }> {
   const { data } = await api.patch<{ status: string; data: DocumentItem }>(
     `/documents/${documentId}/move`,
-    payload
+    payload,
   );
   return data;
 }
@@ -437,11 +430,11 @@ export async function createProject(name: string): Promise<{ status: string; dat
 
 export async function renameProject(
   projectId: string,
-  name: string
+  name: string,
 ): Promise<{ status: string; data: ProjectItem }> {
   const { data } = await api.patch<{ status: string; data: ProjectItem }>(
     `/projects/${projectId}`,
-    { name }
+    { name },
   );
   return data;
 }
@@ -468,22 +461,21 @@ export async function createFolder(payload: {
 
 export async function renameFolder(
   folderId: string,
-  name: string
+  name: string,
 ): Promise<{ status: string; data: FolderItem }> {
-  const { data } = await api.patch<{ status: string; data: FolderItem }>(
-    `/folders/${folderId}`,
-    { name }
-  );
+  const { data } = await api.patch<{ status: string; data: FolderItem }>(`/folders/${folderId}`, {
+    name,
+  });
   return data;
 }
 
 export async function moveFolder(
   folderId: string,
-  payload: { project_id?: string; parent_id?: string | null; sort_order?: number }
+  payload: { project_id?: string; parent_id?: string | null; sort_order?: number },
 ): Promise<{ status: string; data: FolderItem }> {
   const { data } = await api.patch<{ status: string; data: FolderItem }>(
     `/folders/${folderId}/move`,
-    payload
+    payload,
   );
   return data;
 }
@@ -521,21 +513,13 @@ export interface DocumentContentResponse {
  * Get a signed URL to preview/download a document file.
  * GET /api/v1/documents/:id/preview
  */
-export async function getDocumentPreview(
-  documentId: string
-): Promise<DocumentPreviewResponse> {
-  const { data } = await api.get<DocumentPreviewResponse>(
-    `/documents/${documentId}/preview`
-  );
+export async function getDocumentPreview(documentId: string): Promise<DocumentPreviewResponse> {
+  const { data } = await api.get<DocumentPreviewResponse>(`/documents/${documentId}/preview`);
   return data;
 }
 
-export async function getDocumentContent(
-  documentId: string
-): Promise<DocumentContentResponse> {
-  const { data } = await api.get<DocumentContentResponse>(
-    `/documents/${documentId}/content`
-  );
+export async function getDocumentContent(documentId: string): Promise<DocumentContentResponse> {
+  const { data } = await api.get<DocumentContentResponse>(`/documents/${documentId}/content`);
   return data;
 }
 
@@ -546,13 +530,8 @@ export async function getDocumentContent(
  * Returns immediately; listen to SSE for progress.
  * POST /api/v1/workflows/extract-flows
  */
-export async function extractFlows(
-  payload: ExtractFlowsRequest
-): Promise<ExtractFlowsResponse> {
-  const { data } = await api.post<ExtractFlowsResponse>(
-    '/workflows/extract-flows',
-    payload
-  );
+export async function extractFlows(payload: ExtractFlowsRequest): Promise<ExtractFlowsResponse> {
+  const { data } = await api.post<ExtractFlowsResponse>('/workflows/extract-flows', payload);
   return data;
 }
 
@@ -561,12 +540,9 @@ export async function extractFlows(
  * POST /api/v1/workflows/resolve-unknowns
  */
 export async function resolveUnknowns(
-  payload: ResolveUnknownsRequest
+  payload: ResolveUnknownsRequest,
 ): Promise<ResolveUnknownsResponse> {
-  const { data } = await api.post<ResolveUnknownsResponse>(
-    '/workflows/resolve-unknowns',
-    payload
-  );
+  const { data } = await api.post<ResolveUnknownsResponse>('/workflows/resolve-unknowns', payload);
   return data;
 }
 
@@ -577,11 +553,11 @@ export async function resolveUnknowns(
  * POST /api/v1/workflows/generate-testcases
  */
 export async function generateTestcases(
-  payload: GenerateTestcasesRequest
+  payload: GenerateTestcasesRequest,
 ): Promise<GenerateTestcasesResponse> {
   const { data } = await api.post<GenerateTestcasesResponse>(
     '/workflows/generate-testcases',
-    payload
+    payload,
   );
   return data;
 }
@@ -593,11 +569,11 @@ export async function generateTestcases(
  * POST /api/v1/workflows/generate-automation
  */
 export async function generateAutomation(
-  payload: GenerateAutomationRequest
+  payload: GenerateAutomationRequest,
 ): Promise<GenerateAutomationResponse> {
   const { data } = await api.post<GenerateAutomationResponse>(
     '/workflows/generate-automation',
-    payload
+    payload,
   );
   return data;
 }
@@ -609,9 +585,7 @@ export async function generateAutomation(
  * GET /api/v1/workflows/tasks/:task_id
  */
 export async function getTaskStatus(taskId: string): Promise<TaskItem> {
-  const { data } = await api.get<{ status: string; data: TaskItem }>(
-    `/workflows/tasks/${taskId}`
-  );
+  const { data } = await api.get<{ status: string; data: TaskItem }>(`/workflows/tasks/${taskId}`);
   return data.data;
 }
 
@@ -634,7 +608,7 @@ export async function listWorkflowTasks(params?: {
         limit: params?.limit ?? 50,
         document_id: params?.documentId,
       },
-    }
+    },
   );
   return data.data;
 }
@@ -645,7 +619,7 @@ export async function listWorkflowTasks(params?: {
  */
 export async function getLatestTask(documentId: string): Promise<TaskItem | null> {
   const { data } = await api.get<{ status: string; data: TaskItem | null }>(
-    `/workflows/latest/${documentId}`
+    `/workflows/latest/${documentId}`,
   );
   return data.data;
 }
@@ -689,7 +663,7 @@ export function subscribeTaskSSE(
     onPartial?: (event: SSEPartialEvent) => void;
     onCompleted?: (event: SSECompletedEvent) => void;
     onError?: (event: SSEErrorEvent) => void;
-  }
+  },
 ): AbortController {
   const es = createTaskEventSource(taskId);
   const ctrl = new AbortController();
@@ -773,14 +747,21 @@ export function subscribeTaskSSE(
       }
 
       isTerminal = true;
-      handlers.onError?.({ event: 'error', data: { message: 'SSE connection closed unexpectedly' } });
+      handlers.onError?.({
+        event: 'error',
+        data: { message: 'SSE connection closed unexpectedly' },
+      });
     }
   };
 
-  ctrl.signal.addEventListener('abort', () => {
-    isAborted = true;
-    es.close();
-  }, { once: true });
+  ctrl.signal.addEventListener(
+    'abort',
+    () => {
+      isAborted = true;
+      es.close();
+    },
+    { once: true },
+  );
 
   return ctrl;
 }
@@ -799,7 +780,7 @@ export async function pollTaskStatus(
     intervalMs?: number;
     timeoutMs?: number;
     terminalStates?: TaskStatus[];
-  }
+  },
 ): Promise<TaskItem> {
   const interval = options?.intervalMs ?? 3_000;
   const timeout = options?.timeoutMs ?? 5 * 60 * 1_000; // 5 min default
@@ -838,19 +819,18 @@ api.interceptors.request.use(async (config) => {
 api.interceptors.response.use(
   (res) => res,
   (error) => {
-    const message =
-      error.response?.data?.message ?? error.message ?? 'Unknown error';
+    const message = error.response?.data?.message ?? error.message ?? 'Unknown error';
     console.error('[API Error]', message, error.response?.status);
-    
+
     if (error.response?.status === 401) {
       clearStoredAuthSession();
       if (window.location.pathname !== '/auth') {
         window.location.href = '/auth';
       }
     }
-    
+
     return Promise.reject(error);
-  }
+  },
 );
 
 export default api;
@@ -891,11 +871,11 @@ export async function saveSessionState(
     selectedDocIds: string[];
     taskId?: string;
     metadata?: Record<string, any>;
-  }
+  },
 ): Promise<SessionState> {
   const { data: response } = await api.post<{ status: string; data: SessionState }>(
     `/sessions/${page}`,
-    data
+    data,
   );
   return response.data;
 }
@@ -906,7 +886,7 @@ export async function saveSessionState(
  */
 export async function getSessionState(page: string): Promise<SessionState | null> {
   const { data: response } = await api.get<{ status: string; data: SessionState | null }>(
-    `/sessions/${page}`
+    `/sessions/${page}`,
   );
   return response.data;
 }
