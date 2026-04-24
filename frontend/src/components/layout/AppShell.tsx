@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useTheme } from '@/theme';
 import { ProjectPanel } from './ProjectPanel';
 import { WorkflowStepper } from './WorkflowStepper';
@@ -15,6 +17,14 @@ import { YamlExport } from '@/pages/YamlExport';
 // ---------------------------------------------------------------------------
 function AppTopBar() {
   const { resolvedMode, toggleMode } = useTheme();
+  const { signOut } = useAuthStore();
+  const navigate = useNavigate();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/auth');
+  };
+
   return (
     <header className="h-14 shrink-0 z-40 border-b border-outline-variant/20 bg-surface/80 backdrop-blur-xl flex items-center justify-between px-6">
       <div className="flex items-center gap-3">
@@ -56,6 +66,13 @@ function AppTopBar() {
         </button>
         <button className="w-8 h-8 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors">
           <span className="material-symbols-outlined text-[18px]">notifications</span>
+        </button>
+        <button
+          onClick={handleSignOut}
+          title="Đăng xuất"
+          className="w-8 h-8 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-red-500 transition-colors"
+        >
+          <span className="material-symbols-outlined text-[18px]">logout</span>
         </button>
         <div className="w-px h-5 bg-outline-variant/30" />
         <div className="flex items-center gap-2">
