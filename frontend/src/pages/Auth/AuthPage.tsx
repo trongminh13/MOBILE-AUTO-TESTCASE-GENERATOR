@@ -30,8 +30,8 @@ const MatrixRain = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let width = canvas.width = canvas.parentElement?.offsetWidth || window.innerWidth;
-    let height = canvas.height = canvas.parentElement?.offsetHeight || window.innerHeight;
+    let width = (canvas.width = canvas.parentElement?.offsetWidth || window.innerWidth);
+    let height = (canvas.height = canvas.parentElement?.offsetHeight || window.innerHeight);
 
     const columns = Math.floor(width / 20);
     const drops: number[] = [];
@@ -75,7 +75,12 @@ const MatrixRain = () => {
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="absolute inset-0 h-full w-full pointer-events-none opacity-80" />;
+  return (
+    <canvas
+      ref={canvasRef}
+      className="absolute inset-0 h-full w-full pointer-events-none opacity-80"
+    />
+  );
 };
 
 const getFriendlyAuthError = (err: any, fallback: string) => {
@@ -123,15 +128,36 @@ export function AuthPage() {
 
   const HERO_MESSAGES = [
     {
-      title: <>Elevate your <br /> <span className="bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">quality assurance</span></>,
+      title: (
+        <>
+          Elevate your <br />{' '}
+          <span className="bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">
+            quality assurance
+          </span>
+        </>
+      ),
       desc: 'Join the platform that helps enterprise teams build robust automation flows and ensure unparalleled software quality.',
     },
     {
-      title: <>Accelerate your <br /> <span className="bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">AI innovation</span></>,
+      title: (
+        <>
+          Accelerate your <br />{' '}
+          <span className="bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">
+            AI innovation
+          </span>
+        </>
+      ),
       desc: 'Join the ecosystem designed for engineers to deploy high-performance models and scale intelligent workflows with ease.',
     },
     {
-      title: <>Master your <br /> <span className="bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">automation architecture</span></>,
+      title: (
+        <>
+          Master your <br />{' '}
+          <span className="bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">
+            automation architecture
+          </span>
+        </>
+      ),
       desc: 'Empower your team with tools that transform complex backend logic into seamless, production-ready automation flows.',
     },
   ];
@@ -311,7 +337,11 @@ export function AuthPage() {
       <div className="flex-1 flex flex-col justify-center px-4 sm:px-6 lg:flex-none lg:w-1/2 xl:w-5/12 bg-slate-950 z-10 shadow-2xl relative border-r border-white/5">
         <MatrixRain />
         <div className="mx-auto w-full max-w-sm lg:w-96 py-12 relative z-10">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+          >
             <div className="flex items-center gap-2 mb-8">
               <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
                 <span className="text-white font-bold text-xl">A</span>
@@ -444,7 +474,9 @@ export function AuthPage() {
                           <div className="w-full border-t border-slate-200 dark:border-slate-800" />
                         </div>
                         <div className="relative flex justify-center text-sm font-medium leading-6">
-                          <span className="bg-white dark:bg-slate-900 px-6 text-slate-500">Company details (optional)</span>
+                          <span className="bg-white dark:bg-slate-900 px-6 text-slate-500">
+                            Company details (optional)
+                          </span>
                         </div>
                       </div>
 
@@ -498,7 +530,11 @@ export function AuthPage() {
                   </div>
                 )}
 
-                <Button type="submit" className="w-full h-11 text-base font-medium" disabled={loading}>
+                <Button
+                  type="submit"
+                  className="w-full h-11 text-base font-medium"
+                  disabled={loading}
+                >
                   {loading ? 'Processing...' : mode === 'signin' ? 'Sign in' : 'Create account'}
                 </Button>
               </form>
@@ -520,7 +556,11 @@ export function AuthPage() {
                     {error}
                   </div>
                 )}
-                <Button type="submit" className="w-full h-11 text-base font-medium" disabled={loading}>
+                <Button
+                  type="submit"
+                  className="w-full h-11 text-base font-medium"
+                  disabled={loading}
+                >
                   {loading ? 'Sending...' : 'Send reset link'}
                 </Button>
                 <Button
@@ -573,7 +613,11 @@ export function AuthPage() {
                     {error}
                   </div>
                 )}
-                <Button type="submit" className="w-full h-11 text-base font-medium" disabled={loading}>
+                <Button
+                  type="submit"
+                  className="w-full h-11 text-base font-medium"
+                  disabled={loading}
+                >
                   {loading ? 'Updating...' : 'Update password'}
                 </Button>
                 <Button
@@ -598,7 +642,12 @@ export function AuthPage() {
                   </div>
                 </div>
                 <div className="mt-6 grid grid-cols-2 gap-4">
-                  <Button variant="outline" className="w-full h-11" onClick={() => handleSocialAuth('google')} disabled={loading}>
+                  <Button
+                    variant="outline"
+                    className="w-full h-11"
+                    onClick={() => handleSocialAuth('google')}
+                    disabled={loading}
+                  >
                     <svg className="h-5 w-5 mr-2" viewBox="0 0 24 24">
                       <path
                         d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -619,7 +668,12 @@ export function AuthPage() {
                     </svg>
                     Google
                   </Button>
-                  <Button variant="outline" className="w-full h-11" onClick={() => handleSocialAuth('github')} disabled={loading}>
+                  <Button
+                    variant="outline"
+                    className="w-full h-11"
+                    onClick={() => handleSocialAuth('github')}
+                    disabled={loading}
+                  >
                     <Github className="h-5 w-5 mr-2" />
                     GitHub
                   </Button>
@@ -652,7 +706,9 @@ export function AuthPage() {
               <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-white tracking-tight mb-6 leading-tight">
                 {HERO_MESSAGES[heroIndex].title}
               </h1>
-              <p className="mt-4 text-xl text-slate-300 max-w-lg leading-relaxed">{HERO_MESSAGES[heroIndex].desc}</p>
+              <p className="mt-4 text-xl text-slate-300 max-w-lg leading-relaxed">
+                {HERO_MESSAGES[heroIndex].desc}
+              </p>
             </motion.div>
           </AnimatePresence>
         </div>
