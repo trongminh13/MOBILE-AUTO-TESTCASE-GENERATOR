@@ -19,9 +19,13 @@ function AppTopBar() {
     <header className="h-14 shrink-0 z-40 border-b border-outline-variant/20 bg-surface/80 backdrop-blur-xl flex items-center justify-between px-6">
       <div className="flex items-center gap-3">
         <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center">
-          <span className="material-symbols-outlined text-[16px] text-on-primary">auto_awesome</span>
+          <span className="material-symbols-outlined text-[16px] text-on-primary">
+            auto_awesome
+          </span>
         </div>
-        <span className="font-headline font-bold text-sm text-on-surface">Mobile Test Generation</span>
+        <span className="font-headline font-bold text-sm text-on-surface">
+          Mobile Test Generation
+        </span>
         <span className="text-[10px] font-label text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full border border-outline-variant/30">
           v1.2.4
         </span>
@@ -62,7 +66,11 @@ function AppTopBar() {
             </p>
           </div>
           <div className="w-8 h-8 rounded-full border border-outline-variant/20 overflow-hidden">
-            <img src="https://i.pravatar.cc/150?img=11" alt="avatar" className="w-full h-full object-cover" />
+            <img
+              src="https://i.pravatar.cc/150?img=11"
+              alt="avatar"
+              className="w-full h-full object-cover"
+            />
           </div>
         </div>
       </div>
@@ -132,9 +140,9 @@ function CreateProjectDialog({
 // ---------------------------------------------------------------------------
 const STEP_COMPONENTS: Record<StepId, React.ComponentType> = {
   documents: DocumentManagement,
-  flows:     FlowAnalysis,
+  flows: FlowAnalysis,
   scenarios: TestScenarios,
-  export:    YamlExport,
+  export: YamlExport,
 };
 
 // ---------------------------------------------------------------------------
@@ -180,14 +188,16 @@ export const AppShell: React.FC = () => {
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0">
           <div className="flex-1 overflow-hidden">
-            {(Object.entries(STEP_COMPONENTS) as [StepId, React.ComponentType][]).map(([id, Component]) => (
-              <div
-                key={id}
-                className={workflow.activeStep === id ? 'flex flex-col h-full' : 'hidden'}
-              >
-                <Component />
-              </div>
-            ))}
+            {(Object.entries(STEP_COMPONENTS) as [StepId, React.ComponentType][]).map(
+              ([id, Component]) => (
+                <div
+                  key={id}
+                  className={workflow.activeStep === id ? 'flex flex-col h-full' : 'hidden'}
+                >
+                  <Component />
+                </div>
+              ),
+            )}
           </div>
 
           <WorkflowStepper
