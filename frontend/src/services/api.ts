@@ -136,8 +136,8 @@ export interface TestcaseItem {
 // --- Agent 1: Extract Flows ---
 
 export interface ExtractFlowsRequest {
-  document_id?: string; // Deprecated: use document_ids
-  document_ids?: string[]; // Array of document IDs to process
+  project_id: string;
+  document_ids: string[];
   prompt_profile?: string;
 }
 
@@ -623,7 +623,7 @@ export async function listWorkflowTasks(params?: {
   type?: TaskType;
   status?: TaskStatus;
   limit?: number;
-  documentId?: string;
+  projectId?: string;
 }): Promise<WorkflowTaskSummary[]> {
   const { data } = await api.get<{ status: string; data: WorkflowTaskSummary[] }>(
     '/workflows/tasks',
@@ -632,7 +632,7 @@ export async function listWorkflowTasks(params?: {
         type: params?.type,
         status: params?.status,
         limit: params?.limit ?? 50,
-        document_id: params?.documentId,
+        project_id: params?.projectId,
       },
     }
   );

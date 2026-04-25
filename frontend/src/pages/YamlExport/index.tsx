@@ -144,7 +144,7 @@ function YamlLine({ line }: { line: string }) {
 // =============================================================================
 
 export const YamlExport: React.FC = () => {
-  const { currentProjectId, restoreAgent2Session, restoreAgent3Session } = useAppStore();
+  const { currentProjectId, restoreAgent2Session, restoreAgent3Session, taskStatus, activeAgentType } = useAppStore();
 
   const [agent3TaskId, setAgent3TaskId] = useState<string | null>(null);
   const [agent2Testcases, setAgent2Testcases] = useState<TestcaseItem[]>([]);
@@ -184,11 +184,18 @@ export const YamlExport: React.FC = () => {
     return () => { sseCtrl.current?.abort(); };
   }, []);
 
+  // ── Auto-reload source task options when Agent 2 completes ────────────────
+  useEffect(() => {
+    if (activeAgentType === 'agent2' && taskStatus === 'completed') {
+      loadSourceTaskOptions([], null);
+    }
+  }, [activeAgentType, taskStatus, currentProjectId]);
+
   // ── Load source task options (Agent 2 completed tasks) ────────────────────
   const loadSourceTaskOptions = async (candidateIds: string[], preferredTaskId?: string | null) => {
     setSourceTaskLoading(true);
     try {
-      const listed = await api.listWorkflowTasks({ type: 'generate-testcases', status: 'completed', limit: 100 });
+      const listed = await api.listWorkflowTasks({ type: 'generate-testcases', status: 'completed', limit: 100, projectId: currentProjectId ?? undefined });
       const options: SourceTaskOption[] = listed
         .map((task) => {
           const scenarios = (task.result as { scenarios?: unknown[] } | null)?.scenarios ?? [];

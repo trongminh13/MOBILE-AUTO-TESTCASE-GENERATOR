@@ -37,18 +37,17 @@ class WorkflowService {
    * @param {string} data.promptProfile - Prompt profile to use
    * @returns {Promise<Object>} Task record
    */
-  async extractFlows({ documentIds, promptProfile }) {
+  async extractFlows({ projectId, documentIds, promptProfile }) {
     const task = await Task.create({
       id: uuidv4(),
-      documentId: documentIds[0], // Store first doc for reference
-      documentIds: documentIds, // Store all docs
+      projectId,
       type: "extract-flows",
       status: "pending",
       promptProfile,
     });
 
     // Trigger agent asynchronously (don't await)
-    this._runAgent1Extraction(task).catch((error) => {
+    this._runAgent1Extraction(task, documentIds).catch((error) => {
       console.error("[WorkflowService] Agent 1 extraction failed:", error);
     });
 
@@ -107,7 +106,7 @@ class WorkflowService {
 
     const task = await Task.create({
       id: uuidv4(),
-      documentId: sourceTask.documentId,
+      projectId: sourceTask.projectId,
       type: "generate-testcases",
       status: "pending",
     });
@@ -138,7 +137,7 @@ class WorkflowService {
 
     const task = await Task.create({
       id: uuidv4(),
-      documentId: sourceTask.documentId,
+      projectId: sourceTask.projectId,
       type: "generate-automation",
       status: "pending",
     });
@@ -185,16 +184,15 @@ class WorkflowService {
    * @param {string} documentId
    * @returns {Promise<Object|null>} Latest completed task
    */
-  async getLatestCompletedTask(documentId) {
-    return Task.findLatestByDocument(documentId, "completed");
+  async getLatestCompletedTask(projectId, type) {
+    return Task.findLatestByProject(projectId, type, "completed");
   }
 
   /**
    * Internal: Run Agent 1 extraction
    * @private
    */
-  async _runAgent1Extraction(task) {
-    const documentIds = task.documentIds || [task.documentId];
+  async _runAgent1Extraction(task, documentIds) {
 
     // Download and concatenate all documents
     let rawText = "";
@@ -465,6 +463,7 @@ class WorkflowService {
                     const partialTcs = data.new_scenarios.map((s) => ({
                       id: uuidv4(),
                       taskId: task.id,
+                      projectId: task.projectId,
                       featureName: s.feature_name || "Unknown",
                       flowName: s.flow_name || "Unknown",
                       scenarioData: s,
@@ -530,6 +529,7 @@ class WorkflowService {
             const testcasesToCreate = remainingScenarios.map(scenario => ({
               id: uuidv4(),
               taskId: task.id,
+              projectId: task.projectId,
               featureName: scenario.feature_name || featureName,
               flowName: scenario.flow_name || scenario.name || 'Unnamed Scenario',
               scenarioData: scenario,
@@ -648,6 +648,7 @@ class WorkflowService {
                     const partialYamls = data.new_files.map((f) => ({
                       id: uuidv4(),
                       taskId: task.id,
+                      projectId: task.projectId,
                       featureName: f.filename.replace(/\.yaml$/, ""),
                       flowName: "automation",
                       automationYaml: f.content,
@@ -686,6 +687,7 @@ class WorkflowService {
             const automationsToCreate = remaining.map((f) => ({
               id: uuidv4(),
               taskId: task.id,
+              projectId: task.projectId,
               featureName: f.filename.replace(/\.yaml$/, ""),
               flowName: "automation",
               automationYaml: f.content,

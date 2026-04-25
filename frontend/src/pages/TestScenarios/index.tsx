@@ -430,7 +430,7 @@ const ScenarioRow: React.FC<{ tc: TestcaseItem; idx: number; isLast: boolean; is
 // =============================================================================
 
 export const TestScenarios: React.FC = () => {
-  const { currentProjectId, notifyAgent2Started, notifyAgent2Completed, restoreAgent2Session } = useAppStore();
+  const { currentProjectId, notifyAgent2Started, notifyAgent2Completed, restoreAgent2Session, taskStatus, activeAgentType } = useAppStore();
 
   const [sourceTaskId, setSourceTaskId] = useState<string | null>(null);
   const [agent2TaskId, setAgent2TaskId] = useState<string | null>(null);
@@ -490,6 +490,13 @@ export const TestScenarios: React.FC = () => {
     return () => { sseCtrl.current?.abort(); };
   }, []);
 
+  // Reload source task options when Agent 1 completes or project changes
+  useEffect(() => {
+    if (activeAgentType === 'agent1' && taskStatus === 'completed') {
+      loadSourceTaskOptions([], null);
+    }
+  }, [activeAgentType, taskStatus, currentProjectId]);
+
   const loadSourceTaskOptions = async (candidateIds: string[], preferredTaskId?: string | null) => {
     setSourceTaskLoading(true);
     try {
@@ -497,6 +504,7 @@ export const TestScenarios: React.FC = () => {
         type: 'extract-flows',
         status: 'completed',
         limit: 100,
+        projectId: currentProjectId ?? undefined,
       });
       const options: SourceTaskOption[] = listed
         .map((task) => {

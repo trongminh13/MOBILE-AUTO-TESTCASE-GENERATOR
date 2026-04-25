@@ -9,16 +9,17 @@ class WorkflowController {
    */
   async extractFlows(req, res, next) {
     try {
-      const { document_ids, prompt_profile } = req.body;
+      const { project_id, document_ids, prompt_profile } = req.body;
 
+      if (!project_id) {
+        return res.status(400).json({ status: 'error', message: 'project_id is required' });
+      }
       if (!document_ids || !Array.isArray(document_ids) || document_ids.length === 0) {
-        return res.status(400).json({
-          status: 'error',
-          message: 'document_ids array is required',
-        });
+        return res.status(400).json({ status: 'error', message: 'document_ids array is required' });
       }
 
       const task = await WorkflowService.extractFlows({
+        projectId: project_id,
         documentIds: document_ids,
         promptProfile: prompt_profile,
       });
@@ -261,12 +262,12 @@ class WorkflowController {
    */
   async listTasks(req, res, next) {
     try {
-      const { type, status, limit, document_id } = req.query;
+      const { type, status, limit, project_id } = req.query;
       const parsedLimit = Number.isFinite(Number(limit)) ? Number(limit) : 50;
       const tasks = await WorkflowService.listTasks({
         type: type || undefined,
         status: status || undefined,
-        documentId: document_id || undefined,
+        projectId: project_id || undefined,
         limit: parsedLimit,
       });
 

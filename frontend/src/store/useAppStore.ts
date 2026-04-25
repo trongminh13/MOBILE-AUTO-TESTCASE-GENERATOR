@@ -70,7 +70,7 @@ interface AppState {
   setCurrentDocument: (id: string | null) => void;
 
   // --- Actions: Workflows ---
-  runExtractFlows: (documentIds: string[]) => Promise<void>;
+  runExtractFlows: (projectId: string, documentIds: string[]) => Promise<void>;
   runGenerateTestcases: (sourceTaskId: string) => Promise<void>;
   runGenerateAutomation: (sourceTaskId: string) => Promise<void>;
   resolveUnknowns: (resolutions: UnknownResolution[]) => Promise<void>;
@@ -340,9 +340,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   // --- Workflow: Agent 1 ---
 
-  runExtractFlows: async (documentIds: string[]) => {
-    const projectId = get().currentProjectId;
-    const res = await api.extractFlows({ document_ids: documentIds });
+  runExtractFlows: async (projectId: string, documentIds: string[]) => {
+    const res = await api.extractFlows({ project_id: projectId, document_ids: documentIds });
 
     try {
       await api.saveSessionState('flow_analysis', {
@@ -361,7 +360,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       currentTaskId: res.task_id,
       taskStatus: res.status,
-      taskProjectId: projectId,
+      taskProjectId: projectId || get().currentProjectId,
       activeAgentType: 'agent1',
       agent1Result: null, // clear kết quả Agent 1 cũ
       sseLogs: [],

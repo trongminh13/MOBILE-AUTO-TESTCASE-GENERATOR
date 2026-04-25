@@ -7,6 +7,7 @@ const config = {
   // Supabase
   SUPABASE_URL: process.env.SUPABASE_URL,
   SUPABASE_SERVICE_KEY: process.env.SUPABASE_SERVICE_KEY,
+  SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
   SUPABASE_STORAGE_BUCKET: process.env.SUPABASE_STORAGE_BUCKET || 'documents',
   SUPABASE_AUTH_REDIRECT_URL: process.env.SUPABASE_AUTH_REDIRECT_URL || 'http://localhost:5173/auth',
 

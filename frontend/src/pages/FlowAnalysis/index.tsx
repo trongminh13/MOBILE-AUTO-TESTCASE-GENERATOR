@@ -388,7 +388,7 @@ export const FlowAnalysis: React.FC = () => {
     setRunning(true);
     setRunError(null);
     try {
-      await runExtractFlows(selectedDocIds);
+      await runExtractFlows(currentProjectId ?? '', selectedDocIds);
     } catch (e: unknown) {
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 1');
     } finally {
