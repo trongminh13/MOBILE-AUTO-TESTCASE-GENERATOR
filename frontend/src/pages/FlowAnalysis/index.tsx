@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tree, type NodeRendererProps } from 'react-arborist';
 import { Button } from '@/components/ui/Button';
+import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
 import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
@@ -231,6 +232,8 @@ export const FlowAnalysis: React.FC = () => {
     setCurrentProject,
     restoreAgent1Session,
     clearTaskState,
+    agent1ActiveTaskId,
+    setAgentActiveTask,
   } = useAppStore();
 
   const [selectedFeature, setSelectedFeature] = useState<string | null>(null);
@@ -241,6 +244,10 @@ export const FlowAnalysis: React.FC = () => {
   const [selectedTreeNodeId, setSelectedTreeNodeId] = useState<string | null>(null);
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const [treeHeight, setTreeHeight] = useState(460);
+
+  // History
+  const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const scopedDocuments = useMemo(
     () => documents.filter((d) => !currentProjectId || d.project_id === currentProjectId),
     [documents, currentProjectId]
@@ -272,25 +279,67 @@ export const FlowAnalysis: React.FC = () => {
     return () => clearInterval(interval);
   }, [sseActive, sseStartTime]);
 
+  const loadHistory = async (preferActiveId?: string | null) => {
+    setHistoryLoading(true);
+    try {
+      const tasks = await api.listWorkflowTasks({
+        type: 'extract-flows',
+        status: 'completed',
+        limit: 50,
+        projectId: currentProjectId ?? undefined,
+      });
+      const entries: HistoryEntry[] = tasks.map((t) => {
+        const flows = (t.result as { flows?: unknown[] } | null)?.flows ?? [];
+        return {
+          taskId: t.task_id,
+          createdAt: t.created_at,
+          outputCount: flows.length,
+          outputUnit: 'flows',
+        };
+      });
+      setHistoryEntries(entries);
+
+      // Set active task to preferActiveId or first entry if none set
+      const targetId = preferActiveId ?? (entries[0]?.taskId ?? null);
+      if (targetId && !agent1ActiveTaskId) {
+        setAgentActiveTask('agent1', targetId);
+      }
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleSelectHistory = async (taskId: string) => {
+    try {
+      const task = await api.getTaskStatus(taskId);
+      if (task?.result && task.status === 'completed') {
+        restoreAgent1Session(
+          task.result as unknown as Record<string, unknown>,
+          taskId,
+          currentProjectId ?? '',
+        );
+        await api.saveSessionState('flow_analysis', {
+          selectedDocIds,
+          taskId,
+          metadata: { projectId: currentProjectId ?? undefined, lastRunAt: task.updated_at },
+        }).catch(() => {});
+      }
+    } catch { /* silent */ }
+  };
+
   // Load documents and session state on mount
   useEffect(() => {
     fetchTree();
-    
-    // Load session state
-    api.getSessionState('flow_analysis').then((session) => {
-      if (session) {
-        console.log('[FlowAnalysis] Loaded session state:', session);
 
+    // Load session state
+    api.getSessionState('flow_analysis').then(async (session) => {
+      if (session) {
         if (session.metadata?.projectId) {
           setCurrentProject(session.metadata.projectId);
         }
-        
-        // Auto-select documents from session
         if (session.selectedDocIds && session.selectedDocIds.length > 0) {
           setSelectedDocIds(session.selectedDocIds);
         }
-        
-        // Fetch task result if taskId exists
         if (session.taskId) {
           const projectId = session.metadata?.projectId as string | undefined;
           api.getTaskStatus(session.taskId).then((task) => {
@@ -301,15 +350,25 @@ export const FlowAnalysis: React.FC = () => {
                 projectId ?? '',
               );
             }
-          }).catch(() => { /* Task not found, will clear session */ });
+          }).catch(() => {});
         }
       }
-    }).catch(() => { /* No session state, continue with empty state */ });
+      await loadHistory(session?.taskId ?? null);
+    }).catch(async () => {
+      await loadHistory(null);
+    });
   }, []);
 
   useEffect(() => {
     fetchDocuments(currentProjectId ?? undefined);
   }, [currentProjectId]);
+
+  // Reload history when a new Agent 1 run completes
+  useEffect(() => {
+    if (taskStatus === 'completed' && !sseActive && agent1ActiveTaskId) {
+      loadHistory(agent1ActiveTaskId);
+    }
+  }, [taskStatus, sseActive]);
 
   useEffect(() => {
     if (!treeContainerRef.current) return;
@@ -582,6 +641,26 @@ export const FlowAnalysis: React.FC = () => {
               </Button>
               {runError && <p className="text-[10px] text-error mt-1 text-center">{runError}</p>}
             </div>
+
+            {/* History panel */}
+            {(historyLoading || historyEntries.length > 0) && (
+              <>
+                <div className="px-4 py-2 bg-surface-container-low border-t border-outline-variant/20 shrink-0">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+                    Lịch sử
+                  </span>
+                </div>
+                <div className="overflow-y-auto custom-scrollbar shrink-0 max-h-40">
+                  <AgentHistoryPanel
+                    entries={historyEntries}
+                    activeTaskId={agent1ActiveTaskId}
+                    loading={historyLoading}
+                    onSelect={handleSelectHistory}
+                    emptyText="Chưa có lần chạy nào"
+                  />
+                </div>
+              </>
+            )}
 
             {/* Feature Tree */}
             {flowGroups.length > 0 && (

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '@/services/api';
 import type { TestcaseItem } from '@/services/api';
+import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
 import { useAppStore } from '@/store';
 
 // =============================================================================
@@ -49,30 +50,6 @@ interface FlowSection {
   stepCount?: number;
 }
 
-type InputDiffStatus = 'missing_input' | 'no_snapshot' | 'up_to_date' | 'changed';
-
-interface InputDiffResult {
-  status: InputDiffStatus;
-  added: string[];
-  removed: string[];
-}
-
-interface InputManifest {
-  sourceTaskId: string;
-  capturedAt: string;
-  flowCount: number;
-  featureCount: number;
-  flowKeys: string[];
-  signature: string;
-  flows: FlowSection[];
-}
-
-interface SourceTaskOption {
-  taskId: string;
-  updatedAt: string;
-  flowCount: number;
-  featureCount: number;
-}
 
 // =============================================================================
 // Helpers
@@ -110,31 +87,6 @@ function matchesTypeFilter(type: string, filter: TypeFilter): boolean {
 
 function toFlowKey(flow: FlowSection): string {
   return `${flow.featureName}|${flow.flowName}|${flow.stepCount ?? 0}`;
-}
-
-function buildInputSignature(flowKeys: string[]): string {
-  return flowKeys.slice().sort().join('||');
-}
-
-function computeInputDiff(
-  current: InputManifest | null,
-  previousSignature: string | null,
-  previousFlowKeys: string[]
-): InputDiffResult {
-  if (!current) return { status: 'missing_input', added: [], removed: [] };
-  if (!previousSignature) return { status: 'no_snapshot', added: [], removed: [] };
-  if (current.signature === previousSignature) return { status: 'up_to_date', added: [], removed: [] };
-
-  const prev = new Set(previousFlowKeys);
-  const curr = new Set(current.flowKeys);
-  const added = current.flowKeys.filter((k) => !prev.has(k));
-  const removed = previousFlowKeys.filter((k) => !curr.has(k));
-  return { status: 'changed', added, removed };
-}
-
-function formatDiffKey(key: string): string {
-  const [featureName, flowName] = key.split('|');
-  return `${featureName} > ${flowName}`;
 }
 
 /** Build Feature → Flow tree from testcases */
@@ -430,9 +382,18 @@ const ScenarioRow: React.FC<{ tc: TestcaseItem; idx: number; isLast: boolean; is
 // =============================================================================
 
 export const TestScenarios: React.FC = () => {
-  const { currentProjectId, notifyAgent2Started, notifyAgent2Completed, restoreAgent2Session, taskStatus, activeAgentType } = useAppStore();
+  const {
+    currentProjectId,
+    notifyAgent2Started,
+    notifyAgent2Completed,
+    restoreAgent2Session,
+    taskStatus,
+    activeAgentType,
+    agent1ActiveTaskId,
+    agent2ActiveTaskId,
+    setAgentActiveTask,
+  } = useAppStore();
 
-  const [sourceTaskId, setSourceTaskId] = useState<string | null>(null);
   const [agent2TaskId, setAgent2TaskId] = useState<string | null>(null);
   const [testcases, setTestcases] = useState<TestcaseItem[]>([]);
 
@@ -443,16 +404,9 @@ export const TestScenarios: React.FC = () => {
   const [startTime, setStartTime] = useState<number | null>(null);
   const sseCtrl = useRef<AbortController | null>(null);
 
-  // Stale detection: true khi agent 2 results thuộc về agent 1 run CŨ
-  const [staleWarning, setStaleWarning] = useState(false);
-  const [inputManifest, setInputManifest] = useState<InputManifest | null>(null);
-  const [savedInputSignature, setSavedInputSignature] = useState<string | null>(null);
-  const [savedInputFlowKeys, setSavedInputFlowKeys] = useState<string[]>([]);
-  const [inputDiff, setInputDiff] = useState<InputDiffResult>({ status: 'missing_input', added: [], removed: [] });
-  const [inputReviewed, setInputReviewed] = useState(false);
-  const [sourceTaskOptions, setSourceTaskOptions] = useState<SourceTaskOption[]>([]);
-  const [selectedSourceTaskId, setSelectedSourceTaskId] = useState<string | null>(null);
-  const [sourceTaskLoading, setSourceTaskLoading] = useState(false);
+  // Agent 2 history
+  const [agent2History, setAgent2History] = useState<HistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   // Progressive reveal state
   const [sourceFlows, setSourceFlows] = useState<FlowSection[]>([]);
@@ -466,12 +420,7 @@ export const TestScenarios: React.FC = () => {
   const [selectedFeature, setSelectedFeature] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
 
-  const canRunAgent2 =
-    !!selectedSourceTaskId &&
-    !!inputManifest &&
-    inputManifest.sourceTaskId === selectedSourceTaskId &&
-    !running &&
-    (inputDiff.status !== 'changed' || inputReviewed);
+  const canRunAgent2 = !!agent1ActiveTaskId && !running;
 
   // ============================================================
   // Elapsed timer
@@ -483,132 +432,75 @@ export const TestScenarios: React.FC = () => {
   }, [running, startTime]);
 
   // ============================================================
+  // Load Agent 2 history for current project
+  // ============================================================
+  const loadAgent2History = async () => {
+    setHistoryLoading(true);
+    try {
+      const tasks = await api.listWorkflowTasks({
+        type: 'generate-testcases',
+        status: 'completed',
+        limit: 50,
+        projectId: currentProjectId ?? undefined,
+      });
+      setAgent2History(tasks.map((t) => ({
+        taskId: t.task_id,
+        createdAt: t.created_at,
+        outputCount: (t.result as { scenarios?: unknown[] } | null)?.scenarios?.length ?? 0,
+        outputUnit: 'scenarios',
+        sourceTaskId: (t.result as Record<string, unknown> | null)?.sourceTaskId as string | undefined,
+      })));
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleSelectHistory = async (taskId: string) => {
+    try {
+      const task = await api.getTaskStatus(taskId);
+      if (task?.status === 'completed') {
+        restoreAgent2Session(taskId, currentProjectId ?? '');
+        if (task.testcases?.length) setTestcases(task.testcases);
+        setAgent2TaskId(taskId);
+        await api.saveSessionState('test_scenarios', {
+          selectedDocIds: [],
+          taskId,
+          metadata: { lastRunAt: task.updated_at },
+        }).catch(() => {});
+      }
+    } catch { /* silent */ }
+  };
+
+  // ============================================================
   // Load sessions on mount
   // ============================================================
   useEffect(() => {
-    loadSessions();
+    const init = async () => {
+      try {
+        const s2 = await api.getSessionState('test_scenarios');
+        if (s2?.taskId) {
+          setAgent2TaskId(s2.taskId);
+          const task = await api.getTaskStatus(s2.taskId);
+          if (task?.status === 'completed') {
+            restoreAgent2Session(s2.taskId, currentProjectId ?? '');
+            if (task.testcases?.length) setTestcases(task.testcases);
+          }
+        }
+      } catch { /* no session */ }
+      await loadAgent2History();
+    };
+    init();
     return () => { sseCtrl.current?.abort(); };
   }, []);
 
-  // Reload source task options when Agent 1 completes or project changes
+  // Reload Agent 2 history when a run completes
   useEffect(() => {
-    if (activeAgentType === 'agent1' && taskStatus === 'completed') {
-      loadSourceTaskOptions([], null);
+    if (activeAgentType === 'agent2' && taskStatus === 'completed') {
+      loadAgent2History();
     }
-  }, [activeAgentType, taskStatus, currentProjectId]);
+  }, [activeAgentType, taskStatus]);
 
-  const loadSourceTaskOptions = async (candidateIds: string[], preferredTaskId?: string | null) => {
-    setSourceTaskLoading(true);
-    try {
-      const listed = await api.listWorkflowTasks({
-        type: 'extract-flows',
-        status: 'completed',
-        limit: 100,
-        projectId: currentProjectId ?? undefined,
-      });
-      const options: SourceTaskOption[] = listed
-        .map((task) => {
-          const flows = (task.result as { flows?: { source?: string }[] } | null)?.flows ?? [];
-          if (!flows.length) return null;
-          const featureCount = new Set(flows.map((f) => (f.source ?? '').split('>')[0]?.trim() || 'Khác')).size;
-          return {
-            taskId: task.task_id,
-            updatedAt: task.updated_at,
-            flowCount: flows.length,
-            featureCount,
-          };
-        })
-        .filter((v): v is SourceTaskOption => !!v);
-
-      // Fallback candidates from session/history in case backend list is empty or partial.
-      if (options.length === 0) {
-        const uniqueIds = Array.from(new Set(candidateIds.filter(Boolean)));
-        for (const id of uniqueIds) {
-          try {
-            const task = await api.getTaskStatus(id);
-            if (task.type !== 'extract-flows' || task.status !== 'completed') continue;
-            const flows = (task.result as { flows?: { source?: string }[] } | null)?.flows ?? [];
-            if (flows.length === 0) continue;
-            const featureCount = new Set(flows.map((f) => (f.source ?? '').split('>')[0]?.trim() || 'Khác')).size;
-            options.push({
-              taskId: id,
-              updatedAt: task.updated_at,
-              flowCount: flows.length,
-              featureCount,
-            });
-          } catch {
-            // ignore invalid candidate id
-          }
-        }
-      }
-
-      options.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-      setSourceTaskOptions(options);
-
-      const selected =
-        (preferredTaskId && options.find((o) => o.taskId === preferredTaskId)?.taskId) ||
-        options[0]?.taskId ||
-        null;
-      setSelectedSourceTaskId(selected);
-      setSourceTaskId(selected);
-      if (!selected) {
-        setInputManifest(null);
-      }
-    } finally {
-      setSourceTaskLoading(false);
-    }
-  };
-
-  const loadSessions = async () => {
-    let currentSourceTaskId: string | null = null;
-    let previousSelectedSourceTaskId: string | null = null;
-    let inputTaskHistory: string[] = [];
-
-    try {
-      const s1 = await api.getSessionState('flow_analysis');
-      if (s1?.taskId) {
-        setSourceTaskId(s1.taskId);
-        currentSourceTaskId = s1.taskId;
-      }
-    } catch { /* no session */ }
-
-    try {
-      const s2 = await api.getSessionState('test_scenarios');
-      if (s2?.taskId) {
-        setAgent2TaskId(s2.taskId);
-        setSavedInputSignature(s2.metadata?.inputSignature ?? null);
-        setSavedInputFlowKeys(Array.isArray(s2.metadata?.inputFlowKeys) ? s2.metadata.inputFlowKeys : []);
-        previousSelectedSourceTaskId = s2.metadata?.selectedSourceTaskId ?? s2.metadata?.sourceTaskId ?? null;
-        inputTaskHistory = Array.isArray(s2.metadata?.inputTaskHistory) ? s2.metadata.inputTaskHistory : [];
-
-        // Stale check: agent 2 results được generate từ agent 1 run khác
-        const savedSourceId = s2.metadata?.sourceTaskId;
-        if (savedSourceId && currentSourceTaskId && savedSourceId !== currentSourceTaskId) {
-          setStaleWarning(true);
-        }
-
-        const task = await api.getTaskStatus(s2.taskId);
-        if (task?.status === 'completed') {
-          restoreAgent2Session(s2.taskId, currentProjectId ?? '');
-          if (task?.testcases?.length) setTestcases(task.testcases);
-        }
-      }
-    } catch { /* no session */ }
-
-    const candidates = [
-      currentSourceTaskId,
-      previousSelectedSourceTaskId,
-      ...inputTaskHistory,
-    ].filter((v): v is string => !!v);
-    await loadSourceTaskOptions(candidates, previousSelectedSourceTaskId || currentSourceTaskId);
-
-    if (!candidates.length) {
-      setInputManifest(null);
-      setInputDiff({ status: 'missing_input', added: [], removed: [] });
-    }
-  };
-
-  // Fetch flows from source task (agent 1 result) to pre-populate section list
+  // Fetch flows from Agent 1 active task to pre-populate progressive reveal section list
   const fetchSourceFlows = async (sourceId: string, options?: { forRun?: boolean }) => {
     try {
       const task = await api.getTaskStatus(sourceId);
@@ -620,40 +512,23 @@ export const TestScenarios: React.FC = () => {
         stepCount: Array.isArray((f as any).steps) ? (f as any).steps.length : 0,
       }));
       setSourceFlows(sections);
-      sourceFlowsRef.current = sections; // keep ref in sync for stale-closure access
+      sourceFlowsRef.current = sections;
 
       if (options?.forRun) {
-        // Mark first flow as loading, rest as pending
         const statusMap = new Map<string, 'pending' | 'loading' | 'done'>();
         sections.forEach((s, i) => statusMap.set(s.flowName, i === 0 ? 'loading' : 'pending'));
         setSectionStatus(statusMap);
       }
-
-      const featureCount = new Set(sections.map((s) => s.featureName)).size;
-      const flowKeys = sections.map(toFlowKey);
-      const manifest: InputManifest = {
-        sourceTaskId: sourceId,
-        capturedAt: task?.updated_at ?? new Date().toISOString(),
-        flowCount: sections.length,
-        featureCount,
-        flowKeys,
-        signature: buildInputSignature(flowKeys),
-        flows: sections,
-      };
-      setInputManifest(manifest);
-      return manifest;
-    } catch { /* silent — progressive reveal degrades gracefully */ }
-    setInputManifest(null);
+      return sections;
+    } catch { /* silent */ }
+    setSourceFlows([]);
     return null;
   };
 
   useEffect(() => {
-    if (!selectedSourceTaskId) {
-      setInputManifest(null);
-      return;
-    }
-    void fetchSourceFlows(selectedSourceTaskId, { forRun: false });
-  }, [selectedSourceTaskId]);
+    if (!agent1ActiveTaskId) { setSourceFlows([]); return; }
+    void fetchSourceFlows(agent1ActiveTaskId, { forRun: false });
+  }, [agent1ActiveTaskId]);
 
   // ============================================================
   // Derived data
@@ -710,28 +585,14 @@ export const TestScenarios: React.FC = () => {
     return result;
   }, [testcases]);
 
-  useEffect(() => {
-    const nextDiff = computeInputDiff(inputManifest, savedInputSignature, savedInputFlowKeys);
-    setInputDiff(nextDiff);
-  }, [inputManifest, savedInputSignature, savedInputFlowKeys]);
-
-  useEffect(() => {
-    setInputReviewed(inputDiff.status !== 'changed');
-  }, [inputDiff.status]);
-
   // ============================================================
   // Run Agent 2
   // ============================================================
   const handleRunAgent2 = useCallback(async () => {
-    if (!selectedSourceTaskId) { setRunError('Cần chọn task Agent 1 làm input.'); return; }
-    if (inputDiff.status === 'changed' && !inputReviewed) {
-      setRunError('Input của Agent 2 đã thay đổi. Vui lòng review và xác nhận trước khi chạy.');
-      return;
-    }
+    if (!agent1ActiveTaskId) { setRunError('Cần chạy Agent 1 trước.'); return; }
     sseCtrl.current?.abort();
     setRunning(true);
     setRunError(null);
-    setStaleWarning(false);
     setSseLogs([]);
     setTestcases([]);
     setSelectedFlow(null);
@@ -742,34 +603,24 @@ export const TestScenarios: React.FC = () => {
     setStatusBarText('');
 
     try {
-      // Refresh and lock latest input manifest from Agent 1 before running Agent 2.
-      const manifest = await fetchSourceFlows(selectedSourceTaskId, { forRun: true });
-      if (!manifest || manifest.flowCount === 0) {
+      const sections = await fetchSourceFlows(agent1ActiveTaskId, { forRun: true });
+      if (!sections || sections.length === 0) {
         setRunning(false);
         setRunError('Không tìm thấy input flow từ Agent 1. Vui lòng chạy Agent 1 trước.');
         return;
       }
 
-      const res = await api.generateTestcases({ task_id: selectedSourceTaskId });
+      const res = await api.generateTestcases({ task_id: agent1ActiveTaskId });
       const newTaskId = res.task_id;
       setAgent2TaskId(newTaskId);
       notifyAgent2Started(newTaskId, currentProjectId ?? '');
-      setSavedInputSignature(manifest.signature);
-      setSavedInputFlowKeys(manifest.flowKeys);
 
       await api.saveSessionState('test_scenarios', {
         selectedDocIds: [],
         taskId: newTaskId,
         metadata: {
-          sourceTaskId: selectedSourceTaskId,
-          selectedSourceTaskId,
-          inputTaskHistory: Array.from(new Set([selectedSourceTaskId, ...sourceTaskOptions.map((o) => o.taskId)])),
+          sourceTaskId: agent1ActiveTaskId,
           lastRunAt: new Date().toISOString(),
-          inputSignature: manifest.signature,
-          inputFlowKeys: manifest.flowKeys,
-          flowCount: manifest.flowCount,
-          featureCount: manifest.featureCount,
-          inputCapturedAt: manifest.capturedAt,
         },
       }).catch(() => {});
 
@@ -810,22 +661,20 @@ export const TestScenarios: React.FC = () => {
           });
         },
         onCompleted: async () => {
-          notifyAgent2Completed(currentProjectId ?? '');
+          notifyAgent2Completed(currentProjectId ?? '', newTaskId);
+          setAgentActiveTask('agent2', newTaskId);
           setRunning(false);
           setStatusBarText('');
-          // Mark all remaining loading/pending sections as done
           setSectionStatus(prev => {
             const next = new Map(prev);
-            for (const [k, v] of next) {
-              if (v !== 'done') next.set(k, 'done');
-            }
+            for (const [k, v] of next) { if (v !== 'done') next.set(k, 'done'); }
             return next;
           });
-          // Final fetch to ensure state matches DB
           try {
             const task = await api.getTaskStatus(newTaskId);
             if (task?.testcases?.length) setTestcases(task.testcases);
           } catch { /* silent */ }
+          await loadAgent2History();
         },
         onError: (event) => {
           setRunning(false);
@@ -838,7 +687,7 @@ export const TestScenarios: React.FC = () => {
       setStatusBarText('');
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 2');
     }
-  }, [selectedSourceTaskId, sourceTaskOptions, inputDiff.status, inputReviewed]);
+  }, [agent1ActiveTaskId]);
 
   const handleSelectFlow = (featureName: string, flowName: string) => {
     setSelectedFeature(featureName);
@@ -909,107 +758,28 @@ export const TestScenarios: React.FC = () => {
     return (
       <div className="flex flex-col flex-1 overflow-hidden">
         {/* Control area */}
-        <div className="px-4 py-3 border-b border-outline-variant/20 shrink-0">
-          <div className="mb-3 rounded-xl border border-outline-variant/25 bg-surface-container-low p-3">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Input cho Agent 2</p>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                  inputDiff.status === 'up_to_date'
-                    ? 'bg-primary/15 text-primary'
-                    : inputDiff.status === 'changed'
-                      ? 'bg-warning/15 text-warning'
-                      : inputDiff.status === 'missing_input'
-                        ? 'bg-error/15 text-error'
-                        : 'bg-surface-container-highest text-on-surface-variant'
-                }`}
-              >
-                {inputDiff.status === 'up_to_date'
-                  ? 'Up-to-date'
-                  : inputDiff.status === 'changed'
-                    ? 'Input changed'
-                    : inputDiff.status === 'missing_input'
-                      ? 'Missing input'
-                      : 'No snapshot'}
-              </span>
-            </div>
-            <div className="mb-2">
-              <label className="block text-[9px] uppercase tracking-widest text-on-surface-variant mb-1">Task Agent 1</label>
-              <select
-                value={selectedSourceTaskId ?? ''}
-                onChange={(e) => {
-                  const next = e.target.value || null;
-                  setSelectedSourceTaskId(next);
-                  setSourceTaskId(next);
-                  setRunError(null);
-                }}
-                disabled={sourceTaskLoading || sourceTaskOptions.length === 0}
-                className="w-full rounded-lg border border-outline-variant/30 bg-surface-container-high px-2 py-1.5 text-[11px] text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 disabled:opacity-60"
-              >
-                {sourceTaskOptions.length === 0 && <option value="">Không có task khả dụng</option>}
-                {sourceTaskOptions.map((option) => (
-                  <option key={option.taskId} value={option.taskId}>
-                    {option.taskId.slice(0, 8)}... | {option.flowCount} flows | {new Date(option.updatedAt).toLocaleString('vi-VN')}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {inputManifest ? (
-              <>
-                <div className="grid grid-cols-2 gap-2 mb-2">
-                  <div className="rounded-lg bg-surface-container-high px-2 py-1">
-                    <p className="text-[9px] uppercase text-on-surface-variant">Features</p>
-                    <p className="text-xs font-bold text-on-surface">{inputManifest.featureCount}</p>
-                  </div>
-                  <div className="rounded-lg bg-surface-container-high px-2 py-1">
-                    <p className="text-[9px] uppercase text-on-surface-variant">Flows</p>
-                    <p className="text-xs font-bold text-on-surface">{inputManifest.flowCount}</p>
-                  </div>
-                </div>
-                <p className="text-[10px] text-on-surface-variant mb-1 truncate">sourceTaskId: {inputManifest.sourceTaskId}</p>
-                {inputDiff.status === 'changed' && (
-                  <div className="mt-2 rounded-lg border border-warning/30 bg-warning/10 px-2 py-1.5">
-                    <p className="text-[10px] text-warning font-semibold">
-                      +{inputDiff.added.length} mới / -{inputDiff.removed.length} bị xoá so với snapshot cũ
-                    </p>
-                    {(inputDiff.added[0] || inputDiff.removed[0]) && (
-                      <p className="text-[10px] text-warning/90 mt-1 truncate">
-                        Ví dụ: {formatDiffKey(inputDiff.added[0] || inputDiff.removed[0])}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </>
+        <div className="px-4 py-3 border-b border-outline-variant/20 shrink-0 space-y-2">
+          {/* Agent 1 active info */}
+          <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-2.5">
+            <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold mb-1">Input — Agent 1 đang active</p>
+            {agent1ActiveTaskId ? (
+              <div className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
+                <span className="text-[11px] font-mono text-on-surface truncate flex-1">
+                  {agent1ActiveTaskId.slice(0, 8)}...
+                </span>
+                <span className="text-[9px] text-primary font-bold shrink-0">
+                  {sourceFlows.length > 0 ? `${sourceFlows.length} flows` : ''}
+                </span>
+              </div>
             ) : (
-              <p className="text-[10px] text-on-surface-variant">Chưa có kết quả Agent 1 để dựng input manifest.</p>
+              <p className="text-[10px] text-warning flex items-center gap-1">
+                <span className="material-symbols-outlined text-[12px]">warning</span>
+                Chưa có kết quả Agent 1
+              </p>
             )}
           </div>
 
-          {staleWarning && (
-            <div className="mb-2 px-3 py-2 rounded-lg bg-warning/10 border border-warning/30 flex items-start gap-2">
-              <span className="material-symbols-outlined text-[14px] text-warning shrink-0 mt-0.5">warning</span>
-              <p className="text-[10px] text-warning leading-tight">
-                Dữ liệu nguồn đã thay đổi (file mới). Kết quả Agent 2 cũ đã bị xóa. Vui lòng chạy lại Agent 2.
-              </p>
-            </div>
-          )}
-          {!selectedSourceTaskId && (
-            <p className="text-[10px] text-warning flex items-center gap-1 mb-2">
-              <span className="material-symbols-outlined text-[12px]">warning</span>
-              Chưa có kết quả Agent 1
-            </p>
-          )}
-          {inputDiff.status === 'changed' && (
-            <label className="flex items-start gap-2 mb-2 text-[10px] text-on-surface-variant">
-              <input
-                type="checkbox"
-                checked={inputReviewed}
-                onChange={(e) => setInputReviewed(e.target.checked)}
-                className="mt-0.5 accent-primary"
-              />
-              Tôi đã review input mới của Agent 2 trước khi chạy.
-            </label>
-          )}
           <button
             onClick={handleRunAgent2}
             disabled={!canRunAgent2}
@@ -1022,8 +792,25 @@ export const TestScenarios: React.FC = () => {
             <span className="material-symbols-outlined text-sm">{testcases.length > 0 ? 'refresh' : 'smart_toy'}</span>
             {testcases.length > 0 ? 'Chạy lại Agent 2' : 'Chạy Agent 2'}
           </button>
-          {runError && <p className="text-[10px] text-error mt-2 leading-tight">{runError}</p>}
+          {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
         </div>
+
+        {/* Agent 2 History */}
+        {(historyLoading || agent2History.length > 0) && (
+          <div className="border-b border-outline-variant/20 shrink-0">
+            <div className="px-4 py-2 bg-surface-container-low">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Lịch sử</span>
+            </div>
+            <div className="max-h-40 overflow-y-auto custom-scrollbar">
+              <AgentHistoryPanel
+                entries={agent2History}
+                activeTaskId={agent2ActiveTaskId}
+                loading={historyLoading}
+                onSelect={handleSelectHistory}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Flat clickable flow list */}
         {doneFlows.length > 0 && (
@@ -1124,7 +911,7 @@ export const TestScenarios: React.FC = () => {
           <span className="material-symbols-outlined text-5xl mb-3 text-error">smart_toy_off</span>
           <p className="text-sm font-bold text-error mb-1">Agent 2 thất bại</p>
           <p className="text-xs text-on-surface-variant text-center max-w-sm mb-4">{runError}</p>
-          <button onClick={handleRunAgent2} disabled={!canRunAgent2}
+          <button onClick={handleRunAgent2} disabled={!agent1ActiveTaskId || running}
             className="px-4 py-2 bg-secondary text-white rounded-lg font-bold text-xs hover:opacity-90 flex items-center gap-2">
             <span className="material-symbols-outlined text-sm">refresh</span> Thử lại
           </button>
@@ -1137,7 +924,7 @@ export const TestScenarios: React.FC = () => {
         <div className="h-full flex flex-col items-center justify-center opacity-40">
           <span className="material-symbols-outlined text-6xl mb-4">checklist</span>
           <p className="text-sm font-medium text-center">
-            {selectedSourceTaskId ? 'Bấm "Chạy Agent 2" để tạo test scenarios.' : 'Cần chạy Agent 1 trước.'}
+            {agent1ActiveTaskId ? 'Bấm "Chạy Agent 2" để tạo test scenarios.' : 'Cần chạy Agent 1 trước.'}
           </p>
         </div>
       );

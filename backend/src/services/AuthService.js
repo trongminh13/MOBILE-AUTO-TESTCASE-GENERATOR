@@ -1,11 +1,14 @@
 const { createClient } = require('@supabase/supabase-js');
-const supabase = require('../config/database');
 const { ApiError } = require('../middleware/errorHandler');
 const {
   SUPABASE_AUTH_REDIRECT_URL,
   SUPABASE_URL,
-  SUPABASE_SERVICE_KEY,
+  SUPABASE_ANON_KEY,
 } = require('../config/environment');
+
+// Dedicated client for all user-facing auth operations (signup, signin, token validation).
+// Never used for DB/storage — keeps the service_role singleton in database.js uncontaminated.
+const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 class AuthService {
   async signUp(payload) {
@@ -16,7 +19,7 @@ class AuthService {
       throw new ApiError(400, 'Email and password are required');
     }
 
-    const { data, error } = await supabase.auth.signUp({
+    const { data, error } = await authClient.auth.signUp({
       email,
       password,
       options: {
@@ -47,7 +50,7 @@ class AuthService {
       throw new ApiError(400, 'Email and password are required');
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await authClient.auth.signInWithPassword({
       email,
       password,
     });
@@ -68,7 +71,7 @@ class AuthService {
       throw new ApiError(400, 'OAuth provider must be google or github');
     }
 
-    const { data, error } = await supabase.auth.signInWithOAuth({
+    const { data, error } = await authClient.auth.signInWithOAuth({
       provider,
       options: {
         redirectTo: payload?.redirect_to || SUPABASE_AUTH_REDIRECT_URL,
@@ -88,7 +91,7 @@ class AuthService {
       throw new ApiError(401, 'Missing access token');
     }
 
-    const { data: { user }, error } = await supabase.auth.getUser(accessToken);
+    const { data: { user }, error } = await authClient.auth.getUser(accessToken);
     if (error || !user) {
       throw new ApiError(401, error ? error.message : 'Invalid token');
     }
@@ -102,7 +105,7 @@ class AuthService {
       throw new ApiError(400, 'Email is required');
     }
 
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await authClient.auth.resetPasswordForEmail(email, {
       redirectTo: payload?.redirect_to || SUPABASE_AUTH_REDIRECT_URL,
     });
 
