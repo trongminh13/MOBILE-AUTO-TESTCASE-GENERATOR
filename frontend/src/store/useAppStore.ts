@@ -45,6 +45,11 @@ interface AppState {
   activeAgentType: 'agent1' | 'agent2' | 'agent3' | null;
   agent1Result: Record<string, unknown> | null; // kết quả Agent 1 riêng, không bị ghi đè bởi Agent 2
 
+  // --- History: active task per agent (cross-page shared state) ---
+  agent1ActiveTaskId: string | null;
+  agent2ActiveTaskId: string | null;
+  agent3ActiveTaskId: string | null;
+
   // --- SSE / Progress ---
   sseLogs: string[];
   sseActive: boolean;
@@ -75,7 +80,9 @@ interface AppState {
   runGenerateAutomation: (sourceTaskId: string) => Promise<void>;
   resolveUnknowns: (resolutions: UnknownResolution[]) => Promise<void>;
   notifyAgent2Started: (taskId: string, projectId: string) => void;
-  notifyAgent2Completed: (projectId: string) => void;
+  notifyAgent2Completed: (projectId: string, taskId?: string) => void;
+  notifyAgent3Completed: (taskId: string) => void;
+  setAgentActiveTask: (agent: 'agent1' | 'agent2' | 'agent3', taskId: string | null) => void;
 
   // --- Actions: SSE ---
   startSSE: (taskId: string) => void;
@@ -89,6 +96,7 @@ interface AppState {
   restoreAgent1Session: (result: Record<string, unknown>, taskId: string, projectId: string) => void;
   restoreAgent2Session: (taskId: string, projectId: string) => void;
   restoreAgent3Session: (taskId: string, projectId: string) => void;
+  restoreAllSessions: () => Promise<void>;
 
   // --- Actions: UI ---
   setActiveTab: (tab: string) => void;
@@ -126,6 +134,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   taskProjectId: null,
   activeAgentType: null,
   agent1Result: null,
+
+  agent1ActiveTaskId: null,
+  agent2ActiveTaskId: null,
+  agent3ActiveTaskId: null,
 
   sseLogs: [],
   sseActive: false,
@@ -325,6 +337,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       taskProjectId: null,
       activeAgentType: null,
       agent1Result: null,
+      agent1ActiveTaskId: null,
+      agent2ActiveTaskId: null,
+      agent3ActiveTaskId: null,
       sseLogs: [],
       sseActive: false,
       sseTokenCount: 0,
@@ -434,13 +449,28 @@ export const useAppStore = create<AppState>((set, get) => ({
       taskError: null,
     }),
 
-  notifyAgent2Completed: (projectId) =>
+  notifyAgent2Completed: (projectId, taskId) =>
     set({
       taskStatus: 'completed',
       taskProjectId: projectId,
       activeAgentType: 'agent2',
       sseActive: false,
+      ...(taskId ? { agent2ActiveTaskId: taskId } : {}),
     }),
+
+  notifyAgent3Completed: (taskId) =>
+    set({
+      agent3ActiveTaskId: taskId,
+    }),
+
+  setAgentActiveTask: (agent, taskId) =>
+    set(
+      agent === 'agent1'
+        ? { agent1ActiveTaskId: taskId }
+        : agent === 'agent2'
+          ? { agent2ActiveTaskId: taskId }
+          : { agent3ActiveTaskId: taskId }
+    ),
 
   // --- SSE ---
 
@@ -461,13 +491,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         }));
       },
       onCompleted: (event) => {
-        const isAgent1 = get().activeAgentType === 'agent1';
+        const agentType = get().activeAgentType;
+        const taskId = get().currentTaskId;
         set({
           taskResult: event.data,
           taskStatus: 'completed',
           sseActive: false,
-          // Giữ riêng kết quả Agent 1 — không bị ghi đè khi Agent 2 chạy
-          ...(isAgent1 ? { agent1Result: event.data } : {}),
+          ...(agentType === 'agent1' ? { agent1Result: event.data, agent1ActiveTaskId: taskId } : {}),
+          ...(agentType === 'agent2' ? { agent2ActiveTaskId: taskId } : {}),
+          ...(agentType === 'agent3' ? { agent3ActiveTaskId: taskId } : {}),
         });
       },
       onError: (event) => {
@@ -522,7 +554,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       sseStartTime: null,
     }),
 
-  // Khôi phục kết quả Agent 1 từ session (gọi khi load trang FlowAnalysis)
   restoreAgent1Session: (result, taskId, projectId) =>
     set({
       taskResult: result,
@@ -531,6 +562,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       taskStatus: 'completed',
       taskProjectId: projectId,
       activeAgentType: 'agent1',
+      agent1ActiveTaskId: taskId,
     }),
 
   restoreAgent2Session: (taskId, projectId) =>
@@ -539,6 +571,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       taskStatus: 'completed',
       taskProjectId: projectId,
       activeAgentType: 'agent2',
+      agent2ActiveTaskId: taskId,
     }),
 
   restoreAgent3Session: (taskId, projectId) =>
@@ -547,7 +580,41 @@ export const useAppStore = create<AppState>((set, get) => ({
       taskStatus: 'completed',
       taskProjectId: projectId,
       activeAgentType: 'agent3',
+      agent3ActiveTaskId: taskId,
     }),
+
+  restoreAllSessions: async () => {
+    const projectId = get().currentProjectId ?? '';
+    try {
+      const s1 = await api.getSessionState('flow_analysis');
+      if (s1?.taskId) {
+        const t1 = await api.getTaskStatus(s1.taskId);
+        if (t1?.status === 'completed' && t1.result) {
+          get().restoreAgent1Session(
+            t1.result as Record<string, unknown>,
+            s1.taskId,
+            projectId,
+          );
+        }
+      }
+    } catch { /* no session */ }
+
+    try {
+      const s2 = await api.getSessionState('test_scenarios');
+      if (s2?.taskId) {
+        const t2 = await api.getTaskStatus(s2.taskId);
+        if (t2?.status === 'completed') get().restoreAgent2Session(s2.taskId, projectId);
+      }
+    } catch { /* no session */ }
+
+    try {
+      const s3 = await api.getSessionState('yaml_export');
+      if (s3?.taskId) {
+        const t3 = await api.getTaskStatus(s3.taskId);
+        if (t3?.status === 'completed') get().restoreAgent3Session(s3.taskId, projectId);
+      }
+    } catch { /* no session */ }
+  },
 
   // --- UI ---
 

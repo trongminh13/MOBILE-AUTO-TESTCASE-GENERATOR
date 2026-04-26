@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button';
 import * as api from '@/services/api';
 import type { TestcaseItem } from '@/services/api';
+import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
 import { useAppStore } from '@/store';
 
 // =============================================================================
@@ -34,12 +35,6 @@ interface FeatureGroup {
   totalYaml: number;
 }
 
-interface SourceTaskOption {
-  taskId: string;
-  updatedAt: string;
-  scenarioCount: number;
-  featureName: string;
-}
 
 // =============================================================================
 // Constants
@@ -144,17 +139,26 @@ function YamlLine({ line }: { line: string }) {
 // =============================================================================
 
 export const YamlExport: React.FC = () => {
-  const { currentProjectId, restoreAgent2Session, restoreAgent3Session, taskStatus, activeAgentType } = useAppStore();
+  const {
+    currentProjectId,
+    restoreAgent2Session,
+    restoreAgent3Session,
+    taskStatus,
+    activeAgentType,
+    agent2ActiveTaskId,
+    agent3ActiveTaskId,
+    setAgentActiveTask,
+    notifyAgent3Completed,
+  } = useAppStore();
 
   const [agent3TaskId, setAgent3TaskId] = useState<string | null>(null);
   const [agent2Testcases, setAgent2Testcases] = useState<TestcaseItem[]>([]);
   const [yamlFiles, setYamlFiles] = useState<TestcaseItem[]>([]);
   const [selected, setSelected] = useState<ScenarioWithYaml | null>(null);
 
-  // Source task selection (Agent 2 output)
-  const [sourceTaskOptions, setSourceTaskOptions] = useState<SourceTaskOption[]>([]);
-  const [selectedSourceTaskId, setSelectedSourceTaskId] = useState<string | null>(null);
-  const [sourceTaskLoading, setSourceTaskLoading] = useState(false);
+  // Agent 3 history
+  const [agent3History, setAgent3History] = useState<HistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const [framework, setFramework] = useState('appium');
   const [running, setRunning] = useState(false);
@@ -178,115 +182,95 @@ export const YamlExport: React.FC = () => {
     return () => clearInterval(iv);
   }, [running, startTime]);
 
+  // ── Load Agent 3 history ───────────────────────────────────────────────────
+  const loadAgent3History = async () => {
+    setHistoryLoading(true);
+    try {
+      const tasks = await api.listWorkflowTasks({
+        type: 'generate-automation',
+        status: 'completed',
+        limit: 50,
+        projectId: currentProjectId ?? undefined,
+      });
+      setAgent3History(tasks.map((t) => ({
+        taskId: t.task_id,
+        createdAt: t.created_at,
+        outputCount: 0, // actual count loaded on select
+        outputUnit: 'scripts',
+        sourceTaskId: (t.result as Record<string, unknown> | null)?.sourceTaskId as string | undefined,
+      })));
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleSelectHistory = async (taskId: string) => {
+    try {
+      const task = await api.getTaskStatus(taskId);
+      if (task?.status === 'completed') {
+        const files = (task.testcases ?? []).filter((tc) => !!tc.automationYaml);
+        setYamlFiles(files);
+        setAgent3TaskId(taskId);
+        restoreAgent3Session(taskId, currentProjectId ?? '');
+        // Reload agent2 testcases from the source task if available
+        const sourceId = (task.result as Record<string, unknown> | null)?.sourceTaskId as string | undefined;
+        if (sourceId) {
+          const t2 = await api.getTaskStatus(sourceId);
+          if (t2?.testcases?.length) setAgent2Testcases(t2.testcases.filter((tc) => !!tc.scenarioData));
+        }
+        await api.saveSessionState('yaml_export', {
+          selectedDocIds: [],
+          taskId,
+          metadata: { lastRunAt: task.updated_at },
+        }).catch(() => {});
+      }
+    } catch { /* silent */ }
+  };
+
   // ── Load sessions on mount ─────────────────────────────────────────────────
   useEffect(() => {
-    loadSessions();
+    const init = async () => {
+      try {
+        const s2 = await api.getSessionState('test_scenarios');
+        if (s2?.taskId) {
+          const t2 = await api.getTaskStatus(s2.taskId);
+          if (t2?.status === 'completed') {
+            restoreAgent2Session(s2.taskId, currentProjectId ?? '');
+          }
+        }
+      } catch { /* no session */ }
+
+      try {
+        const s3 = await api.getSessionState('yaml_export');
+        if (s3?.taskId) {
+          setAgent3TaskId(s3.taskId);
+          const t3 = await api.getTaskStatus(s3.taskId);
+          const files = (t3?.testcases ?? []).filter((tc) => !!tc.automationYaml);
+          setYamlFiles(files);
+          if (t3?.status === 'completed') restoreAgent3Session(s3.taskId, currentProjectId ?? '');
+        }
+      } catch { /* no session */ }
+
+      await loadAgent3History();
+    };
+    init();
     return () => { sseCtrl.current?.abort(); };
   }, []);
 
-  // ── Auto-reload source task options when Agent 2 completes ────────────────
+  // ── Auto-reload history when Agent 3 completes ────────────────────────���───
   useEffect(() => {
-    if (activeAgentType === 'agent2' && taskStatus === 'completed') {
-      loadSourceTaskOptions([], null);
+    if (activeAgentType === 'agent3' && taskStatus === 'completed') {
+      loadAgent3History();
     }
-  }, [activeAgentType, taskStatus, currentProjectId]);
+  }, [activeAgentType, taskStatus]);
 
-  // ── Load source task options (Agent 2 completed tasks) ────────────────────
-  const loadSourceTaskOptions = async (candidateIds: string[], preferredTaskId?: string | null) => {
-    setSourceTaskLoading(true);
-    try {
-      const listed = await api.listWorkflowTasks({ type: 'generate-testcases', status: 'completed', limit: 100, projectId: currentProjectId ?? undefined });
-      const options: SourceTaskOption[] = listed
-        .map((task) => {
-          const scenarios = (task.result as { scenarios?: unknown[] } | null)?.scenarios ?? [];
-          const featureName = String((task.result as Record<string, unknown> | null)?.feature_name ?? '');
-          return {
-            taskId: task.task_id,
-            updatedAt: task.updated_at,
-            scenarioCount: scenarios.length,
-            featureName,
-          };
-        });
-
-      // Fallback: try candidate IDs directly if list is empty
-      if (options.length === 0) {
-        for (const id of Array.from(new Set(candidateIds.filter(Boolean)))) {
-          try {
-            const task = await api.getTaskStatus(id);
-            if (task?.type !== 'generate-testcases' || task?.status !== 'completed') continue;
-            const scenarios = (task.result as { scenarios?: unknown[] } | null)?.scenarios ?? [];
-            options.push({
-              taskId: id,
-              updatedAt: task.updated_at,
-              scenarioCount: scenarios.length,
-              featureName: String((task.result as Record<string, unknown> | null)?.feature_name ?? ''),
-            });
-          } catch { /* skip invalid */ }
-        }
-      }
-
-      options.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-      setSourceTaskOptions(options);
-
-      const selected =
-        (preferredTaskId && options.find((o) => o.taskId === preferredTaskId)?.taskId) ||
-        options[0]?.taskId ||
-        null;
-      setSelectedSourceTaskId(selected);
-    } finally {
-      setSourceTaskLoading(false);
-    }
-  };
-
-  const loadSessions = async () => {
-    let previousSelectedSourceTaskId: string | null = null;
-    let inputTaskHistory: string[] = [];
-
-    try {
-      const s2 = await api.getSessionState('test_scenarios');
-      if (s2?.taskId) {
-        previousSelectedSourceTaskId = s2.taskId;
-        const t2 = await api.getTaskStatus(s2.taskId);
-        if (t2?.status === 'completed') {
-          restoreAgent2Session(s2.taskId, currentProjectId ?? '');
-        }
-      }
-    } catch { /* no session */ }
-
-    try {
-      const s3 = await api.getSessionState('yaml_export');
-      if (s3?.taskId) {
-        setAgent3TaskId(s3.taskId);
-        previousSelectedSourceTaskId = (s3.metadata as Record<string, unknown>)?.agent2TaskId as string
-          ?? previousSelectedSourceTaskId;
-        inputTaskHistory = Array.isArray((s3.metadata as Record<string, unknown>)?.inputTaskHistory)
-          ? (s3.metadata as Record<string, unknown>).inputTaskHistory as string[]
-          : [];
-
-        const t3 = await api.getTaskStatus(s3.taskId);
-        const files = (t3?.testcases ?? []).filter((tc) => !!tc.automationYaml);
-        setYamlFiles(files);
-        if (t3?.status === 'completed') {
-          restoreAgent3Session(s3.taskId, currentProjectId ?? '');
-        }
-      }
-    } catch { /* no session */ }
-
-    const candidates = [previousSelectedSourceTaskId, ...inputTaskHistory].filter((v): v is string => !!v);
-    await loadSourceTaskOptions(candidates, previousSelectedSourceTaskId);
-  };
-
-  // ── Load Agent 2 testcases when source task changes ───────────────────────
+  // ── Load Agent 2 testcases when Agent 2 active task changes ─────────────
   useEffect(() => {
-    if (!selectedSourceTaskId) {
-      setAgent2Testcases([]);
-      return;
-    }
-    api.getTaskStatus(selectedSourceTaskId)
+    if (!agent2ActiveTaskId) { setAgent2Testcases([]); return; }
+    api.getTaskStatus(agent2ActiveTaskId)
       .then((task) => {
         const tcs = (task?.testcases ?? []).filter((tc) => !!tc.scenarioData);
         setAgent2Testcases(tcs);
-        // Auto-expand all features/flows
         const feats = new Set<string>();
         const flows = new Set<string>();
         for (const tc of tcs) {
@@ -298,7 +282,7 @@ export const YamlExport: React.FC = () => {
         setExpandedFlows(flows);
       })
       .catch(() => setAgent2Testcases([]));
-  }, [selectedSourceTaskId]);
+  }, [agent2ActiveTaskId]);
 
   const grouped = useMemo(
     () => buildGroupedTree(agent2Testcases, yamlFiles),
@@ -309,7 +293,7 @@ export const YamlExport: React.FC = () => {
 
   // ── Run Agent 3 ────────────────────────────────────────────────────────────
   const handleRun = useCallback(async () => {
-    if (!selectedSourceTaskId) { setRunError('Cần chọn task Agent 2 làm input.'); return; }
+    if (!agent2ActiveTaskId) { setRunError('Cần chạy Agent 2 trước.'); return; }
     sseCtrl.current?.abort();
     setRunning(true);
     setRunError(null);
@@ -330,19 +314,18 @@ export const YamlExport: React.FC = () => {
     setScenarioStatus(initStatus);
 
     try {
-      const res = await api.generateAutomation({ task_id: selectedSourceTaskId, framework });
+      const res = await api.generateAutomation({ task_id: agent2ActiveTaskId, framework });
       const newTaskId = res.task_id;
       setAgent3TaskId(newTaskId);
+      setAgentActiveTask('agent3', newTaskId);
 
-      const prevHistory = sourceTaskOptions.slice(0, 5).map((o) => o.taskId);
       await api.saveSessionState('yaml_export', {
         selectedDocIds: [],
         taskId: newTaskId,
         metadata: {
-          agent2TaskId: selectedSourceTaskId,
+          agent2TaskId: agent2ActiveTaskId,
           framework,
           lastRunAt: new Date().toISOString(),
-          inputTaskHistory: Array.from(new Set([selectedSourceTaskId, ...prevHistory])).slice(0, 10),
         },
       }).catch(() => {});
 
@@ -390,6 +373,7 @@ export const YamlExport: React.FC = () => {
         },
         onCompleted: async () => {
           setRunning(false);
+          notifyAgent3Completed(newTaskId);
           setScenarioStatus((prev) => {
             const next = new Map(prev);
             for (const [k, v] of next) if (v !== 'done') next.set(k, 'done');
@@ -400,6 +384,7 @@ export const YamlExport: React.FC = () => {
             const files = (task?.testcases ?? []).filter((tc) => !!tc.automationYaml);
             setYamlFiles(files);
           } catch { /* silent */ }
+          await loadAgent3History();
         },
         onError: (event) => {
           setRunning(false);
@@ -410,7 +395,7 @@ export const YamlExport: React.FC = () => {
       setRunning(false);
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 3');
     }
-  }, [selectedSourceTaskId, framework, sourceTaskOptions, agent2Testcases]);
+  }, [agent2ActiveTaskId, framework, agent2Testcases]);
 
   // ── Download single file ───────────────────────────────────────────────────
   const downloadFile = (tc: TestcaseItem) => {
@@ -455,45 +440,35 @@ export const YamlExport: React.FC = () => {
   // Render helpers
   // =============================================================================
 
-  const renderSourceSelector = () => (
-    <div className="rounded-xl border border-outline-variant/25 bg-surface-container-low p-3 mb-3">
-      <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-2">
-        Input cho Agent 3
-      </p>
-      <label className="block text-[9px] uppercase tracking-widest text-on-surface-variant mb-1">
-        Task Agent 2
-      </label>
-      <select
-        value={selectedSourceTaskId ?? ''}
-        onChange={(e) => {
-          const next = e.target.value || null;
-          setSelectedSourceTaskId(next);
-          setRunError(null);
-          setYamlFiles([]);
-          setSelected(null);
-        }}
-        disabled={sourceTaskLoading || sourceTaskOptions.length === 0}
-        className="w-full rounded-lg border border-outline-variant/30 bg-surface-container-high px-2 py-1.5 text-[11px] text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 disabled:opacity-60"
-      >
-        {sourceTaskOptions.length === 0 && <option value="">Không có task khả dụng</option>}
-        {sourceTaskOptions.map((opt) => (
-          <option key={opt.taskId} value={opt.taskId}>
-            {opt.taskId.slice(0, 8)}... · {opt.scenarioCount} scenarios · {new Date(opt.updatedAt).toLocaleString('vi-VN')}
-          </option>
-        ))}
-      </select>
-
-      {selectedSourceTaskId && (
-        <div className="mt-2 grid grid-cols-2 gap-1.5">
-          <div className="rounded-lg bg-surface-container-high px-2 py-1">
-            <p className="text-[9px] uppercase text-on-surface-variant">Scenarios</p>
-            <p className="text-xs font-bold text-on-surface">{agent2Testcases.length}</p>
+  const renderSourceInfo = () => (
+    <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-2.5 mb-3">
+      <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold mb-1">Input — Agent 2 đang active</p>
+      {agent2ActiveTaskId ? (
+        <>
+          <div className="flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-secondary shrink-0" />
+            <span className="text-[11px] font-mono text-on-surface truncate flex-1">
+              {agent2ActiveTaskId.slice(0, 8)}...
+            </span>
           </div>
-          <div className="rounded-lg bg-surface-container-high px-2 py-1">
-            <p className="text-[9px] uppercase text-on-surface-variant">Scripts</p>
-            <p className={`text-xs font-bold ${totalYaml > 0 ? 'text-primary' : 'text-on-surface'}`}>{totalYaml}</p>
-          </div>
-        </div>
+          {agent2Testcases.length > 0 && (
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              <div className="rounded-lg bg-surface-container-high px-2 py-1">
+                <p className="text-[9px] uppercase text-on-surface-variant">Scenarios</p>
+                <p className="text-xs font-bold text-on-surface">{agent2Testcases.length}</p>
+              </div>
+              <div className="rounded-lg bg-surface-container-high px-2 py-1">
+                <p className="text-[9px] uppercase text-on-surface-variant">Scripts</p>
+                <p className={`text-xs font-bold ${totalYaml > 0 ? 'text-primary' : 'text-on-surface'}`}>{totalYaml}</p>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="text-[10px] text-warning flex items-center gap-1">
+          <span className="material-symbols-outlined text-[12px]">warning</span>
+          Chưa có kết quả Agent 2
+        </p>
       )}
     </div>
   );
@@ -556,45 +531,57 @@ export const YamlExport: React.FC = () => {
     }
 
     return (
-      <div className="px-4 py-3 border-b border-outline-variant/20 shrink-0 space-y-3">
-        {renderSourceSelector()}
+      <div className="flex flex-col shrink-0">
+        <div className="px-4 py-3 border-b border-outline-variant/20 space-y-3">
+          {renderSourceInfo()}
 
-        <div>
-          <label className="block text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-1">
-            Framework
-          </label>
-          <select
-            value={framework}
-            onChange={(e) => setFramework(e.target.value)}
-            disabled={!selectedSourceTaskId}
-            className="w-full px-3 py-2 rounded-lg border border-outline-variant/30 bg-surface-container text-xs font-bold text-on-surface focus:outline-none focus:ring-2 focus:ring-tertiary/40 disabled:opacity-50"
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-1">
+              Framework
+            </label>
+            <select
+              value={framework}
+              onChange={(e) => setFramework(e.target.value)}
+              disabled={!agent2ActiveTaskId}
+              className="w-full px-3 py-2 rounded-lg border border-outline-variant/30 bg-surface-container text-xs font-bold text-on-surface focus:outline-none focus:ring-2 focus:ring-tertiary/40 disabled:opacity-50"
+            >
+              {FRAMEWORKS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            </select>
+          </div>
+
+          <Button
+            onClick={handleRun}
+            disabled={!agent2ActiveTaskId || running}
+            variant={totalYaml > 0 ? 'toolbar' : 'primary'}
+            className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
+              ${totalYaml > 0
+                ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
+                : 'shadow-lg shadow-tertiary/20'}
+              disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
           >
-            {FRAMEWORKS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
+            <span className="material-symbols-outlined text-sm">{totalYaml > 0 ? 'refresh' : 'code'}</span>
+            {totalYaml > 0 ? 'Chạy lại Agent 3' : 'Chạy Agent 3'}
+          </Button>
+
+          {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
         </div>
 
-        {!selectedSourceTaskId && !sourceTaskLoading && (
-          <p className="text-[10px] text-warning flex items-center gap-1">
-            <span className="material-symbols-outlined text-[12px]">warning</span>
-            Chưa có kết quả Agent 2
-          </p>
+        {/* Agent 3 History */}
+        {(historyLoading || agent3History.length > 0) && (
+          <div className="border-b border-outline-variant/20">
+            <div className="px-4 py-2 bg-surface-container-low">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Lịch sử</span>
+            </div>
+            <div className="max-h-40 overflow-y-auto custom-scrollbar">
+              <AgentHistoryPanel
+                entries={agent3History}
+                activeTaskId={agent3ActiveTaskId}
+                loading={historyLoading}
+                onSelect={handleSelectHistory}
+              />
+            </div>
+          </div>
         )}
-
-        <Button
-          onClick={handleRun}
-          disabled={!selectedSourceTaskId || running}
-          variant={totalYaml > 0 ? 'toolbar' : 'primary'}
-          className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
-            ${totalYaml > 0
-              ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
-              : 'shadow-lg shadow-tertiary/20'}
-            disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
-        >
-          <span className="material-symbols-outlined text-sm">{totalYaml > 0 ? 'refresh' : 'code'}</span>
-          {totalYaml > 0 ? 'Chạy lại Agent 3' : 'Chạy Agent 3'}
-        </Button>
-
-        {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
       </div>
     );
   };
@@ -604,7 +591,7 @@ export const YamlExport: React.FC = () => {
       return (
         <div className="flex-1 flex items-center justify-center text-center p-4 opacity-40">
           <p className="text-[11px] text-on-surface-variant">
-            {sourceTaskLoading ? 'Đang tải...' : 'Chưa có testcase từ Agent 2.'}
+            {historyLoading ? 'Đang tải...' : 'Chưa có testcase từ Agent 2.'}
           </p>
         </div>
       );
@@ -705,8 +692,8 @@ export const YamlExport: React.FC = () => {
         <div className="h-full flex flex-col items-center justify-center opacity-40">
           <span className="material-symbols-outlined text-6xl mb-4">code</span>
           <p className="text-sm font-medium text-center">
-            {!selectedSourceTaskId
-              ? 'Chọn task Agent 2 và chạy Agent 3.'
+            {!agent2ActiveTaskId
+              ? 'Cần chạy Agent 2 trước.'
               : totalYaml > 0
                 ? 'Chọn scenario từ danh sách bên trái.'
                 : 'Bấm "Chạy Agent 3" để tạo automation scripts.'}
