@@ -328,6 +328,23 @@ class WorkflowController {
       next(error);
     }
   }
+
+  /**
+   * Delete a task and its associated testcases
+   * DELETE /api/v1/workflows/tasks/:task_id
+   */
+  async deleteTask(req, res, next) {
+    try {
+      const { task_id } = req.params;
+      await WorkflowService.deleteTask(task_id);
+      return res.json({ status: 'success' });
+    } catch (error) {
+      if (error.message === 'Task not found') {
+        return res.status(404).json({ status: 'error', message: 'Task not found' });
+      }
+      next(error);
+    }
+  }
 }
 
 module.exports = new WorkflowController();
