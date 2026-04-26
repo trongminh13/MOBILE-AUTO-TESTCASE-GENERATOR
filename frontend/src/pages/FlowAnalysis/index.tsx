@@ -368,7 +368,7 @@ export const FlowAnalysis: React.FC = () => {
     if (taskStatus === 'completed' && !sseActive && agent1ActiveTaskId) {
       loadHistory(agent1ActiveTaskId);
     }
-  }, [taskStatus, sseActive]);
+  }, [taskStatus, sseActive, agent1ActiveTaskId]);
 
   useEffect(() => {
     if (!treeContainerRef.current) return;

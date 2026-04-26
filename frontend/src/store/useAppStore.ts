@@ -475,8 +475,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   // --- SSE ---
 
   startSSE: (taskId: string) => {
-    // Stop existing
     if (sseAbort) sseAbort.abort();
+
+    // Capture at call time — not inside the async callback — to avoid TOCTOU
+    // where activeAgentType could point to a different agent by the time the event arrives.
+    const capturedAgentType = get().activeAgentType;
+    const capturedTaskId = taskId;
 
     const startTime = Date.now();
     set({ sseStartTime: startTime, sseTokenCount: 0 });
@@ -491,15 +495,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         }));
       },
       onCompleted: (event) => {
-        const agentType = get().activeAgentType;
-        const taskId = get().currentTaskId;
         set({
           taskResult: event.data,
           taskStatus: 'completed',
           sseActive: false,
-          ...(agentType === 'agent1' ? { agent1Result: event.data, agent1ActiveTaskId: taskId } : {}),
-          ...(agentType === 'agent2' ? { agent2ActiveTaskId: taskId } : {}),
-          ...(agentType === 'agent3' ? { agent3ActiveTaskId: taskId } : {}),
+          ...(capturedAgentType === 'agent1'
+            ? { agent1Result: event.data, agent1ActiveTaskId: capturedTaskId }
+            : {}),
+          ...(capturedAgentType === 'agent2' ? { agent2ActiveTaskId: capturedTaskId } : {}),
+          ...(capturedAgentType === 'agent3' ? { agent3ActiveTaskId: capturedTaskId } : {}),
         });
       },
       onError: (event) => {
