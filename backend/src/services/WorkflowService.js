@@ -174,6 +174,9 @@ class WorkflowService {
     const task = await Task.findById(taskId);
     if (!task) throw new Error('Task not found');
 
+    // Delete testcases first to satisfy the FK constraint.
+    // Once migration 006 (ON DELETE CASCADE) is applied this step becomes a no-op,
+    // but keeping it here ensures the code works before and after the migration.
     await Testcase.deleteByTaskId(taskId);
     await Task.deleteById(taskId);
   }

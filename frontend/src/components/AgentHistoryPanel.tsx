@@ -60,52 +60,57 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
         return (
           <div
             key={entry.taskId}
-            className={`group relative w-full rounded-lg px-3 py-2 transition-all ${
+            className={`group relative rounded-lg px-3 py-2 transition-all cursor-pointer ${
               isActive
                 ? 'bg-primary/10 border border-primary/30'
                 : 'hover:bg-surface-container-highest border border-transparent'
             }`}
+            role="button"
+            tabIndex={0}
+            onClick={() => onSelect(entry.taskId)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onSelect(entry.taskId);
+              }
+            }}
           >
-            {/* Main clickable area */}
-            <button
-              onClick={() => onSelect(entry.taskId)}
-              className="w-full text-left"
-            >
-              <div className="flex items-center gap-2 pr-6">
-                <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    entry.failed ? 'bg-error' : isActive ? 'bg-primary' : 'bg-outline-variant/50'
-                  }`}
-                />
-                <span className={`text-[11px] flex-1 font-mono truncate ${isActive ? 'text-primary font-semibold' : 'text-on-surface'}`}>
-                  {dateLabel} {timeLabel}
+            <div className="flex items-center gap-2 pr-6">
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  entry.failed ? 'bg-error' : isActive ? 'bg-primary' : 'bg-outline-variant/50'
+                }`}
+              />
+              <span className={`text-[11px] flex-1 font-mono truncate ${isActive ? 'text-primary font-semibold' : 'text-on-surface'}`}>
+                {dateLabel} {timeLabel}
+              </span>
+              {isActive && (
+                <span className="text-[9px] uppercase tracking-widest text-primary font-bold bg-primary/10 px-1.5 py-0.5 rounded shrink-0">
+                  Active
                 </span>
-                {isActive && (
-                  <span className="text-[9px] uppercase tracking-widest text-primary font-bold bg-primary/10 px-1.5 py-0.5 rounded shrink-0">
-                    Active
-                  </span>
-                )}
-              </div>
-              <div className="pl-3.5 mt-0.5">
-                {entry.failed ? (
-                  <span className="text-[10px] text-error font-medium">Failed</span>
-                ) : (
-                  <span className={`text-[10px] font-bold ${isActive ? 'text-primary/80' : 'text-on-surface-variant'}`}>
-                    {entry.outputCount} {entry.outputUnit}
-                  </span>
-                )}
-              </div>
-            </button>
+              )}
+            </div>
+            <div className="pl-3.5 mt-0.5">
+              {entry.failed ? (
+                <span className="text-[10px] text-error font-medium">Failed</span>
+              ) : (
+                <span className={`text-[10px] font-bold ${isActive ? 'text-primary/80' : 'text-on-surface-variant'}`}>
+                  {entry.outputCount} {entry.outputUnit}
+                </span>
+              )}
+            </div>
 
-            {/* Delete button — visible on hover */}
+            {/* Delete button — visible on hover, outside the clickable row flow */}
             {onDelete && (
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onDelete(entry.taskId);
                 }}
                 className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-error/10 text-on-surface-variant hover:text-error"
                 title="Xoá lần chạy này"
+                tabIndex={-1}
               >
                 <span className="material-symbols-outlined text-[14px]">delete</span>
               </button>
