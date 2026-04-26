@@ -207,24 +207,34 @@ export const YamlExport: React.FC = () => {
   const handleSelectHistory = async (taskId: string) => {
     try {
       const task = await api.getTaskStatus(taskId);
-      if (task?.status === 'completed') {
-        const files = (task.testcases ?? []).filter((tc) => !!tc.automationYaml);
-        setYamlFiles(files);
-        setAgent3TaskId(taskId);
-        restoreAgent3Session(taskId, currentProjectId ?? '');
-        // Reload agent2 testcases from the source task if available
-        const sourceId = (task.result as Record<string, unknown> | null)?.sourceTaskId as string | undefined;
-        if (sourceId) {
+      if (task?.status !== 'completed') return;
+
+      const files = (task.testcases ?? []).filter((tc) => !!tc.automationYaml);
+      setYamlFiles(files);
+      setAgent3TaskId(taskId);
+      restoreAgent3Session(taskId, currentProjectId ?? '');
+      await api.saveSessionState('yaml_export', {
+        selectedDocIds: [],
+        taskId,
+        metadata: { lastRunAt: task.updated_at },
+      }).catch(() => {});
+
+      // Secondary fetch: load Agent 2 scenarios for the scenario tree.
+      // Failure is non-critical — tree shows empty but YAML viewer still works.
+      const sourceId = (task.result as Record<string, unknown> | null)?.sourceTaskId as string | undefined;
+      if (sourceId) {
+        try {
           const t2 = await api.getTaskStatus(sourceId);
-          if (t2?.testcases?.length) setAgent2Testcases(t2.testcases.filter((tc) => !!tc.scenarioData));
+          setAgent2Testcases(
+            t2?.testcases?.length
+              ? t2.testcases.filter((tc) => !!tc.scenarioData)
+              : [],
+          );
+        } catch {
+          setAgent2Testcases([]);
         }
-        await api.saveSessionState('yaml_export', {
-          selectedDocIds: [],
-          taskId,
-          metadata: { lastRunAt: task.updated_at },
-        }).catch(() => {});
       }
-    } catch { /* silent */ }
+    } catch { /* task fetch failed — user can retry via history list */ }
   };
 
   // ── Load sessions on mount ─────────────────────────────────────────────────
