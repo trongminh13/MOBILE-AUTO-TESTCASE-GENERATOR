@@ -167,6 +167,18 @@ class WorkflowService {
   }
 
   /**
+   * Delete a task and all associated testcases
+   * @param {string} taskId
+   */
+  async deleteTask(taskId) {
+    const task = await Task.findById(taskId);
+    if (!task) throw new Error('Task not found');
+
+    await Testcase.deleteByTaskId(taskId);
+    await Task.deleteById(taskId);
+  }
+
+  /**
    * List workflow tasks with optional filters
    * @param {Object} filters
    * @param {string=} filters.type

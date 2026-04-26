@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '@/services/api';
 import type { TestcaseItem } from '@/services/api';
 import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAppStore } from '@/store';
 
 // =============================================================================
@@ -407,6 +408,8 @@ export const TestScenarios: React.FC = () => {
   // Agent 2 history
   const [agent2History, setAgent2History] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [deleteConfirmTaskId, setDeleteConfirmTaskId] = useState<string | null>(null);
 
   // Progressive reveal state
   const [sourceFlows, setSourceFlows] = useState<FlowSection[]>([]);
@@ -467,6 +470,27 @@ export const TestScenarios: React.FC = () => {
           taskId,
           metadata: { lastRunAt: task.updated_at },
         }).catch(() => {});
+      }
+    } catch { /* silent */ }
+  };
+
+  const handleDeleteHistory = (taskId: string) => {
+    setDeleteConfirmTaskId(taskId);
+  };
+
+  const confirmDeleteHistory = async () => {
+    const taskId = deleteConfirmTaskId;
+    setDeleteConfirmTaskId(null);
+    if (!taskId) return;
+    try {
+      await api.deleteTask(taskId);
+      setAgent2History((prev) => prev.filter((e) => e.taskId !== taskId));
+      if (agent2ActiveTaskId === taskId) {
+        const remaining = agent2History.filter((e) => e.taskId !== taskId);
+        const next = remaining[0] ?? null;
+        setAgentActiveTask('agent2', next?.taskId ?? null);
+        if (next) handleSelectHistory(next.taskId);
+        else { setTestcases([]); setAgent2TaskId(null); }
       }
     } catch { /* silent */ }
   };
@@ -795,23 +819,6 @@ export const TestScenarios: React.FC = () => {
           {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
         </div>
 
-        {/* Agent 2 History */}
-        {(historyLoading || agent2History.length > 0) && (
-          <div className="border-b border-outline-variant/20 shrink-0">
-            <div className="px-4 py-2 bg-surface-container-low">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Lịch sử</span>
-            </div>
-            <div className="max-h-40 overflow-y-auto custom-scrollbar">
-              <AgentHistoryPanel
-                entries={agent2History}
-                activeTaskId={agent2ActiveTaskId}
-                loading={historyLoading}
-                onSelect={handleSelectHistory}
-              />
-            </div>
-          </div>
-        )}
-
         {/* Flat clickable flow list */}
         {doneFlows.length > 0 && (
           <div className="flex-1 overflow-y-auto p-3 space-y-0.5 custom-scrollbar">
@@ -851,6 +858,39 @@ export const TestScenarios: React.FC = () => {
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {/* Agent 2 History — collapsible, at the bottom */}
+        {(historyLoading || agent2History.length > 0) && (
+          <div className="border-t border-outline-variant/20 shrink-0">
+            <button
+              onClick={() => setHistoryOpen((v) => !v)}
+              className="w-full flex items-center gap-2 px-4 py-2 bg-surface-container-low hover:bg-surface-container transition-colors"
+            >
+              <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant flex-1 text-left">
+                Lịch sử
+              </span>
+              {agent2History.length > 0 && (
+                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-mono">
+                  {agent2History.length}
+                </span>
+              )}
+              <span className={`material-symbols-outlined text-sm text-on-surface-variant transition-transform duration-200 ${historyOpen ? 'rotate-0' : '-rotate-90'}`}>
+                expand_more
+              </span>
+            </button>
+            {historyOpen && (
+              <div className="max-h-48 overflow-y-auto custom-scrollbar">
+                <AgentHistoryPanel
+                  entries={agent2History}
+                  activeTaskId={agent2ActiveTaskId}
+                  loading={historyLoading}
+                  onSelect={handleSelectHistory}
+                  onDelete={handleDeleteHistory}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1092,6 +1132,17 @@ export const TestScenarios: React.FC = () => {
 
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteConfirmTaskId !== null}
+        title="Xoá lần chạy này?"
+        description="Tất cả automation script (Bước 4) được tạo từ lần chạy này sẽ bị xoá vĩnh viễn. Hành động này không thể hoàn tác."
+        confirmLabel="Xoá"
+        cancelLabel="Huỷ"
+        danger
+        onConfirm={confirmDeleteHistory}
+        onCancel={() => setDeleteConfirmTaskId(null)}
+      />
     </>
   );
 };

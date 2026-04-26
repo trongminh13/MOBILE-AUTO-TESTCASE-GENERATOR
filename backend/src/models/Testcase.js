@@ -55,6 +55,15 @@ class TestcaseModel {
     return (data || []).map(this._map);
   }
 
+  static async deleteByTaskId(taskId) {
+    const { error } = await supabase
+      .from('testcases')
+      .delete()
+      .eq('task_id', taskId);
+
+    if (error) throw error;
+  }
+
   static async findByProjectId(projectId) {
     const { data, error } = await supabase
       .from('testcases')

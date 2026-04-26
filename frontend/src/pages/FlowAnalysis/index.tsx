@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tree, type NodeRendererProps } from 'react-arborist';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
@@ -248,6 +249,8 @@ export const FlowAnalysis: React.FC = () => {
   // History
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [deleteConfirmTaskId, setDeleteConfirmTaskId] = useState<string | null>(null);
   const scopedDocuments = useMemo(
     () => documents.filter((d) => !currentProjectId || d.project_id === currentProjectId),
     [documents, currentProjectId]
@@ -325,6 +328,31 @@ export const FlowAnalysis: React.FC = () => {
         }).catch(() => {});
       }
     } catch { /* silent */ }
+  };
+
+  const handleDeleteHistory = async (taskId: string) => {
+    setDeleteConfirmTaskId(taskId);
+  };
+
+  const confirmDeleteHistory = async () => {
+    const taskId = deleteConfirmTaskId;
+    setDeleteConfirmTaskId(null);
+    if (!taskId) return;
+    try {
+      await api.deleteTask(taskId);
+      setHistoryEntries((prev) => prev.filter((e) => e.taskId !== taskId));
+      // If deleted task was active, switch to next available or clear
+      if (agent1ActiveTaskId === taskId) {
+        const remaining = historyEntries.filter((e) => e.taskId !== taskId);
+        const next = remaining[0] ?? null;
+        setAgentActiveTask('agent1', next?.taskId ?? null);
+        if (next) {
+          handleSelectHistory(next.taskId);
+        } else {
+          clearTaskState();
+        }
+      }
+    } catch { /* silent — entry stays in list if delete failed */ }
   };
 
   // Load documents and session state on mount
@@ -642,26 +670,6 @@ export const FlowAnalysis: React.FC = () => {
               {runError && <p className="text-[10px] text-error mt-1 text-center">{runError}</p>}
             </div>
 
-            {/* History panel */}
-            {(historyLoading || historyEntries.length > 0) && (
-              <>
-                <div className="px-4 py-2 bg-surface-container-low border-t border-outline-variant/20 shrink-0">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                    Lịch sử
-                  </span>
-                </div>
-                <div className="overflow-y-auto custom-scrollbar shrink-0 max-h-40">
-                  <AgentHistoryPanel
-                    entries={historyEntries}
-                    activeTaskId={agent1ActiveTaskId}
-                    loading={historyLoading}
-                    onSelect={handleSelectHistory}
-                    emptyText="Chưa có lần chạy nào"
-                  />
-                </div>
-              </>
-            )}
-
             {/* Feature Tree */}
             {flowGroups.length > 0 && (
               <>
@@ -696,6 +704,44 @@ export const FlowAnalysis: React.FC = () => {
                   })}
                 </div>
               </>
+            )}
+
+            {/* History panel — collapsible, at the bottom */}
+            {(historyLoading || historyEntries.length > 0) && (
+              <div className="border-t border-outline-variant/20 shrink-0">
+                {/* Collapsible header */}
+                <button
+                  onClick={() => setHistoryOpen((v) => !v)}
+                  className="w-full flex items-center gap-2 px-4 py-2 bg-surface-container-low hover:bg-surface-container transition-colors"
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant flex-1 text-left">
+                    Lịch sử
+                  </span>
+                  {historyEntries.length > 0 && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-mono">
+                      {historyEntries.length}
+                    </span>
+                  )}
+                  <span
+                    className={`material-symbols-outlined text-sm text-on-surface-variant transition-transform duration-200 ${historyOpen ? 'rotate-0' : '-rotate-90'}`}
+                  >
+                    expand_more
+                  </span>
+                </button>
+
+                {historyOpen && (
+                  <div className="overflow-y-auto custom-scrollbar max-h-48">
+                    <AgentHistoryPanel
+                      entries={historyEntries}
+                      activeTaskId={agent1ActiveTaskId}
+                      loading={historyLoading}
+                      onSelect={handleSelectHistory}
+                      onDelete={handleDeleteHistory}
+                      emptyText="Chưa có lần chạy nào"
+                    />
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
@@ -860,6 +906,17 @@ export const FlowAnalysis: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteConfirmTaskId !== null}
+        title="Xoá lần phân tích này?"
+        description="Tất cả test scenario (Bước 3) và automation script (Bước 4) được tạo từ lần phân tích này sẽ bị xoá vĩnh viễn. Hành động này không thể hoàn tác."
+        confirmLabel="Xoá"
+        cancelLabel="Huỷ"
+        danger
+        onConfirm={confirmDeleteHistory}
+        onCancel={() => setDeleteConfirmTaskId(null)}
+      />
     </>
   );
 };

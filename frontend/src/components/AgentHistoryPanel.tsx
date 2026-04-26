@@ -14,6 +14,7 @@ interface AgentHistoryPanelProps {
   activeTaskId: string | null;
   loading?: boolean;
   onSelect: (taskId: string) => void;
+  onDelete?: (taskId: string) => void;
   emptyText?: string;
 }
 
@@ -22,6 +23,7 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
   activeTaskId,
   loading,
   onSelect,
+  onDelete,
   emptyText = 'Chưa có lần chạy nào',
 }) => {
   if (loading) {
@@ -56,40 +58,59 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
         const timeLabel = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
         return (
-          <button
+          <div
             key={entry.taskId}
-            onClick={() => onSelect(entry.taskId)}
-            className={`w-full text-left rounded-lg px-3 py-2 transition-all ${
+            className={`group relative w-full rounded-lg px-3 py-2 transition-all ${
               isActive
                 ? 'bg-primary/10 border border-primary/30'
                 : 'hover:bg-surface-container-highest border border-transparent'
             }`}
           >
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                  entry.failed ? 'bg-error' : isActive ? 'bg-primary' : 'bg-outline-variant/50'
-                }`}
-              />
-              <span className={`text-[11px] flex-1 font-mono truncate ${isActive ? 'text-primary font-semibold' : 'text-on-surface'}`}>
-                {dateLabel} {timeLabel}
-              </span>
-              {isActive && (
-                <span className="text-[9px] uppercase tracking-widest text-primary font-bold bg-primary/10 px-1.5 py-0.5 rounded shrink-0">
-                  Active
+            {/* Main clickable area */}
+            <button
+              onClick={() => onSelect(entry.taskId)}
+              className="w-full text-left"
+            >
+              <div className="flex items-center gap-2 pr-6">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    entry.failed ? 'bg-error' : isActive ? 'bg-primary' : 'bg-outline-variant/50'
+                  }`}
+                />
+                <span className={`text-[11px] flex-1 font-mono truncate ${isActive ? 'text-primary font-semibold' : 'text-on-surface'}`}>
+                  {dateLabel} {timeLabel}
                 </span>
-              )}
-            </div>
-            <div className="pl-3.5 mt-0.5">
-              {entry.failed ? (
-                <span className="text-[10px] text-error font-medium">Failed</span>
-              ) : (
-                <span className={`text-[10px] font-bold ${isActive ? 'text-primary/80' : 'text-on-surface-variant'}`}>
-                  {entry.outputCount} {entry.outputUnit}
-                </span>
-              )}
-            </div>
-          </button>
+                {isActive && (
+                  <span className="text-[9px] uppercase tracking-widest text-primary font-bold bg-primary/10 px-1.5 py-0.5 rounded shrink-0">
+                    Active
+                  </span>
+                )}
+              </div>
+              <div className="pl-3.5 mt-0.5">
+                {entry.failed ? (
+                  <span className="text-[10px] text-error font-medium">Failed</span>
+                ) : (
+                  <span className={`text-[10px] font-bold ${isActive ? 'text-primary/80' : 'text-on-surface-variant'}`}>
+                    {entry.outputCount} {entry.outputUnit}
+                  </span>
+                )}
+              </div>
+            </button>
+
+            {/* Delete button — visible on hover */}
+            {onDelete && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete(entry.taskId);
+                }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-error/10 text-on-surface-variant hover:text-error"
+                title="Xoá lần chạy này"
+              >
+                <span className="material-symbols-outlined text-[14px]">delete</span>
+              </button>
+            )}
+          </div>
         );
       })}
     </div>

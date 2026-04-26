@@ -78,6 +78,15 @@ class TaskModel {
     return (data || []).map(this._map);
   }
 
+  static async deleteById(id) {
+    const { error } = await supabase
+      .from('tasks')
+      .delete()
+      .eq('id', id);
+
+    if (error) throw error;
+  }
+
   static async findLatestByProject(projectId, type, status = null) {
     let query = supabase
       .from('tasks')

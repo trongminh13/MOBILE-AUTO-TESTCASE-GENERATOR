@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/Button';
 import * as api from '@/services/api';
 import type { TestcaseItem } from '@/services/api';
 import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAppStore } from '@/store';
 
 // =============================================================================
@@ -159,6 +160,8 @@ export const YamlExport: React.FC = () => {
   // Agent 3 history
   const [agent3History, setAgent3History] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [deleteConfirmTaskId, setDeleteConfirmTaskId] = useState<string | null>(null);
 
   const [framework, setFramework] = useState('appium');
   const [running, setRunning] = useState(false);
@@ -235,6 +238,27 @@ export const YamlExport: React.FC = () => {
         }
       }
     } catch { /* task fetch failed — user can retry via history list */ }
+  };
+
+  const handleDeleteHistory = (taskId: string) => {
+    setDeleteConfirmTaskId(taskId);
+  };
+
+  const confirmDeleteHistory = async () => {
+    const taskId = deleteConfirmTaskId;
+    setDeleteConfirmTaskId(null);
+    if (!taskId) return;
+    try {
+      await api.deleteTask(taskId);
+      setAgent3History((prev) => prev.filter((e) => e.taskId !== taskId));
+      if (agent3ActiveTaskId === taskId) {
+        const remaining = agent3History.filter((e) => e.taskId !== taskId);
+        const next = remaining[0] ?? null;
+        setAgentActiveTask('agent3', next?.taskId ?? null);
+        if (next) handleSelectHistory(next.taskId);
+        else { setYamlFiles([]); setAgent3TaskId(null); }
+      }
+    } catch { /* silent */ }
   };
 
   // ── Load sessions on mount ─────────────────────────────────────────────────
@@ -576,22 +600,6 @@ export const YamlExport: React.FC = () => {
           {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
         </div>
 
-        {/* Agent 3 History */}
-        {(historyLoading || agent3History.length > 0) && (
-          <div className="border-b border-outline-variant/20">
-            <div className="px-4 py-2 bg-surface-container-low">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Lịch sử</span>
-            </div>
-            <div className="max-h-40 overflow-y-auto custom-scrollbar">
-              <AgentHistoryPanel
-                entries={agent3History}
-                activeTaskId={agent3ActiveTaskId}
-                loading={historyLoading}
-                onSelect={handleSelectHistory}
-              />
-            </div>
-          </div>
-        )}
       </div>
     );
   };
@@ -742,6 +750,7 @@ export const YamlExport: React.FC = () => {
   const selectedFilename = selected?.yaml ? getFilename(selected.yaml) : selected?.sd.name ?? 'Preview';
 
   return (
+    <>
     <div className="px-6 py-4 flex flex-col gap-6 h-full overflow-hidden animate-fade-up">
       <div className="flex items-center justify-between shrink-0">
           <div>
@@ -788,6 +797,39 @@ export const YamlExport: React.FC = () => {
             <div className="flex flex-col flex-1 overflow-hidden">
               {renderRunSection()}
               {renderTree()}
+
+              {/* Agent 3 History — collapsible, at the bottom */}
+              {(historyLoading || agent3History.length > 0) && (
+                <div className="border-t border-outline-variant/20 shrink-0">
+                  <button
+                    onClick={() => setHistoryOpen((v) => !v)}
+                    className="w-full flex items-center gap-2 px-4 py-2 bg-surface-container-low hover:bg-surface-container transition-colors"
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant flex-1 text-left">
+                      Lịch sử
+                    </span>
+                    {agent3History.length > 0 && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-mono">
+                        {agent3History.length}
+                      </span>
+                    )}
+                    <span className={`material-symbols-outlined text-sm text-on-surface-variant transition-transform duration-200 ${historyOpen ? 'rotate-0' : '-rotate-90'}`}>
+                      expand_more
+                    </span>
+                  </button>
+                  {historyOpen && (
+                    <div className="max-h-48 overflow-y-auto custom-scrollbar">
+                      <AgentHistoryPanel
+                        entries={agent3History}
+                        activeTaskId={agent3ActiveTaskId}
+                        loading={historyLoading}
+                        onSelect={handleSelectHistory}
+                        onDelete={handleDeleteHistory}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -831,5 +873,17 @@ export const YamlExport: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteConfirmTaskId !== null}
+        title="Xoá lần chạy này?"
+        description="Toàn bộ automation script được tạo trong lần này sẽ bị xoá vĩnh viễn. Hành động này không thể hoàn tác."
+        confirmLabel="Xoá"
+        cancelLabel="Huỷ"
+        danger
+        onConfirm={confirmDeleteHistory}
+        onCancel={() => setDeleteConfirmTaskId(null)}
+      />
+    </>
   );
 };

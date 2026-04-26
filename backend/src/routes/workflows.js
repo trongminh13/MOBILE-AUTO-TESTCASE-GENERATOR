@@ -13,6 +13,7 @@ router.post('/generate-automation', WorkflowController.generateAutomation.bind(W
 router.get('/status/:task_id', WorkflowController.streamStatus.bind(WorkflowController));
 router.get('/tasks', WorkflowController.listTasks.bind(WorkflowController));
 router.get('/tasks/:task_id', WorkflowController.getTaskStatus.bind(WorkflowController));
+router.delete('/tasks/:task_id', WorkflowController.deleteTask.bind(WorkflowController));
 
 // Auto-load route
 router.get('/latest/:documentId', WorkflowController.getLatestTask.bind(WorkflowController));

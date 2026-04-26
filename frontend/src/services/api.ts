@@ -616,6 +616,13 @@ export async function getTaskStatus(taskId: string): Promise<TaskItem> {
 }
 
 /**
+ * DELETE /api/v1/workflows/tasks/:taskId
+ */
+export async function deleteTask(taskId: string): Promise<void> {
+  await api.delete(`/workflows/tasks/${taskId}`);
+}
+
+/**
  * List tasks with optional filters.
  * GET /api/v1/workflows/tasks
  */
