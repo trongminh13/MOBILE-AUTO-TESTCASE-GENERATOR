@@ -405,6 +405,9 @@ export const TestScenarios: React.FC = () => {
   const [startTime, setStartTime] = useState<number | null>(null);
   const sseCtrl = useRef<AbortController | null>(null);
 
+  // HITL feedback
+  const [feedbackPrompt, setFeedbackPrompt] = useState('');
+
   // Agent 2 history
   const [agent2History, setAgent2History] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -452,6 +455,7 @@ export const TestScenarios: React.FC = () => {
         outputCount: (t.result as { scenarios?: unknown[] } | null)?.scenarios?.length ?? 0,
         outputUnit: 'scenarios',
         sourceTaskId: (t.result as Record<string, unknown> | null)?.sourceTaskId as string | undefined,
+        feedbackPrompt: (t.result as Record<string, unknown> | null)?.feedback_prompt as string | undefined,
       })));
     } finally {
       setHistoryLoading(false);
@@ -634,7 +638,11 @@ export const TestScenarios: React.FC = () => {
         return;
       }
 
-      const res = await api.generateTestcases({ task_id: agent1ActiveTaskId });
+      const res = await api.generateTestcases({
+        task_id: agent1ActiveTaskId,
+        ...(feedbackPrompt.trim() ? { feedback_prompt: feedbackPrompt.trim() } : {}),
+      });
+      setFeedbackPrompt('');
       const newTaskId = res.task_id;
       setAgent2TaskId(newTaskId);
       notifyAgent2Started(newTaskId, currentProjectId ?? '');
@@ -711,7 +719,7 @@ export const TestScenarios: React.FC = () => {
       setStatusBarText('');
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 2');
     }
-  }, [agent1ActiveTaskId]);
+  }, [agent1ActiveTaskId, feedbackPrompt]);
 
   const handleSelectFlow = (featureName: string, flowName: string) => {
     setSelectedFeature(featureName);
@@ -804,17 +812,40 @@ export const TestScenarios: React.FC = () => {
             )}
           </div>
 
+          {/* Feedback textarea — only when results exist */}
+          {testcases.length > 0 && (
+            <div className="space-y-1">
+              <label className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant flex items-center gap-1">
+                <span className="material-symbols-outlined text-[11px]">edit_note</span>
+                Chỉnh sửa (tùy chọn)
+              </label>
+              <textarea
+                value={feedbackPrompt}
+                onChange={(e) => setFeedbackPrompt(e.target.value)}
+                placeholder="Ví dụ: testcase 2 đang sai precondition, phải là điều kiện A B C..."
+                rows={3}
+                className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-secondary/50 transition-colors"
+              />
+            </div>
+          )}
+
           <button
             onClick={handleRunAgent2}
             disabled={!canRunAgent2}
             className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
               ${testcases.length > 0
-                ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
+                ? feedbackPrompt.trim()
+                  ? 'bg-secondary text-white shadow-lg shadow-secondary/20 hover:scale-[1.02] active:scale-[0.98]'
+                  : 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
                 : 'bg-gradient-to-br from-secondary to-secondary-container text-white shadow-lg shadow-secondary/20 hover:scale-[1.02] active:scale-[0.98]'}
               disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
           >
-            <span className="material-symbols-outlined text-sm">{testcases.length > 0 ? 'refresh' : 'smart_toy'}</span>
-            {testcases.length > 0 ? 'Chạy lại Agent 2' : 'Chạy Agent 2'}
+            <span className="material-symbols-outlined text-sm">
+              {testcases.length > 0 ? (feedbackPrompt.trim() ? 'rate_review' : 'refresh') : 'smart_toy'}
+            </span>
+            {testcases.length > 0
+              ? feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 2'
+              : 'Chạy Agent 2'}
           </button>
           {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
         </div>

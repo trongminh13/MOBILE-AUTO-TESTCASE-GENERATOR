@@ -94,7 +94,7 @@ class WorkflowService {
    * @param {string} data.taskId - Original extraction task ID
    * @returns {Promise<Object>} New task for scenario generation
    */
-  async generateTestcases({ taskId }) {
+  async generateTestcases({ taskId, feedbackPrompt = '' }) {
     const sourceTask = await Task.findById(taskId);
     if (!sourceTask) {
       throw new Error("Source task not found");
@@ -112,7 +112,7 @@ class WorkflowService {
     });
 
     // Trigger agent asynchronously
-    this._runAgent2Generation(task, sourceTask).catch((error) => {
+    this._runAgent2Generation(task, sourceTask, feedbackPrompt).catch((error) => {
       console.error("[WorkflowService] Agent 2 generation failed:", error);
     });
 
@@ -404,7 +404,7 @@ class WorkflowService {
    * Internal: Run Agent 2 scenario generation
    * @private
    */
-  async _runAgent2Generation(task, sourceTask) {
+  async _runAgent2Generation(task, sourceTask, feedbackPrompt = '') {
     await Task.update(task.id, { status: "processing" });
 
     const flows = (sourceTask.result?.flows || []).map((f) => ({
@@ -413,7 +413,7 @@ class WorkflowService {
       steps: f.steps || [],
     }));
 
-    console.log(`[Agent2] Starting task=${task.id}, flows=${flows.length}`);
+    console.log(`[Agent2] Starting task=${task.id}, flows=${flows.length}, feedbackPrompt="${feedbackPrompt}"`);
     flows.forEach((f, i) =>
       console.log(
         `[Agent2]   flow[${i}]: "${f.name}" (${f.steps.length} steps)`,
@@ -427,6 +427,7 @@ class WorkflowService {
         context: {
           flows,
           feature_name: sourceTask.result?.feature_name || "Extracted Feature",
+          feedback_prompt: feedbackPrompt,
         },
       });
 
@@ -565,6 +566,7 @@ class WorkflowService {
               scenarios: finalScenarios,
               feature_name: featureName,
               markdown,
+              ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
             },
             status: "completed",
           });

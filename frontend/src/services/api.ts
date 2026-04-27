@@ -171,6 +171,7 @@ export interface ResolveUnknownsResponse {
 
 export interface GenerateTestcasesRequest {
   task_id: string;
+  feedback_prompt?: string;
 }
 
 export interface GenerateTestcasesResponse {

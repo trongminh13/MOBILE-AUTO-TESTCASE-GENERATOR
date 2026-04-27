@@ -81,12 +81,14 @@ def _parse_agent_input(node_target: str, context: dict):
         )
     elif node_target == "agent_2_scenarios":
         from src.schemas import UXFlow
-        # Try raw markdown text first (Markdown mode)
         raw_text = context.get("normalized_flows", "") or context.get("normalized_flows_text", "")
+        fp = context.get("feedback_prompt", "")
+        import logging; logging.getLogger(__name__).info(f"[main.parse_input] agent_2 feedback_prompt={repr(fp)}")
         return Agent2Input(
             feature_name=context.get("feature_name", "Unknown"),
             flows=[UXFlow(**f) if isinstance(f, dict) else f for f in context.get("flows", [])],
             normalized_flows_text=raw_text,
+            feedback_prompt=fp,
         )
     elif node_target == "agent_3_automation":
         from src.schemas import TestScenario
