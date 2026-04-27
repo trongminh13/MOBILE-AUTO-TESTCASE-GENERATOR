@@ -166,9 +166,12 @@ async def stream_agent_1(
         )
 
         llm = _get_llm(model)
+        human_content = f"Extracting flows from: {feature_name}"
+        if input_data.feedback_prompt:
+            human_content = f"<user_feedback>\n{input_data.feedback_prompt}\n</user_feedback>\n\n{human_content}"
         messages = [
             SystemMessage(content=prompt_text),
-            HumanMessage(content=f"Extracting flows from: {feature_name}"),
+            HumanMessage(content=human_content),
         ]
 
         feature_markdown = ""

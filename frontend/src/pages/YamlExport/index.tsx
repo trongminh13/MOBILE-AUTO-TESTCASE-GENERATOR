@@ -163,6 +163,7 @@ export const YamlExport: React.FC = () => {
   const [historyOpen, setHistoryOpen] = useState(true);
   const [deleteConfirmTaskId, setDeleteConfirmTaskId] = useState<string | null>(null);
 
+  const [feedbackPrompt, setFeedbackPrompt] = useState('');
   const [framework, setFramework] = useState('appium');
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
@@ -195,13 +196,17 @@ export const YamlExport: React.FC = () => {
         limit: 50,
         projectId: currentProjectId ?? undefined,
       });
-      setAgent3History(tasks.map((t) => ({
-        taskId: t.task_id,
-        createdAt: t.created_at,
-        outputCount: 0, // actual count loaded on select
-        outputUnit: 'scripts',
-        sourceTaskId: (t.result as Record<string, unknown> | null)?.sourceTaskId as string | undefined,
-      })));
+      setAgent3History(tasks.map((t) => {
+        const result = t.result as Record<string, unknown> | null;
+        return {
+          taskId: t.task_id,
+          createdAt: t.created_at,
+          outputCount: 0, // actual count loaded on select
+          outputUnit: 'scripts',
+          sourceTaskId: result?.sourceTaskId as string | undefined,
+          feedbackPrompt: result?.feedback_prompt as string | undefined,
+        };
+      }));
     } finally {
       setHistoryLoading(false);
     }
@@ -348,7 +353,12 @@ export const YamlExport: React.FC = () => {
     setScenarioStatus(initStatus);
 
     try {
-      const res = await api.generateAutomation({ task_id: agent2ActiveTaskId, framework });
+      const res = await api.generateAutomation({
+        task_id: agent2ActiveTaskId,
+        framework,
+        ...(feedbackPrompt.trim() ? { feedback_prompt: feedbackPrompt.trim() } : {}),
+      });
+      setFeedbackPrompt('');
       const newTaskId = res.task_id;
       setAgent3TaskId(newTaskId);
       setAgentActiveTask('agent3', newTaskId);
@@ -429,7 +439,7 @@ export const YamlExport: React.FC = () => {
       setRunning(false);
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 3');
     }
-  }, [agent2ActiveTaskId, framework, agent2Testcases]);
+  }, [agent2ActiveTaskId, framework, agent2Testcases, feedbackPrompt]);
 
   // ── Download single file ───────────────────────────────────────────────────
   const downloadFile = (tc: TestcaseItem) => {
@@ -583,18 +593,36 @@ export const YamlExport: React.FC = () => {
             </select>
           </div>
 
+          {totalYaml > 0 && (
+            <div className="space-y-1">
+              <label className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant flex items-center gap-1">
+                <span className="material-symbols-outlined text-[11px]">edit_note</span>
+                Chỉnh sửa (tùy chọn)
+              </label>
+              <textarea
+                value={feedbackPrompt}
+                onChange={(e) => setFeedbackPrompt(e.target.value)}
+                placeholder="Ví dụ: thêm assertion kiểm tra loading state, dùng Page Object pattern..."
+                rows={3}
+                className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-tertiary/50 transition-colors"
+              />
+            </div>
+          )}
+
           <Button
             onClick={handleRun}
             disabled={!agent2ActiveTaskId || running}
-            variant={totalYaml > 0 ? 'toolbar' : 'primary'}
+            variant={totalYaml > 0 && !feedbackPrompt.trim() ? 'toolbar' : 'primary'}
             className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
-              ${totalYaml > 0
+              ${totalYaml > 0 && !feedbackPrompt.trim()
                 ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
                 : 'shadow-lg shadow-tertiary/20'}
               disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
           >
-            <span className="material-symbols-outlined text-sm">{totalYaml > 0 ? 'refresh' : 'code'}</span>
-            {totalYaml > 0 ? 'Chạy lại Agent 3' : 'Chạy Agent 3'}
+            <span className="material-symbols-outlined text-sm">
+              {totalYaml > 0 ? (feedbackPrompt.trim() ? 'rate_review' : 'refresh') : 'code'}
+            </span>
+            {totalYaml > 0 ? (feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 3') : 'Chạy Agent 3'}
           </Button>
 
           {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}

@@ -75,7 +75,7 @@ interface AppState {
   setCurrentDocument: (id: string | null) => void;
 
   // --- Actions: Workflows ---
-  runExtractFlows: (projectId: string, documentIds: string[]) => Promise<void>;
+  runExtractFlows: (projectId: string, documentIds: string[], feedbackPrompt?: string) => Promise<void>;
   runGenerateTestcases: (sourceTaskId: string) => Promise<void>;
   runGenerateAutomation: (sourceTaskId: string) => Promise<void>;
   resolveUnknowns: (resolutions: UnknownResolution[]) => Promise<void>;
@@ -355,8 +355,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   // --- Workflow: Agent 1 ---
 
-  runExtractFlows: async (projectId: string, documentIds: string[]) => {
-    const res = await api.extractFlows({ project_id: projectId, document_ids: documentIds });
+  runExtractFlows: async (projectId: string, documentIds: string[], feedbackPrompt?: string) => {
+    const res = await api.extractFlows({
+      project_id: projectId,
+      document_ids: documentIds,
+      ...(feedbackPrompt?.trim() ? { feedback_prompt: feedbackPrompt.trim() } : {}),
+    });
 
     try {
       await api.saveSessionState('flow_analysis', {

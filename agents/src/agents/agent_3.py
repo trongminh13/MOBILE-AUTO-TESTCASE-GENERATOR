@@ -140,6 +140,10 @@ async def stream_agent_3(
 
     total = len(input_data.scenarios)
     all_yaml_files = []
+    feedback_prefix = (
+        f"<user_feedback>\n{input_data.feedback_prompt}\n</user_feedback>\n\n"
+        if input_data.feedback_prompt else ""
+    )
 
     for i, scenario in enumerate(input_data.scenarios):
         yield {
@@ -153,7 +157,7 @@ async def stream_agent_3(
         messages = [
             SystemMessage(content=AGENT_3_AUTOMATION),
             HumanMessage(content=(
-                f"Feature: {input_data.feature_name}\n"
+                f"{feedback_prefix}Feature: {input_data.feature_name}\n"
                 f"Framework: {input_data.framework}\n"
                 f"UI Description: {input_data.ui_description}\n"
                 f"Scenario: {json.dumps(scenario.model_dump())}"
