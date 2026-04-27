@@ -17,10 +17,6 @@ interface ParsedFlow {
   steps: string[];
 }
 
-interface ParsedAgent1Result {
-  flows: ParsedFlow[];
-  rawMarkdown: string;
-}
 
 interface FlowGroup {
   featureName: string;
@@ -221,7 +217,6 @@ export const FlowAnalysis: React.FC = () => {
     documentsLoading,
     fetchDocuments,
     fetchTree,
-    currentTaskId,
     taskStatus,
     taskResult,
     taskError,
@@ -242,7 +237,6 @@ export const FlowAnalysis: React.FC = () => {
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  const [selectedTreeNodeId, setSelectedTreeNodeId] = useState<string | null>(null);
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const [treeHeight, setTreeHeight] = useState(460);
 
@@ -479,9 +473,9 @@ export const FlowAnalysis: React.FC = () => {
     setRunning(true);
     setRunError(null);
     const promptToSend = feedbackPrompt.trim();
-    setFeedbackPrompt('');
     try {
       await runExtractFlows(currentProjectId ?? '', selectedDocIds, promptToSend || undefined);
+      setFeedbackPrompt('');
     } catch (e: unknown) {
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 1');
     } finally {
@@ -639,13 +633,11 @@ export const FlowAnalysis: React.FC = () => {
                     indent={20}
                     openByDefault
                     onActivate={(node) => {
-                      setSelectedTreeNodeId(node.data.id);
                       setCurrentProject(node.data.projectId);
                     }}
                     onSelect={(nodes) => {
                       const node = nodes[0];
                       if (!node) return;
-                      setSelectedTreeNodeId(node.data.id);
                       setCurrentProject(node.data.projectId);
                     }}
                   >
