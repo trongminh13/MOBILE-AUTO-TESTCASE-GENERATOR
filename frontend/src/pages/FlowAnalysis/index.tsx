@@ -389,6 +389,11 @@ export const FlowAnalysis: React.FC = () => {
     fetchDocuments(currentProjectId ?? undefined);
   }, [currentProjectId]);
 
+  // Reload history when project switches
+  useEffect(() => {
+    loadHistory(null);
+  }, [currentProjectId]);
+
   // Reload history when a new Agent 1 run completes
   useEffect(() => {
     if (taskStatus === 'completed' && !sseActive && agent1ActiveTaskId) {
