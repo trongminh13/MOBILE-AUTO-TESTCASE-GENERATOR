@@ -116,7 +116,7 @@ async def stream_agent_2(
     total = len(input_data.flows)
     logger.info(f"[Agent2.stream] feedback_prompt={repr(input_data.feedback_prompt)}")
     feedback_prefix = (
-        f"[User feedback on previous output — address this in your response]:\n{input_data.feedback_prompt}\n\n"
+        f"<user_feedback>\n{input_data.feedback_prompt}\n</user_feedback>\n\n"
         if input_data.feedback_prompt else ""
     )
     for i, flow in enumerate(input_data.flows):
