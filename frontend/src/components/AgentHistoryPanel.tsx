@@ -7,6 +7,7 @@ export interface HistoryEntry {
   outputUnit: string;  // "flows", "scenarios", "scripts"
   sourceTaskId?: string;
   failed?: boolean;
+  feedbackPrompt?: string;
 }
 
 interface AgentHistoryPanelProps {
@@ -97,6 +98,11 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
                 <span className={`text-[10px] font-bold ${isActive ? 'text-primary/80' : 'text-on-surface-variant'}`}>
                   {entry.outputCount} {entry.outputUnit}
                 </span>
+              )}
+              {entry.feedbackPrompt && (
+                <p className="text-[10px] italic text-on-surface-variant/60 truncate mt-0.5" title={entry.feedbackPrompt}>
+                  💬 {entry.feedbackPrompt}
+                </p>
               )}
             </div>
 

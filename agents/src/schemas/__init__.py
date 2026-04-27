@@ -72,6 +72,8 @@ class Agent2Input(BaseModel):
     flows: list[UXFlow] = Field(default_factory=list, description="UX flows từ Agent 1")
     # Raw markdown (Secondary/Legacy)
     normalized_flows_text: str = Field(default="", description="Agent 1 output as raw Markdown")
+    # HITL: optional user correction prompt
+    feedback_prompt: str = Field(default="", description="User feedback from HITL review (e.g. 'testcase 2 has wrong precondition')")
 
 
 # =============================================================================

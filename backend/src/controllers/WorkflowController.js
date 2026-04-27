@@ -174,7 +174,9 @@ class WorkflowController {
    */
   async generateTestcases(req, res, next) {
     try {
-      const { task_id } = req.body;
+      const { task_id, feedback_prompt } = req.body;
+
+      console.log('[Controller.generateTestcases] body:', JSON.stringify({ task_id, feedback_prompt }));
 
       if (!task_id) {
         return res.status(400).json({
@@ -183,7 +185,7 @@ class WorkflowController {
         });
       }
 
-      const task = await WorkflowService.generateTestcases({ taskId: task_id });
+      const task = await WorkflowService.generateTestcases({ taskId: task_id, feedbackPrompt: feedback_prompt || '' });
 
       return res.status(202).json({
         task_id: task.id,
