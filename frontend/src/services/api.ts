@@ -139,6 +139,7 @@ export interface ExtractFlowsRequest {
   project_id: string;
   document_ids: string[];
   prompt_profile?: string;
+  feedback_prompt?: string;
 }
 
 export interface ExtractFlowsResponse {
@@ -184,6 +185,7 @@ export interface GenerateTestcasesResponse {
 export interface GenerateAutomationRequest {
   task_id: string;
   framework?: string;
+  feedback_prompt?: string;
 }
 
 export interface GenerateAutomationResponse {

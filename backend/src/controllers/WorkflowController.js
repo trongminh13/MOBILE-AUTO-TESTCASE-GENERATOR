@@ -9,7 +9,7 @@ class WorkflowController {
    */
   async extractFlows(req, res, next) {
     try {
-      const { project_id, document_ids, prompt_profile } = req.body;
+      const { project_id, document_ids, prompt_profile, feedback_prompt } = req.body;
 
       if (!project_id) {
         return res.status(400).json({ status: 'error', message: 'project_id is required' });
@@ -22,6 +22,7 @@ class WorkflowController {
         projectId: project_id,
         documentIds: document_ids,
         promptProfile: prompt_profile,
+        feedbackPrompt: feedback_prompt || '',
       });
 
       return res.status(202).json({
@@ -202,7 +203,7 @@ class WorkflowController {
    */
   async generateAutomation(req, res, next) {
     try {
-      const { task_id, framework } = req.body;
+      const { task_id, framework, feedback_prompt } = req.body;
 
       if (!task_id) {
         return res.status(400).json({
@@ -211,7 +212,7 @@ class WorkflowController {
         });
       }
 
-      const task = await WorkflowService.generateAutomation({ taskId: task_id, framework });
+      const task = await WorkflowService.generateAutomation({ taskId: task_id, framework, feedbackPrompt: feedback_prompt || '' });
 
       // For automation, we can wait for completion or return task ID
       // In a real implementation, this would also use SSE

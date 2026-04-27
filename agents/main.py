@@ -78,6 +78,7 @@ def _parse_agent_input(node_target: str, context: dict):
         return Agent1Input(
             raw_text=context.get("raw_text", ""),
             prompt_profile=context.get("prompt_profile", ""),
+            feedback_prompt=context.get("feedback_prompt", ""),
         )
     elif node_target == "agent_2_scenarios":
         from src.schemas import UXFlow
@@ -99,6 +100,7 @@ def _parse_agent_input(node_target: str, context: dict):
             test_scenarios_text=raw_text,
             ui_description=context.get("ui_description", ""),
             framework=context.get("framework", "appium"),
+            feedback_prompt=context.get("feedback_prompt", ""),
         )
     else:
         raise ValueError(f"Unknown node_target: {node_target}")

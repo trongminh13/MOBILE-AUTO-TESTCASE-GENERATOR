@@ -37,7 +37,7 @@ class WorkflowService {
    * @param {string} data.promptProfile - Prompt profile to use
    * @returns {Promise<Object>} Task record
    */
-  async extractFlows({ projectId, documentIds, promptProfile }) {
+  async extractFlows({ projectId, documentIds, promptProfile, feedbackPrompt = '' }) {
     const task = await Task.create({
       id: uuidv4(),
       projectId,
@@ -47,7 +47,7 @@ class WorkflowService {
     });
 
     // Trigger agent asynchronously (don't await)
-    this._runAgent1Extraction(task, documentIds).catch((error) => {
+    this._runAgent1Extraction(task, documentIds, feedbackPrompt).catch((error) => {
       console.error("[WorkflowService] Agent 1 extraction failed:", error);
     });
 
@@ -125,7 +125,7 @@ class WorkflowService {
    * @param {string} data.taskId - Testcase generation task ID
    * @returns {Promise<Object>} New task for automation generation
    */
-  async generateAutomation({ taskId, framework = "appium" }) {
+  async generateAutomation({ taskId, framework = "appium", feedbackPrompt = '' }) {
     const sourceTask = await Task.findById(taskId);
     if (!sourceTask) {
       throw new Error("Source task not found");
@@ -143,7 +143,7 @@ class WorkflowService {
     });
 
     // Trigger agent asynchronously
-    this._runAgent3Automation(task, sourceTask, framework).catch((error) => {
+    this._runAgent3Automation(task, sourceTask, framework, feedbackPrompt).catch((error) => {
       console.error("[WorkflowService] Agent 3 automation failed:", error);
     });
 
@@ -207,7 +207,7 @@ class WorkflowService {
    * Internal: Run Agent 1 extraction
    * @private
    */
-  async _runAgent1Extraction(task, documentIds) {
+  async _runAgent1Extraction(task, documentIds, feedbackPrompt = '') {
 
     // Download and concatenate all documents
     let rawText = "";
@@ -254,6 +254,7 @@ class WorkflowService {
         context: {
           raw_text: rawText,
           prompt_profile: task.promptProfile || "",
+          feedback_prompt: feedbackPrompt,
         },
       });
 
@@ -356,6 +357,7 @@ class WorkflowService {
                 flows: mappedFlows,
                 rawMarkdown: completedData.raw_markdown || result,
                 featureCount: completedData.feature_count || 0,
+                ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
               },
               status: "completed",
             });
@@ -604,7 +606,7 @@ class WorkflowService {
    * Internal: Run Agent 3 automation code generation
    * @private
    */
-  async _runAgent3Automation(task, sourceTask, framework = "appium") {
+  async _runAgent3Automation(task, sourceTask, framework = "appium", feedbackPrompt = '') {
     await Task.update(task.id, { status: "processing" });
 
     // Read scenarios from testcases DB (more reliable than result field)
@@ -626,6 +628,7 @@ class WorkflowService {
           scenarios,
           ui_description: "",
           framework,
+          feedback_prompt: feedbackPrompt,
         },
       });
 
@@ -720,7 +723,12 @@ class WorkflowService {
 
           // Mark completed AFTER files are persisted
           await Task.update(task.id, {
-            result: { yaml_files: yamlFiles, summary: completedData.summary || "", framework },
+            result: {
+              yaml_files: yamlFiles,
+              summary: completedData.summary || "",
+              framework,
+              ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
+            },
             status: "completed",
           });
         } catch (err) {

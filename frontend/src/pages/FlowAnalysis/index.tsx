@@ -246,6 +246,9 @@ export const FlowAnalysis: React.FC = () => {
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const [treeHeight, setTreeHeight] = useState(460);
 
+  // HITL feedback
+  const [feedbackPrompt, setFeedbackPrompt] = useState('');
+
   // History
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -292,12 +295,13 @@ export const FlowAnalysis: React.FC = () => {
         projectId: currentProjectId ?? undefined,
       });
       const entries: HistoryEntry[] = tasks.map((t) => {
-        const flows = (t.result as { flows?: unknown[] } | null)?.flows ?? [];
+        const result = t.result as Record<string, unknown> | null;
         return {
           taskId: t.task_id,
           createdAt: t.created_at,
-          outputCount: flows.length,
+          outputCount: (result?.flows as unknown[] | undefined)?.length ?? 0,
           outputUnit: 'flows',
+          feedbackPrompt: result?.feedback_prompt as string | undefined,
         };
       });
       setHistoryEntries(entries);
@@ -474,8 +478,10 @@ export const FlowAnalysis: React.FC = () => {
 
     setRunning(true);
     setRunError(null);
+    const promptToSend = feedbackPrompt.trim();
+    setFeedbackPrompt('');
     try {
-      await runExtractFlows(currentProjectId ?? '', selectedDocIds);
+      await runExtractFlows(currentProjectId ?? '', selectedDocIds, promptToSend || undefined);
     } catch (e: unknown) {
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 1');
     } finally {
@@ -656,16 +662,31 @@ export const FlowAnalysis: React.FC = () => {
             </div>
 
             {/* Run button */}
-            <div className="px-4 py-3 border-t border-outline-variant/10">
+            <div className="px-4 py-3 border-t border-outline-variant/10 space-y-2">
+              {parsedFlows.length > 0 && (
+                <div className="space-y-1">
+                  <label className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[11px]">edit_note</span>
+                    Chỉnh sửa (tùy chọn)
+                  </label>
+                  <textarea
+                    value={feedbackPrompt}
+                    onChange={(e) => setFeedbackPrompt(e.target.value)}
+                    placeholder="Ví dụ: bỏ qua flow đăng xuất, chỉ lấy các flow liên quan đến thanh toán..."
+                    rows={3}
+                    className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-primary/50 transition-colors"
+                  />
+                </div>
+              )}
               <Button
                 onClick={handleRunAgent1}
                 disabled={running || sseActive || selectedDocIds.length === 0}
-                className="w-full py-2.5 text-xs"
+                className={`w-full py-2.5 text-xs ${parsedFlows.length > 0 && feedbackPrompt.trim() ? 'bg-primary text-white' : ''}`}
               >
                 <span className="material-symbols-outlined text-base">
-                  {sseActive ? 'hourglass_top' : 'smart_toy'}
+                  {sseActive ? 'hourglass_top' : parsedFlows.length > 0 && feedbackPrompt.trim() ? 'rate_review' : 'smart_toy'}
                 </span>
-                {sseActive ? 'Đang chạy Agent...' : 'Chạy Agent 1'}
+                {sseActive ? 'Đang chạy Agent...' : parsedFlows.length > 0 ? feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 1' : 'Chạy Agent 1'}
               </Button>
               {runError && <p className="text-[10px] text-error mt-1 text-center">{runError}</p>}
             </div>
