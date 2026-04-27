@@ -303,6 +303,11 @@ export const YamlExport: React.FC = () => {
     }
   }, [activeAgentType, taskStatus]);
 
+  // Reload history when project switches
+  useEffect(() => {
+    loadAgent3History();
+  }, [currentProjectId]);
+
   // ── Load Agent 2 testcases when Agent 2 active task changes ─────────────
   useEffect(() => {
     if (!agent2ActiveTaskId) { setAgent2Testcases([]); return; }

@@ -528,6 +528,11 @@ export const TestScenarios: React.FC = () => {
     }
   }, [activeAgentType, taskStatus]);
 
+  // Reload history when project switches
+  useEffect(() => {
+    loadAgent2History();
+  }, [currentProjectId]);
+
   // Fetch flows from Agent 1 active task to pre-populate progressive reveal section list
   const fetchSourceFlows = async (sourceId: string, options?: { forRun?: boolean }) => {
     try {
