@@ -68,6 +68,8 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
             }`}
             role="button"
             tabIndex={0}
+            aria-label={`Chọn lần chạy ngày ${dateLabel} lúc ${timeLabel}${entry.failed ? ', thất bại' : `, ${entry.outputCount} ${entry.outputUnit}`}${entry.feedbackPrompt ? `, prompt: ${entry.feedbackPrompt}` : ''}`}
+            aria-pressed={isActive}
             onClick={() => onSelect(entry.taskId)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
