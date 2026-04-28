@@ -37,18 +37,17 @@ class WorkflowService {
    * @param {string} data.promptProfile - Prompt profile to use
    * @returns {Promise<Object>} Task record
    */
-  async extractFlows({ documentIds, promptProfile }) {
+  async extractFlows({ projectId, documentIds, promptProfile, feedbackPrompt = '' }) {
     const task = await Task.create({
       id: uuidv4(),
-      documentId: documentIds[0], // Store first doc for reference
-      documentIds: documentIds, // Store all docs
+      projectId,
       type: "extract-flows",
       status: "pending",
       promptProfile,
     });
 
     // Trigger agent asynchronously (don't await)
-    this._runAgent1Extraction(task).catch((error) => {
+    this._runAgent1Extraction(task, documentIds, feedbackPrompt).catch((error) => {
       console.error("[WorkflowService] Agent 1 extraction failed:", error);
     });
 
@@ -95,7 +94,7 @@ class WorkflowService {
    * @param {string} data.taskId - Original extraction task ID
    * @returns {Promise<Object>} New task for scenario generation
    */
-  async generateTestcases({ taskId }) {
+  async generateTestcases({ taskId, feedbackPrompt = '' }) {
     const sourceTask = await Task.findById(taskId);
     if (!sourceTask) {
       throw new Error("Source task not found");
@@ -107,13 +106,13 @@ class WorkflowService {
 
     const task = await Task.create({
       id: uuidv4(),
-      documentId: sourceTask.documentId,
+      projectId: sourceTask.projectId,
       type: "generate-testcases",
       status: "pending",
     });
 
     // Trigger agent asynchronously
-    this._runAgent2Generation(task, sourceTask).catch((error) => {
+    this._runAgent2Generation(task, sourceTask, feedbackPrompt).catch((error) => {
       console.error("[WorkflowService] Agent 2 generation failed:", error);
     });
 
@@ -126,7 +125,7 @@ class WorkflowService {
    * @param {string} data.taskId - Testcase generation task ID
    * @returns {Promise<Object>} New task for automation generation
    */
-  async generateAutomation({ taskId, framework = "appium" }) {
+  async generateAutomation({ taskId, framework = "appium", feedbackPrompt = '' }) {
     const sourceTask = await Task.findById(taskId);
     if (!sourceTask) {
       throw new Error("Source task not found");
@@ -138,13 +137,13 @@ class WorkflowService {
 
     const task = await Task.create({
       id: uuidv4(),
-      documentId: sourceTask.documentId,
+      projectId: sourceTask.projectId,
       type: "generate-automation",
       status: "pending",
     });
 
     // Trigger agent asynchronously
-    this._runAgent3Automation(task, sourceTask, framework).catch((error) => {
+    this._runAgent3Automation(task, sourceTask, framework, feedbackPrompt).catch((error) => {
       console.error("[WorkflowService] Agent 3 automation failed:", error);
     });
 
@@ -168,6 +167,21 @@ class WorkflowService {
   }
 
   /**
+   * Delete a task and all associated testcases
+   * @param {string} taskId
+   */
+  async deleteTask(taskId) {
+    const task = await Task.findById(taskId);
+    if (!task) throw new Error('Task not found');
+
+    // Delete testcases first to satisfy the FK constraint.
+    // Once migration 006 (ON DELETE CASCADE) is applied this step becomes a no-op,
+    // but keeping it here ensures the code works before and after the migration.
+    await Testcase.deleteByTaskId(taskId);
+    await Task.deleteById(taskId);
+  }
+
+  /**
    * List workflow tasks with optional filters
    * @param {Object} filters
    * @param {string=} filters.type
@@ -185,16 +199,15 @@ class WorkflowService {
    * @param {string} documentId
    * @returns {Promise<Object|null>} Latest completed task
    */
-  async getLatestCompletedTask(documentId) {
-    return Task.findLatestByDocument(documentId, "completed");
+  async getLatestCompletedTask(projectId, type) {
+    return Task.findLatestByProject(projectId, type, "completed");
   }
 
   /**
    * Internal: Run Agent 1 extraction
    * @private
    */
-  async _runAgent1Extraction(task) {
-    const documentIds = task.documentIds || [task.documentId];
+  async _runAgent1Extraction(task, documentIds, feedbackPrompt = '') {
 
     // Download and concatenate all documents
     let rawText = "";
@@ -241,6 +254,7 @@ class WorkflowService {
         context: {
           raw_text: rawText,
           prompt_profile: task.promptProfile || "",
+          feedback_prompt: feedbackPrompt,
         },
       });
 
@@ -343,6 +357,7 @@ class WorkflowService {
                 flows: mappedFlows,
                 rawMarkdown: completedData.raw_markdown || result,
                 featureCount: completedData.feature_count || 0,
+                ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
               },
               status: "completed",
             });
@@ -391,7 +406,7 @@ class WorkflowService {
    * Internal: Run Agent 2 scenario generation
    * @private
    */
-  async _runAgent2Generation(task, sourceTask) {
+  async _runAgent2Generation(task, sourceTask, feedbackPrompt = '') {
     await Task.update(task.id, { status: "processing" });
 
     const flows = (sourceTask.result?.flows || []).map((f) => ({
@@ -400,7 +415,7 @@ class WorkflowService {
       steps: f.steps || [],
     }));
 
-    console.log(`[Agent2] Starting task=${task.id}, flows=${flows.length}`);
+    console.log(`[Agent2] Starting task=${task.id}, flows=${flows.length}, feedbackPrompt="${feedbackPrompt}"`);
     flows.forEach((f, i) =>
       console.log(
         `[Agent2]   flow[${i}]: "${f.name}" (${f.steps.length} steps)`,
@@ -414,6 +429,7 @@ class WorkflowService {
         context: {
           flows,
           feature_name: sourceTask.result?.feature_name || "Extracted Feature",
+          feedback_prompt: feedbackPrompt,
         },
       });
 
@@ -465,6 +481,7 @@ class WorkflowService {
                     const partialTcs = data.new_scenarios.map((s) => ({
                       id: uuidv4(),
                       taskId: task.id,
+                      projectId: task.projectId,
                       featureName: s.feature_name || "Unknown",
                       flowName: s.flow_name || "Unknown",
                       scenarioData: s,
@@ -530,6 +547,7 @@ class WorkflowService {
             const testcasesToCreate = remainingScenarios.map(scenario => ({
               id: uuidv4(),
               taskId: task.id,
+              projectId: task.projectId,
               featureName: scenario.feature_name || featureName,
               flowName: scenario.flow_name || scenario.name || 'Unnamed Scenario',
               scenarioData: scenario,
@@ -550,6 +568,7 @@ class WorkflowService {
               scenarios: finalScenarios,
               feature_name: featureName,
               markdown,
+              ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
             },
             status: "completed",
           });
@@ -587,7 +606,7 @@ class WorkflowService {
    * Internal: Run Agent 3 automation code generation
    * @private
    */
-  async _runAgent3Automation(task, sourceTask, framework = "appium") {
+  async _runAgent3Automation(task, sourceTask, framework = "appium", feedbackPrompt = '') {
     await Task.update(task.id, { status: "processing" });
 
     // Read scenarios from testcases DB (more reliable than result field)
@@ -609,6 +628,7 @@ class WorkflowService {
           scenarios,
           ui_description: "",
           framework,
+          feedback_prompt: feedbackPrompt,
         },
       });
 
@@ -648,6 +668,7 @@ class WorkflowService {
                     const partialYamls = data.new_files.map((f) => ({
                       id: uuidv4(),
                       taskId: task.id,
+                      projectId: task.projectId,
                       featureName: f.filename.replace(/\.yaml$/, ""),
                       flowName: "automation",
                       automationYaml: f.content,
@@ -686,6 +707,7 @@ class WorkflowService {
             const automationsToCreate = remaining.map((f) => ({
               id: uuidv4(),
               taskId: task.id,
+              projectId: task.projectId,
               featureName: f.filename.replace(/\.yaml$/, ""),
               flowName: "automation",
               automationYaml: f.content,
@@ -701,7 +723,12 @@ class WorkflowService {
 
           // Mark completed AFTER files are persisted
           await Task.update(task.id, {
-            result: { yaml_files: yamlFiles, summary: completedData.summary || "", framework },
+            result: {
+              yaml_files: yamlFiles,
+              summary: completedData.summary || "",
+              framework,
+              ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
+            },
             status: "completed",
           });
         } catch (err) {

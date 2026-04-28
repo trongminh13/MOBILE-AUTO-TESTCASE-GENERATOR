@@ -1,16 +1,12 @@
 const supabase = require('../config/database');
 
 class TaskModel {
-  /**
-   * Create a new task record
-   */
   static async create(data) {
     const { data: record, error } = await supabase
       .from('tasks')
       .insert([{
         id: data.id,
-        document_id: data.documentId,
-        document_ids: data.documentIds || [data.documentId], // Store as JSON array
+        project_id: data.projectId,
         type: data.type,
         status: data.status || 'pending',
         prompt_profile: data.promptProfile,
@@ -24,9 +20,6 @@ class TaskModel {
     return this._map(record);
   }
 
-  /**
-   * Find task by ID
-   */
   static async findById(id) {
     const { data, error } = await supabase
       .from('tasks')
@@ -41,29 +34,10 @@ class TaskModel {
     return this._map(data);
   }
 
-  /**
-   * Find task with related document
-   */
   static async findByIdWithDocument(id) {
-    const { data, error } = await supabase
-      .from('tasks')
-      .select(`
-        *,
-        document:documents(id, file_name, file_type)
-      `)
-      .eq('id', id)
-      .single();
-
-    if (error) {
-      if (error.code === 'PGRST116') return null;
-      throw error;
-    }
-    return this._mapWithDocument(data);
+    return this.findById(id);
   }
 
-  /**
-   * Update task
-   */
   static async update(id, data) {
     const { data: record, error } = await supabase
       .from('tasks')
@@ -76,29 +50,17 @@ class TaskModel {
     return this._map(record);
   }
 
-  /**
-   * List tasks by document ID
-   */
-  static async findByDocumentId(documentId) {
+  static async findByProjectId(projectId) {
     const { data, error } = await supabase
       .from('tasks')
       .select('*')
-      .eq('document_id', documentId)
+      .eq('project_id', projectId)
       .order('created_at', { ascending: false });
 
     if (error) throw error;
     return (data || []).map(this._map);
   }
 
-  /**
-   * List tasks with optional filters
-   * @param {Object} filters
-   * @param {string=} filters.type
-   * @param {string=} filters.status
-   * @param {string=} filters.documentId
-   * @param {number=} filters.limit
-   * @returns {Promise<Object[]>}
-   */
   static async list(filters = {}) {
     const limit = Number.isFinite(filters.limit) ? filters.limit : 50;
     let query = supabase
@@ -107,57 +69,45 @@ class TaskModel {
       .order('updated_at', { ascending: false })
       .limit(Math.max(1, Math.min(limit, 200)));
 
-    if (filters.type) {
-      query = query.eq('type', filters.type);
-    }
-    if (filters.status) {
-      query = query.eq('status', filters.status);
-    }
-    if (filters.documentId) {
-      query = query.eq('document_id', filters.documentId);
-    }
+    if (filters.type)      query = query.eq('type', filters.type);
+    if (filters.status)    query = query.eq('status', filters.status);
+    if (filters.projectId) query = query.eq('project_id', filters.projectId);
 
     const { data, error } = await query;
     if (error) throw error;
     return (data || []).map(this._map);
   }
 
-  /**
-   * Find the latest task by document ID and status
-   * @param {string} documentId
-   * @param {string} status - Filter by status (e.g. 'completed')
-   * @returns {Promise<Object|null>} Latest task or null
-   */
-  static async findLatestByDocument(documentId, status = null) {
+  static async deleteById(id) {
+    const { error } = await supabase
+      .from('tasks')
+      .delete()
+      .eq('id', id);
+
+    if (error) throw error;
+  }
+
+  static async findLatestByProject(projectId, type, status = null) {
     let query = supabase
       .from('tasks')
       .select('*')
-      .eq('document_id', documentId)
+      .eq('project_id', projectId)
+      .eq('type', type)
       .order('created_at', { ascending: false })
       .limit(1);
 
-    if (status) {
-      query = query.eq('status', status);
-    }
+    if (status) query = query.eq('status', status);
 
-    const { data, error } = await query.single();
-
-    if (error) {
-      if (error.code === 'PGRST116') return null; // No rows found
-      throw error;
-    }
-    return this._map(data);
+    const { data, error } = await query;
+    if (error) throw error;
+    return data?.[0] ? this._map(data[0]) : null;
   }
 
-  /**
-   * Map DB columns to camelCase
-   */
   static _map(row) {
     if (!row) return null;
     return {
       id: row.id,
-      documentId: row.document_id,
-      documentIds: row.document_ids || [row.document_id],
+      projectId: row.project_id,
       type: row.type,
       status: row.status,
       promptProfile: row.prompt_profile,
@@ -166,18 +116,6 @@ class TaskModel {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
-  }
-
-  static _mapWithDocument(row) {
-    const task = this._map(row);
-    if (row.document) {
-      task.document = {
-        id: row.document.id,
-        fileName: row.document.file_name,
-        fileType: row.document.file_type,
-      };
-    }
-    return task;
   }
 }
 

@@ -31,6 +31,7 @@ class Agent1Input(BaseModel):
     """Input cho Agent 1."""
     raw_text: str = Field(..., description="Nội dung tài liệu gốc")
     prompt_profile: str = Field(default="", description="Prompt profile được sử dụng")
+    feedback_prompt: str = Field(default="", description="User feedback from HITL review")
 
 
 # =============================================================================
@@ -72,6 +73,8 @@ class Agent2Input(BaseModel):
     flows: list[UXFlow] = Field(default_factory=list, description="UX flows từ Agent 1")
     # Raw markdown (Secondary/Legacy)
     normalized_flows_text: str = Field(default="", description="Agent 1 output as raw Markdown")
+    # HITL: optional user correction prompt
+    feedback_prompt: str = Field(default="", description="User feedback from HITL review (e.g. 'testcase 2 has wrong precondition')")
 
 
 # =============================================================================
@@ -99,6 +102,7 @@ class Agent3Input(BaseModel):
     test_scenarios_text: str = Field(default="", description="Agent 2 output as raw Markdown")
     ui_description: str = Field(default="", description="Mô tả UI chi tiết (elements, selectors)")
     framework: str = Field(default="appium", description="Framework: appium / playright / detox")
+    feedback_prompt: str = Field(default="", description="User feedback from HITL review")
 
 
 # =============================================================================

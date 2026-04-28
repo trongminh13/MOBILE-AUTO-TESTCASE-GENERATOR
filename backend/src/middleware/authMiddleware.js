@@ -1,8 +1,10 @@
-const supabase = require('../config/database');
+const { createClient } = require('@supabase/supabase-js');
+const { SUPABASE_URL, SUPABASE_ANON_KEY } = require('../config/environment');
 
-/**
- * Middleware to verify Supabase JWT from Authorization header
- */
+// Dedicated client for auth validation only — never used for DB/storage operations
+// Keeps service_role client in database.js uncontaminated
+const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
 const authMiddleware = async (req, res, next) => {
   const authHeader = req.headers.authorization;
   const queryToken = req.query?.access_token;
@@ -19,7 +21,7 @@ const authMiddleware = async (req, res, next) => {
   }
 
   try {
-    const { data: { user }, error } = await supabase.auth.getUser(token);
+    const { data: { user }, error } = await authClient.auth.getUser(token);
 
     if (error || !user) {
       return res.status(401).json({
@@ -28,7 +30,6 @@ const authMiddleware = async (req, res, next) => {
       });
     }
 
-    // Attach user to request object
     req.user = user;
     req.accessToken = token;
     next();

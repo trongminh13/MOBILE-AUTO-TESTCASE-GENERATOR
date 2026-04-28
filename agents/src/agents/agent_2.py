@@ -114,15 +114,21 @@ async def stream_agent_2(
         return
 
     total = len(input_data.flows)
+    logger.info(f"[Agent2.stream] feedback_prompt={repr(input_data.feedback_prompt)}")
+    feedback_prefix = (
+        f"<user_feedback>\n{input_data.feedback_prompt}\n</user_feedback>\n\n"
+        if input_data.feedback_prompt else ""
+    )
     for i, flow in enumerate(input_data.flows):
         yield {
-            "event": "progress", 
+            "event": "progress",
             "data": {"status": f"Processing flow {i+1}/{total}: {flow.name}", "percentage": int((i/total)*100)}
         }
-        
+
+        human_content = f"{feedback_prefix}Feature: {input_data.feature_name}\nFlow: {json.dumps(flow.model_dump())}"
         messages = [
             SystemMessage(content=AGENT_2_SCENARIOS),
-            HumanMessage(content=f"Feature: {input_data.feature_name}\nFlow: {json.dumps(flow.model_dump())}")
+            HumanMessage(content=human_content)
         ]
         
         response = await llm.ainvoke(messages)

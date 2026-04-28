@@ -10,8 +10,10 @@ import re
 import os
 import logging
 from typing import Any, AsyncGenerator
+
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
+
 from src.prompts import AGENT_3_AUTOMATION
 from src.schemas import Agent3Input, Agent3Output, AutomationFile
 
@@ -45,7 +47,7 @@ def _parse_json(text: str) -> dict:
         return json.loads(text)
     except json.JSONDecodeError:
         pass
-    obj_match = re.search(r"\{[\s\S]*\}", text)
+    obj_match = re.search(r'\{[\s\S]*\}', text)
     if obj_match:
         return json.loads(obj_match.group(0))
     raise ValueError(f"No JSON object found in LLM response. Preview: {text[:200]}")
@@ -63,9 +65,7 @@ def _get_llm(model: str | None = None) -> ChatOpenAI:
     )
 
 
-async def run_agent_3(
-    input_data: Agent3Input, model: str | None = None
-) -> Agent3Output:
+async def run_agent_3(input_data: Agent3Input, model: str | None = None) -> Agent3Output:
     """
     Run Agent 3: Generate Automation YAMLs from QA Scenarios.
     Processes scenarios one by one to ensure accuracy and prevent overflow.
@@ -75,24 +75,18 @@ async def run_agent_3(
 
     # Process structured scenarios
     if input_data.scenarios:
-        logger.info(
-            f"Agent 3: Processing {len(input_data.scenarios)} scenarios sequentially."
-        )
+        logger.info(f"Agent 3: Processing {len(input_data.scenarios)} scenarios sequentially.")
         for i, scenario in enumerate(input_data.scenarios):
-            logger.info(
-                f"Agent 3: Converting scenario {i + 1}/{len(input_data.scenarios)}: {scenario.name}"
-            )
+            logger.info(f"Agent 3: Converting scenario {i+1}/{len(input_data.scenarios)}: {scenario.name}")
 
             messages = [
                 SystemMessage(content=AGENT_3_AUTOMATION),
-                HumanMessage(
-                    content=(
-                        f"Feature: {input_data.feature_name}\n"
-                        f"Framework: {input_data.framework}\n"
-                        f"UI Description Context: {input_data.ui_description}\n"
-                        f"Scenario to convert: {json.dumps(scenario.model_dump(), indent=2)}"
-                    )
-                ),
+                HumanMessage(content=(
+                    f"Feature: {input_data.feature_name}\n"
+                    f"Framework: {input_data.framework}\n"
+                    f"UI Description Context: {input_data.ui_description}\n"
+                    f"Scenario to convert: {json.dumps(scenario.model_dump(), indent=2)}"
+                ))
             ]
 
             try:
@@ -105,18 +99,14 @@ async def run_agent_3(
                 logger.error(f"Error converting scenario {scenario.id}: {e}")
                 continue
     else:
-        logger.warning(
-            "Agent 3: No structured scenarios provided. Falling back to single-turn processing."
-        )
+        logger.warning("Agent 3: No structured scenarios provided. Falling back to single-turn processing.")
         messages = [
             SystemMessage(content=AGENT_3_AUTOMATION),
-            HumanMessage(
-                content=(
-                    f"Feature: {input_data.feature_name}\n"
-                    f"UI Context: {input_data.ui_description}\n"
-                    f"Test Scenarios Text: {input_data.test_scenarios_text}"
-                )
-            ),
+            HumanMessage(content=(
+                f"Feature: {input_data.feature_name}\n"
+                f"UI Context: {input_data.ui_description}\n"
+                f"Test Scenarios Text: {input_data.test_scenarios_text}"
+            ))
         ]
         response = await llm.ainvoke(messages)
         text = _extract_text(response.content)
@@ -126,7 +116,7 @@ async def run_agent_3(
 
     return Agent3Output(
         yaml_files=all_yaml_files,
-        summary=f"Successfully generated {len(all_yaml_files)} automation scripts for {input_data.feature_name}.",
+        summary=f"Successfully generated {len(all_yaml_files)} automation scripts for {input_data.feature_name}."
     )
 
 
@@ -142,7 +132,7 @@ async def stream_agent_3(
     if not input_data.scenarios:
         messages = [
             SystemMessage(content=AGENT_3_AUTOMATION),
-            HumanMessage(content=f"Scenarios: {input_data.test_scenarios_text}"),
+            HumanMessage(content=f"Scenarios: {input_data.test_scenarios_text}")
         ]
         async for chunk in llm.astream(messages):
             yield {"event": "progress", "data": {"token": _extract_text(chunk.content)}}
@@ -150,26 +140,28 @@ async def stream_agent_3(
 
     total = len(input_data.scenarios)
     all_yaml_files = []
+    feedback_prefix = (
+        f"<user_feedback>\n{input_data.feedback_prompt}\n</user_feedback>\n\n"
+        if input_data.feedback_prompt else ""
+    )
 
     for i, scenario in enumerate(input_data.scenarios):
         yield {
             "event": "progress",
             "data": {
-                "status": f"Converting scenario {i + 1}/{total}: {scenario.name}",
+                "status": f"Converting scenario {i+1}/{total}: {scenario.name}",
                 "percentage": int((i / total) * 100),
-            },
+            }
         }
 
         messages = [
             SystemMessage(content=AGENT_3_AUTOMATION),
-            HumanMessage(
-                content=(
-                    f"Feature: {input_data.feature_name}\n"
-                    f"Framework: {input_data.framework}\n"
-                    f"UI Description: {input_data.ui_description}\n"
-                    f"Scenario: {json.dumps(scenario.model_dump())}"
-                )
-            ),
+            HumanMessage(content=(
+                f"{feedback_prefix}Feature: {input_data.feature_name}\n"
+                f"Framework: {input_data.framework}\n"
+                f"UI Description: {input_data.ui_description}\n"
+                f"Scenario: {json.dumps(scenario.model_dump())}"
+            ))
         ]
 
         response = None
@@ -184,7 +176,7 @@ async def stream_agent_3(
                     "event": "progress",
                     "data": {
                         "status": f"[WARN] scenario {scenario.id}: no yaml_files. Response keys={list(data.keys())}. Preview={text[:200]}",
-                    },
+                    }
                 }
             all_yaml_files.extend(yaml_files)
             yield {
@@ -193,21 +185,17 @@ async def stream_agent_3(
                     "new_files": yaml_files,
                     "count": len(yaml_files),
                     "scenario_id": scenario.id,
-                },
+                }
             }
         except Exception as e:
-            raw_preview = (
-                str(response.content)[:300] if response is not None else "NO_RESPONSE"
-            )
+            raw_preview = str(response.content)[:300] if response is not None else "NO_RESPONSE"
             yield {
                 "event": "progress",
                 "data": {
                     "status": f"[ERROR] scenario {scenario.id}: {e} | raw={raw_preview}",
-                },
+                }
             }
-            logger.error(
-                f"Error converting scenario {scenario.id}: {e} | raw={raw_preview}"
-            )
+            logger.error(f"Error converting scenario {scenario.id}: {e} | raw={raw_preview}")
             continue
 
     yield {
@@ -215,5 +203,5 @@ async def stream_agent_3(
         "data": {
             "yaml_files": all_yaml_files,
             "summary": f"Generated {len(all_yaml_files)} automation scripts.",
-        },
+        }
     }

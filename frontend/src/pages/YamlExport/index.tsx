@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button';
 import * as api from '@/services/api';
 import type { TestcaseItem } from '@/services/api';
+import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAppStore } from '@/store';
 
 // =============================================================================
@@ -34,12 +36,6 @@ interface FeatureGroup {
   totalYaml: number;
 }
 
-interface SourceTaskOption {
-  taskId: string;
-  updatedAt: string;
-  scenarioCount: number;
-  featureName: string;
-}
 
 // =============================================================================
 // Constants
@@ -64,7 +60,7 @@ const TYPE_COLOR: Record<string, string> = {
 // Helpers
 // =============================================================================
 
-export function getScenarioData(tc: TestcaseItem): ScenarioData {
+function getScenarioData(tc: TestcaseItem): ScenarioData {
   const d = (tc.scenarioData ?? {}) as Record<string, unknown>;
   return {
     id: String(d.id ?? tc.id),
@@ -76,10 +72,7 @@ export function getScenarioData(tc: TestcaseItem): ScenarioData {
   };
 }
 
-export function buildGroupedTree(
-  agent2Testcases: TestcaseItem[],
-  yamlFiles: TestcaseItem[],
-): FeatureGroup[] {
+function buildGroupedTree(agent2Testcases: TestcaseItem[], yamlFiles: TestcaseItem[]): FeatureGroup[] {
   const yamlMap = new Map<string, TestcaseItem>();
   for (const y of yamlFiles) {
     if (y.yamlFilename) {
@@ -112,12 +105,12 @@ export function buildGroupedTree(
   });
 }
 
-export function formatSize(content: string): string {
+function formatSize(content: string): string {
   const bytes = new Blob([content]).size;
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 }
 
-export function getFilename(tc: TestcaseItem): string {
+function getFilename(tc: TestcaseItem): string {
   return tc.yamlFilename || `${tc.featureName}.yaml`;
 }
 
@@ -147,18 +140,30 @@ function YamlLine({ line }: { line: string }) {
 // =============================================================================
 
 export const YamlExport: React.FC = () => {
-  const { currentProjectId, restoreAgent2Session, restoreAgent3Session } = useAppStore();
+  const {
+    currentProjectId,
+    restoreAgent2Session,
+    restoreAgent3Session,
+    taskStatus,
+    activeAgentType,
+    agent2ActiveTaskId,
+    agent3ActiveTaskId,
+    setAgentActiveTask,
+    notifyAgent3Completed,
+  } = useAppStore();
 
   const [agent3TaskId, setAgent3TaskId] = useState<string | null>(null);
   const [agent2Testcases, setAgent2Testcases] = useState<TestcaseItem[]>([]);
   const [yamlFiles, setYamlFiles] = useState<TestcaseItem[]>([]);
   const [selected, setSelected] = useState<ScenarioWithYaml | null>(null);
 
-  // Source task selection (Agent 2 output)
-  const [sourceTaskOptions, setSourceTaskOptions] = useState<SourceTaskOption[]>([]);
-  const [selectedSourceTaskId, setSelectedSourceTaskId] = useState<string | null>(null);
-  const [sourceTaskLoading, setSourceTaskLoading] = useState(false);
+  // Agent 3 history
+  const [agent3History, setAgent3History] = useState<HistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [deleteConfirmTaskId, setDeleteConfirmTaskId] = useState<string | null>(null);
 
+  const [feedbackPrompt, setFeedbackPrompt] = useState('');
   const [framework, setFramework] = useState('appium');
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
@@ -170,143 +175,146 @@ export const YamlExport: React.FC = () => {
   const [expandedFlows, setExpandedFlows] = useState<Set<string>>(new Set());
   const [newYamlIds, setNewYamlIds] = useState<Set<string>>(new Set());
   // scenario-level progress during Agent 3 run: scenarioId → status
-  const [scenarioStatus, setScenarioStatus] = useState<Map<string, 'pending' | 'loading' | 'done'>>(
-    new Map(),
-  );
+  const [scenarioStatus, setScenarioStatus] = useState<Map<string, 'pending' | 'loading' | 'done'>>(new Map());
   const scenariosRef = useRef<{ id: string; name: string }[]>([]); // stable ref for stale-closure access
   const sseCtrl = useRef<AbortController | null>(null);
 
   // ── Elapsed timer ──────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!running || !startTime) {
-      setElapsed(0);
-      return;
-    }
+    if (!running || !startTime) { setElapsed(0); return; }
     const iv = setInterval(() => setElapsed(Math.floor((Date.now() - startTime) / 1000)), 1000);
     return () => clearInterval(iv);
   }, [running, startTime]);
 
+  // ── Load Agent 3 history ───────────────────────────────────────────────────
+  const loadAgent3History = async () => {
+    setHistoryLoading(true);
+    try {
+      const tasks = await api.listWorkflowTasks({
+        type: 'generate-automation',
+        status: 'completed',
+        limit: 50,
+        projectId: currentProjectId ?? undefined,
+      });
+      setAgent3History(tasks.map((t) => {
+        const result = t.result as Record<string, unknown> | null;
+        return {
+          taskId: t.task_id,
+          createdAt: t.created_at,
+          outputCount: 0, // actual count loaded on select
+          outputUnit: 'scripts',
+          sourceTaskId: result?.sourceTaskId as string | undefined,
+          feedbackPrompt: result?.feedback_prompt as string | undefined,
+        };
+      }));
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleSelectHistory = async (taskId: string) => {
+    try {
+      const task = await api.getTaskStatus(taskId);
+      if (task?.status !== 'completed') return;
+
+      const files = (task.testcases ?? []).filter((tc) => !!tc.automationYaml);
+      setYamlFiles(files);
+      setAgent3TaskId(taskId);
+      restoreAgent3Session(taskId, currentProjectId ?? '');
+      await api.saveSessionState('yaml_export', {
+        selectedDocIds: [],
+        taskId,
+        metadata: { lastRunAt: task.updated_at },
+      }).catch(() => {});
+
+      // Secondary fetch: load Agent 2 scenarios for the scenario tree.
+      // Failure is non-critical — tree shows empty but YAML viewer still works.
+      const sourceId = (task.result as Record<string, unknown> | null)?.sourceTaskId as string | undefined;
+      if (sourceId) {
+        try {
+          const t2 = await api.getTaskStatus(sourceId);
+          setAgent2Testcases(
+            t2?.testcases?.length
+              ? t2.testcases.filter((tc) => !!tc.scenarioData)
+              : [],
+          );
+        } catch {
+          setAgent2Testcases([]);
+        }
+      }
+    } catch { /* task fetch failed — user can retry via history list */ }
+  };
+
+  const handleDeleteHistory = (taskId: string) => {
+    setDeleteConfirmTaskId(taskId);
+  };
+
+  const confirmDeleteHistory = async () => {
+    const taskId = deleteConfirmTaskId;
+    setDeleteConfirmTaskId(null);
+    if (!taskId) return;
+    try {
+      await api.deleteTask(taskId);
+      setAgent3History((prev) => prev.filter((e) => e.taskId !== taskId));
+      if (agent3ActiveTaskId === taskId) {
+        const remaining = agent3History.filter((e) => e.taskId !== taskId);
+        const next = remaining[0] ?? null;
+        setAgentActiveTask('agent3', next?.taskId ?? null);
+        if (next) handleSelectHistory(next.taskId);
+        else { setYamlFiles([]); setAgent3TaskId(null); }
+      }
+    } catch { /* silent */ }
+  };
+
   // ── Load sessions on mount ─────────────────────────────────────────────────
   useEffect(() => {
-    loadSessions();
-    return () => {
-      sseCtrl.current?.abort();
-    };
-  }, []);
-
-  // ── Load source task options (Agent 2 completed tasks) ────────────────────
-  const loadSourceTaskOptions = async (candidateIds: string[], preferredTaskId?: string | null) => {
-    setSourceTaskLoading(true);
-    try {
-      const listed = await api.listWorkflowTasks({
-        type: 'generate-testcases',
-        status: 'completed',
-        limit: 100,
-      });
-      const options: SourceTaskOption[] = listed.map((task) => {
-        const scenarios = (task.result as { scenarios?: unknown[] } | null)?.scenarios ?? [];
-        const featureName = String(
-          (task.result as Record<string, unknown> | null)?.feature_name ?? '',
-        );
-        return {
-          taskId: task.task_id,
-          updatedAt: task.updated_at,
-          scenarioCount: scenarios.length,
-          featureName,
-        };
-      });
-
-      // Fallback: try candidate IDs directly if list is empty
-      if (options.length === 0) {
-        for (const id of Array.from(new Set(candidateIds.filter(Boolean)))) {
-          try {
-            const task = await api.getTaskStatus(id);
-            if (task?.type !== 'generate-testcases' || task?.status !== 'completed') continue;
-            const scenarios = (task.result as { scenarios?: unknown[] } | null)?.scenarios ?? [];
-            options.push({
-              taskId: id,
-              updatedAt: task.updated_at,
-              scenarioCount: scenarios.length,
-              featureName: String(
-                (task.result as Record<string, unknown> | null)?.feature_name ?? '',
-              ),
-            });
-          } catch {
-            /* skip invalid */
+    const init = async () => {
+      try {
+        const s2 = await api.getSessionState('test_scenarios');
+        if (s2?.taskId) {
+          const t2 = await api.getTaskStatus(s2.taskId);
+          if (t2?.status === 'completed') {
+            restoreAgent2Session(s2.taskId, currentProjectId ?? '');
           }
         }
-      }
+      } catch { /* no session */ }
 
-      options.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-      setSourceTaskOptions(options);
-
-      const selected =
-        (preferredTaskId && options.find((o) => o.taskId === preferredTaskId)?.taskId) ||
-        options[0]?.taskId ||
-        null;
-      setSelectedSourceTaskId(selected);
-    } finally {
-      setSourceTaskLoading(false);
-    }
-  };
-
-  const loadSessions = async () => {
-    let previousSelectedSourceTaskId: string | null = null;
-    let inputTaskHistory: string[] = [];
-
-    try {
-      const s2 = await api.getSessionState('test_scenarios');
-      if (s2?.taskId) {
-        previousSelectedSourceTaskId = s2.taskId;
-        const t2 = await api.getTaskStatus(s2.taskId);
-        if (t2?.status === 'completed') {
-          restoreAgent2Session(s2.taskId, currentProjectId ?? '');
+      try {
+        const s3 = await api.getSessionState('yaml_export');
+        if (s3?.taskId) {
+          setAgent3TaskId(s3.taskId);
+          const t3 = await api.getTaskStatus(s3.taskId);
+          const files = (t3?.testcases ?? []).filter((tc) => !!tc.automationYaml);
+          setYamlFiles(files);
+          if (t3?.status === 'completed') restoreAgent3Session(s3.taskId, currentProjectId ?? '');
         }
-      }
-    } catch {
-      /* no session */
-    }
+      } catch { /* no session */ }
 
-    try {
-      const s3 = await api.getSessionState('yaml_export');
-      if (s3?.taskId) {
-        setAgent3TaskId(s3.taskId);
-        previousSelectedSourceTaskId =
-          ((s3.metadata as Record<string, unknown>)?.agent2TaskId as string) ??
-          previousSelectedSourceTaskId;
-        inputTaskHistory = Array.isArray((s3.metadata as Record<string, unknown>)?.inputTaskHistory)
-          ? ((s3.metadata as Record<string, unknown>).inputTaskHistory as string[])
-          : [];
+      await loadAgent3History();
+    };
+    init();
+    return () => { sseCtrl.current?.abort(); };
+  }, []);
 
-        const t3 = await api.getTaskStatus(s3.taskId);
-        const files = (t3?.testcases ?? []).filter((tc) => !!tc.automationYaml);
-        setYamlFiles(files);
-        if (t3?.status === 'completed') {
-          restoreAgent3Session(s3.taskId, currentProjectId ?? '');
-        }
-      }
-    } catch {
-      /* no session */
-    }
-
-    const candidates = [previousSelectedSourceTaskId, ...inputTaskHistory].filter(
-      (v): v is string => !!v,
-    );
-    await loadSourceTaskOptions(candidates, previousSelectedSourceTaskId);
-  };
-
-  // ── Load Agent 2 testcases when source task changes ───────────────────────
+  // ── Auto-reload history when Agent 3 completes ────────────────────────���───
   useEffect(() => {
-    if (!selectedSourceTaskId) {
-      setAgent2Testcases([]);
-      return;
+    if (activeAgentType === 'agent3' && taskStatus === 'completed') {
+      loadAgent3History();
     }
-    api
-      .getTaskStatus(selectedSourceTaskId)
+  }, [activeAgentType, taskStatus]);
+
+  // Reload history when project switches
+  useEffect(() => {
+    loadAgent3History();
+  }, [currentProjectId]);
+
+  // ── Load Agent 2 testcases when Agent 2 active task changes ─────────────
+  useEffect(() => {
+    if (!agent2ActiveTaskId) { setAgent2Testcases([]); return; }
+    api.getTaskStatus(agent2ActiveTaskId)
       .then((task) => {
         const tcs = (task?.testcases ?? []).filter((tc) => !!tc.scenarioData);
         setAgent2Testcases(tcs);
-        // Auto-expand all features/flows
         const feats = new Set<string>();
         const flows = new Set<string>();
         for (const tc of tcs) {
@@ -318,7 +326,7 @@ export const YamlExport: React.FC = () => {
         setExpandedFlows(flows);
       })
       .catch(() => setAgent2Testcases([]));
-  }, [selectedSourceTaskId]);
+  }, [agent2ActiveTaskId]);
 
   const grouped = useMemo(
     () => buildGroupedTree(agent2Testcases, yamlFiles),
@@ -329,10 +337,7 @@ export const YamlExport: React.FC = () => {
 
   // ── Run Agent 3 ────────────────────────────────────────────────────────────
   const handleRun = useCallback(async () => {
-    if (!selectedSourceTaskId) {
-      setRunError('Cần chọn task Agent 2 làm input.');
-      return;
-    }
+    if (!agent2ActiveTaskId) { setRunError('Cần chạy Agent 2 trước.'); return; }
     sseCtrl.current?.abort();
     setRunning(true);
     setRunError(null);
@@ -353,26 +358,25 @@ export const YamlExport: React.FC = () => {
     setScenarioStatus(initStatus);
 
     try {
-      const res = await api.generateAutomation({ task_id: selectedSourceTaskId, framework });
+      const res = await api.generateAutomation({
+        task_id: agent2ActiveTaskId,
+        framework,
+        ...(feedbackPrompt.trim() ? { feedback_prompt: feedbackPrompt.trim() } : {}),
+      });
+      setFeedbackPrompt('');
       const newTaskId = res.task_id;
       setAgent3TaskId(newTaskId);
+      setAgentActiveTask('agent3', newTaskId);
 
-      const prevHistory = sourceTaskOptions.slice(0, 5).map((o) => o.taskId);
-      await api
-        .saveSessionState('yaml_export', {
-          selectedDocIds: [],
-          taskId: newTaskId,
-          metadata: {
-            agent2TaskId: selectedSourceTaskId,
-            framework,
-            lastRunAt: new Date().toISOString(),
-            inputTaskHistory: Array.from(new Set([selectedSourceTaskId, ...prevHistory])).slice(
-              0,
-              10,
-            ),
-          },
-        })
-        .catch(() => {});
+      await api.saveSessionState('yaml_export', {
+        selectedDocIds: [],
+        taskId: newTaskId,
+        metadata: {
+          agent2TaskId: agent2ActiveTaskId,
+          framework,
+          lastRunAt: new Date().toISOString(),
+        },
+      }).catch(() => {});
 
       sseCtrl.current = api.subscribeTaskSSE(newTaskId, {
         onProgress: (event) => {
@@ -394,9 +398,7 @@ export const YamlExport: React.FC = () => {
           }
         },
         onPartial: (event) => {
-          const incoming = (event.data.testcases ?? []).filter(
-            (tc: TestcaseItem) => !!tc.automationYaml,
-          );
+          const incoming = (event.data.testcases ?? []).filter((tc: TestcaseItem) => !!tc.automationYaml);
           if (!incoming.length) return;
           setYamlFiles((prev) => [...prev, ...incoming]);
           // Flash newly arrived
@@ -412,7 +414,7 @@ export const YamlExport: React.FC = () => {
               if (next.has(scenarioId)) next.set(scenarioId, 'done');
             }
             const nextPending = scenariosRef.current.find(
-              (s) => (next.get(s.id) ?? 'pending') === 'pending',
+              (s) => (next.get(s.id) ?? 'pending') === 'pending'
             );
             if (nextPending) next.set(nextPending.id, 'loading');
             return next;
@@ -420,6 +422,7 @@ export const YamlExport: React.FC = () => {
         },
         onCompleted: async () => {
           setRunning(false);
+          notifyAgent3Completed(newTaskId);
           setScenarioStatus((prev) => {
             const next = new Map(prev);
             for (const [k, v] of next) if (v !== 'done') next.set(k, 'done');
@@ -429,9 +432,8 @@ export const YamlExport: React.FC = () => {
             const task = await api.getTaskStatus(newTaskId);
             const files = (task?.testcases ?? []).filter((tc) => !!tc.automationYaml);
             setYamlFiles(files);
-          } catch {
-            /* silent */
-          }
+          } catch { /* silent */ }
+          await loadAgent3History();
         },
         onError: (event) => {
           setRunning(false);
@@ -442,7 +444,7 @@ export const YamlExport: React.FC = () => {
       setRunning(false);
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 3');
     }
-  }, [selectedSourceTaskId, framework, sourceTaskOptions, agent2Testcases]);
+  }, [agent2ActiveTaskId, framework, agent2Testcases, feedbackPrompt]);
 
   // ── Download single file ───────────────────────────────────────────────────
   const downloadFile = (tc: TestcaseItem) => {
@@ -450,9 +452,7 @@ export const YamlExport: React.FC = () => {
     const blob = new Blob([tc.automationYaml], { type: 'text/yaml' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = getFilename(tc);
-    a.click();
+    a.href = url; a.download = getFilename(tc); a.click();
     URL.revokeObjectURL(url);
   };
 
@@ -467,9 +467,7 @@ export const YamlExport: React.FC = () => {
     const blob = await zip.generateAsync({ type: 'blob' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = 'automation_scripts.zip';
-    a.click();
+    a.href = url; a.download = 'automation_scripts.zip'; a.click();
     URL.revokeObjectURL(url);
   };
 
@@ -482,75 +480,44 @@ export const YamlExport: React.FC = () => {
   };
 
   const toggleFeature = (feat: string) =>
-    setExpandedFeatures((prev) => {
-      const s = new Set(prev);
-      if (s.has(feat)) {
-        s.delete(feat);
-      } else {
-        s.add(feat);
-      }
-      return s;
-    });
+    setExpandedFeatures((prev) => { const s = new Set(prev); s.has(feat) ? s.delete(feat) : s.add(feat); return s; });
 
   const toggleFlow = (key: string) =>
-    setExpandedFlows((prev) => {
-      const s = new Set(prev);
-      if (s.has(key)) {
-        s.delete(key);
-      } else {
-        s.add(key);
-      }
-      return s;
-    });
+    setExpandedFlows((prev) => { const s = new Set(prev); s.has(key) ? s.delete(key) : s.add(key); return s; });
 
   // =============================================================================
   // Render helpers
   // =============================================================================
 
-  const renderSourceSelector = () => (
-    <div className="rounded-xl border border-outline-variant/25 bg-surface-container-low p-3 mb-3">
-      <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-2">
-        Input cho Agent 3
-      </p>
-      <label className="block text-[9px] uppercase tracking-widest text-on-surface-variant mb-1">
-        Task Agent 2
-      </label>
-      <select
-        value={selectedSourceTaskId ?? ''}
-        onChange={(e) => {
-          const next = e.target.value || null;
-          setSelectedSourceTaskId(next);
-          setRunError(null);
-          setYamlFiles([]);
-          setSelected(null);
-        }}
-        disabled={sourceTaskLoading || sourceTaskOptions.length === 0}
-        className="w-full rounded-lg border border-outline-variant/30 bg-surface-container-high px-2 py-1.5 text-[11px] text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 disabled:opacity-60"
-      >
-        {sourceTaskOptions.length === 0 && <option value="">Không có task khả dụng</option>}
-        {sourceTaskOptions.map((opt) => (
-          <option key={opt.taskId} value={opt.taskId}>
-            {opt.taskId.slice(0, 8)}... · {opt.scenarioCount} scenarios ·{' '}
-            {new Date(opt.updatedAt).toLocaleString('vi-VN')}
-          </option>
-        ))}
-      </select>
-
-      {selectedSourceTaskId && (
-        <div className="mt-2 grid grid-cols-2 gap-1.5">
-          <div className="rounded-lg bg-surface-container-high px-2 py-1">
-            <p className="text-[9px] uppercase text-on-surface-variant">Scenarios</p>
-            <p className="text-xs font-bold text-on-surface">{agent2Testcases.length}</p>
+  const renderSourceInfo = () => (
+    <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-2.5 mb-3">
+      <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold mb-1">Input — Agent 2 đang active</p>
+      {agent2ActiveTaskId ? (
+        <>
+          <div className="flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-secondary shrink-0" />
+            <span className="text-[11px] font-mono text-on-surface truncate flex-1">
+              {agent2ActiveTaskId.slice(0, 8)}...
+            </span>
           </div>
-          <div className="rounded-lg bg-surface-container-high px-2 py-1">
-            <p className="text-[9px] uppercase text-on-surface-variant">Scripts</p>
-            <p
-              className={`text-xs font-bold ${totalYaml > 0 ? 'text-primary' : 'text-on-surface'}`}
-            >
-              {totalYaml}
-            </p>
-          </div>
-        </div>
+          {agent2Testcases.length > 0 && (
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              <div className="rounded-lg bg-surface-container-high px-2 py-1">
+                <p className="text-[9px] uppercase text-on-surface-variant">Scenarios</p>
+                <p className="text-xs font-bold text-on-surface">{agent2Testcases.length}</p>
+              </div>
+              <div className="rounded-lg bg-surface-container-high px-2 py-1">
+                <p className="text-[9px] uppercase text-on-surface-variant">Scripts</p>
+                <p className={`text-xs font-bold ${totalYaml > 0 ? 'text-primary' : 'text-on-surface'}`}>{totalYaml}</p>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="text-[10px] text-warning flex items-center gap-1">
+          <span className="material-symbols-outlined text-[12px]">warning</span>
+          Chưa có kết quả Agent 2
+        </p>
       )}
     </div>
   );
@@ -564,13 +531,9 @@ export const YamlExport: React.FC = () => {
           {/* Header */}
           <div className="px-4 py-3 border-b border-outline-variant/20 shrink-0">
             <div className="flex items-center gap-2 mb-2">
-              <span className="material-symbols-outlined text-tertiary text-base animate-spin">
-                progress_activity
-              </span>
+              <span className="material-symbols-outlined text-tertiary text-base animate-spin">progress_activity</span>
               <span className="text-xs font-bold text-tertiary">Agent 3 đang chạy...</span>
-              <span className="ml-auto text-[10px] font-mono text-on-surface-variant">
-                {elapsed}s
-              </span>
+              <span className="ml-auto text-[10px] font-mono text-on-surface-variant">{elapsed}s</span>
             </div>
             {totalCount > 0 && (
               <div className="flex items-center gap-2">
@@ -580,9 +543,7 @@ export const YamlExport: React.FC = () => {
                     style={{ width: `${Math.round((doneCount / totalCount) * 100)}%` }}
                   />
                 </div>
-                <span className="text-[9px] font-mono text-on-surface-variant shrink-0">
-                  {doneCount}/{totalCount}
-                </span>
+                <span className="text-[9px] font-mono text-on-surface-variant shrink-0">{doneCount}/{totalCount}</span>
               </div>
             )}
           </div>
@@ -596,24 +557,14 @@ export const YamlExport: React.FC = () => {
                 const status = scenarioStatus.get(s.id) ?? 'pending';
                 return (
                   <div key={s.id} className="flex items-center gap-2 py-1 px-2 rounded-lg">
-                    {status === 'done' && (
-                      <div className="w-2 h-2 rounded-full bg-primary shrink-0" />
-                    )}
-                    {status === 'loading' && (
-                      <div className="w-2 h-2 rounded-full bg-tertiary animate-pulse shrink-0" />
-                    )}
-                    {status === 'pending' && (
-                      <div className="w-2 h-2 rounded-full bg-outline-variant/30 shrink-0" />
-                    )}
-                    <span
-                      className={`text-[11px] flex-1 truncate leading-tight ${status === 'pending' ? 'text-on-surface-variant/40' : 'text-on-surface'}`}
-                    >
+                    {status === 'done' && <div className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+                    {status === 'loading' && <div className="w-2 h-2 rounded-full bg-tertiary animate-pulse shrink-0" />}
+                    {status === 'pending' && <div className="w-2 h-2 rounded-full bg-outline-variant/30 shrink-0" />}
+                    <span className={`text-[11px] flex-1 truncate leading-tight ${status === 'pending' ? 'text-on-surface-variant/40' : 'text-on-surface'}`}>
                       {s.name}
                     </span>
                     {status === 'done' && (
-                      <span className="material-symbols-outlined text-[12px] text-primary shrink-0">
-                        check
-                      </span>
+                      <span className="material-symbols-outlined text-[12px] text-primary shrink-0">check</span>
                     )}
                   </div>
                 );
@@ -621,9 +572,7 @@ export const YamlExport: React.FC = () => {
             </div>
           ) : (
             <div className="flex-1 flex items-center justify-center opacity-40">
-              <span className="material-symbols-outlined text-2xl animate-pulse text-tertiary">
-                hourglass_top
-              </span>
+              <span className="material-symbols-outlined text-2xl animate-pulse text-tertiary">hourglass_top</span>
             </div>
           )}
         </div>
@@ -631,53 +580,59 @@ export const YamlExport: React.FC = () => {
     }
 
     return (
-      <div className="px-4 py-3 border-b border-outline-variant/20 shrink-0 space-y-3">
-        {renderSourceSelector()}
+      <div className="flex flex-col shrink-0">
+        <div className="px-4 py-3 border-b border-outline-variant/20 space-y-3">
+          {renderSourceInfo()}
 
-        <div>
-          <label className="block text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-1">
-            Framework
-          </label>
-          <select
-            value={framework}
-            onChange={(e) => setFramework(e.target.value)}
-            disabled={!selectedSourceTaskId}
-            className="w-full px-3 py-2 rounded-lg border border-outline-variant/30 bg-surface-container text-xs font-bold text-on-surface focus:outline-none focus:ring-2 focus:ring-tertiary/40 disabled:opacity-50"
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-1">
+              Framework
+            </label>
+            <select
+              value={framework}
+              onChange={(e) => setFramework(e.target.value)}
+              disabled={!agent2ActiveTaskId}
+              className="w-full px-3 py-2 rounded-lg border border-outline-variant/30 bg-surface-container text-xs font-bold text-on-surface focus:outline-none focus:ring-2 focus:ring-tertiary/40 disabled:opacity-50"
+            >
+              {FRAMEWORKS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            </select>
+          </div>
+
+          {totalYaml > 0 && (
+            <div className="space-y-1">
+              <label className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant flex items-center gap-1">
+                <span className="material-symbols-outlined text-[11px]">edit_note</span>
+                Chỉnh sửa (tùy chọn)
+              </label>
+              <textarea
+                value={feedbackPrompt}
+                onChange={(e) => setFeedbackPrompt(e.target.value)}
+                placeholder="Ví dụ: thêm assertion kiểm tra loading state, dùng Page Object pattern..."
+                rows={3}
+                className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-tertiary/50 transition-colors"
+              />
+            </div>
+          )}
+
+          <Button
+            onClick={handleRun}
+            disabled={!agent2ActiveTaskId || running}
+            variant={totalYaml > 0 && !feedbackPrompt.trim() ? 'toolbar' : 'primary'}
+            className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
+              ${totalYaml > 0 && !feedbackPrompt.trim()
+                ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
+                : 'shadow-lg shadow-tertiary/20'}
+              disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
           >
-            {FRAMEWORKS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
+            <span className="material-symbols-outlined text-sm">
+              {totalYaml > 0 ? (feedbackPrompt.trim() ? 'rate_review' : 'refresh') : 'code'}
+            </span>
+            {totalYaml > 0 ? (feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 3') : 'Chạy Agent 3'}
+          </Button>
+
+          {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
         </div>
 
-        {!selectedSourceTaskId && !sourceTaskLoading && (
-          <p className="text-[10px] text-warning flex items-center gap-1">
-            <span className="material-symbols-outlined text-[12px]">warning</span>
-            Chưa có kết quả Agent 2
-          </p>
-        )}
-
-        <Button
-          onClick={handleRun}
-          disabled={!selectedSourceTaskId || running}
-          variant={totalYaml > 0 ? 'toolbar' : 'primary'}
-          className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
-            ${
-              totalYaml > 0
-                ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
-                : 'shadow-lg shadow-tertiary/20'
-            }
-            disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
-        >
-          <span className="material-symbols-outlined text-sm">
-            {totalYaml > 0 ? 'refresh' : 'code'}
-          </span>
-          {totalYaml > 0 ? 'Chạy lại Agent 3' : 'Chạy Agent 3'}
-        </Button>
-
-        {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
       </div>
     );
   };
@@ -687,7 +642,7 @@ export const YamlExport: React.FC = () => {
       return (
         <div className="flex-1 flex items-center justify-center text-center p-4 opacity-40">
           <p className="text-[11px] text-on-surface-variant">
-            {sourceTaskLoading ? 'Đang tải...' : 'Chưa có testcase từ Agent 2.'}
+            {historyLoading ? 'Đang tải...' : 'Chưa có testcase từ Agent 2.'}
           </p>
         </div>
       );
@@ -703,93 +658,68 @@ export const YamlExport: React.FC = () => {
                 onClick={() => toggleFeature(feat.featureName)}
                 className="w-full flex items-center gap-2 px-3 py-2 hover:bg-surface-container-highest text-left transition-colors"
               >
-                <span
-                  className={`material-symbols-outlined text-sm text-on-surface-variant transition-transform ${featExpanded ? 'rotate-90' : ''}`}
-                >
+                <span className={`material-symbols-outlined text-sm text-on-surface-variant transition-transform ${featExpanded ? 'rotate-90' : ''}`}>
                   chevron_right
                 </span>
                 <span className="material-symbols-outlined text-sm text-secondary">folder</span>
-                <span className="flex-1 text-[11px] font-bold text-on-surface truncate">
-                  {feat.featureName}
-                </span>
+                <span className="flex-1 text-[11px] font-bold text-on-surface truncate">{feat.featureName}</span>
                 <span className="text-[9px] text-on-surface-variant shrink-0">
                   {feat.totalYaml}/{feat.flows.reduce((s, f) => s + f.scenarios.length, 0)}
                 </span>
               </button>
 
-              {featExpanded &&
-                feat.flows.map((flow) => {
-                  const flowKey = `${feat.featureName}|${flow.flowName}`;
-                  const flowExpanded = expandedFlows.has(flowKey);
-                  const flowYamlCount = flow.scenarios.filter((s) => s.yaml).length;
+              {featExpanded && feat.flows.map((flow) => {
+                const flowKey = `${feat.featureName}|${flow.flowName}`;
+                const flowExpanded = expandedFlows.has(flowKey);
+                const flowYamlCount = flow.scenarios.filter((s) => s.yaml).length;
 
-                  return (
-                    <div key={flow.flowName}>
-                      <Button
-                        variant="ghost"
-                        onClick={() => toggleFlow(flowKey)}
-                        className="w-full flex items-center gap-2 pl-7 pr-3 py-1.5 hover:bg-surface-container-highest text-left transition-colors"
-                      >
-                        <span
-                          className={`material-symbols-outlined text-[13px] text-on-surface-variant transition-transform ${flowExpanded ? 'rotate-90' : ''}`}
-                        >
-                          chevron_right
-                        </span>
-                        <span className="material-symbols-outlined text-[13px] text-tertiary">
-                          account_tree
-                        </span>
-                        <span className="flex-1 text-[10px] font-semibold text-on-surface-variant truncate">
-                          {flow.flowName}
-                        </span>
-                        <span
-                          className={`text-[9px] shrink-0 ${flowYamlCount === flow.scenarios.length ? 'text-primary' : 'text-on-surface-variant'}`}
-                        >
-                          {flowYamlCount}/{flow.scenarios.length}
-                        </span>
-                      </Button>
+                return (
+                  <div key={flow.flowName}>
+                    <Button
+                      variant="ghost"
+                      onClick={() => toggleFlow(flowKey)}
+                      className="w-full flex items-center gap-2 pl-7 pr-3 py-1.5 hover:bg-surface-container-highest text-left transition-colors"
+                    >
+                      <span className={`material-symbols-outlined text-[13px] text-on-surface-variant transition-transform ${flowExpanded ? 'rotate-90' : ''}`}>
+                        chevron_right
+                      </span>
+                      <span className="material-symbols-outlined text-[13px] text-tertiary">account_tree</span>
+                      <span className="flex-1 text-[10px] font-semibold text-on-surface-variant truncate">{flow.flowName}</span>
+                      <span className={`text-[9px] shrink-0 ${flowYamlCount === flow.scenarios.length ? 'text-primary' : 'text-on-surface-variant'}`}>
+                        {flowYamlCount}/{flow.scenarios.length}
+                      </span>
+                    </Button>
 
-                      {flowExpanded &&
-                        flow.scenarios.map(({ tc, sd, yaml }) => {
-                          const isActive = selected?.tc.id === tc.id;
-                          const typeColor =
-                            TYPE_COLOR[sd.type.toLowerCase()] ?? 'text-on-surface-variant';
-                          return (
-                            <Button
-                              key={tc.id}
-                              variant="ghost"
-                              onClick={() => setSelected({ tc, sd, yaml })}
-                              className={`w-full flex items-center gap-2 pl-14 pr-3 py-2 text-left transition-all
+                    {flowExpanded && flow.scenarios.map(({ tc, sd, yaml }) => {
+                      const isActive = selected?.tc.id === tc.id;
+                      const typeColor = TYPE_COLOR[sd.type.toLowerCase()] ?? 'text-on-surface-variant';
+                      return (
+                        <Button
+                          key={tc.id}
+                          variant="ghost"
+                          onClick={() => setSelected({ tc, sd, yaml })}
+                          className={`w-full flex items-center gap-2 pl-14 pr-3 py-2 text-left transition-all
                             ${isActive ? 'bg-tertiary/10 border-r-2 border-tertiary' : 'hover:bg-surface-container-highest'}
                             ${yaml && newYamlIds.has(yaml.id) ? 'animate-pulse bg-primary/5' : ''}`}
-                            >
-                              <span
-                                className={`material-symbols-outlined text-sm shrink-0 ${yaml ? 'text-primary' : 'text-on-surface-variant/40'}`}
-                              >
-                                {yaml ? 'description' : 'pending'}
-                              </span>
-                              <div className="flex-1 min-w-0">
-                                <p
-                                  className={`text-[10px] font-medium truncate ${isActive ? 'text-tertiary' : 'text-on-surface'}`}
-                                >
-                                  {sd.name || sd.id}
-                                </p>
-                                <div className="flex items-center gap-1.5 mt-0.5">
-                                  <span className={`text-[9px] font-bold uppercase ${typeColor}`}>
-                                    {sd.type || '—'}
-                                  </span>
-                                  {yaml && (
-                                    <span className="text-[9px] text-on-surface-variant">
-                                      · {formatSize(yaml.automationYaml!)}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </Button>
-                          );
-                        })}
-                    </div>
-                  );
-                })}
+                        >
+                          <span className={`material-symbols-outlined text-sm shrink-0 ${yaml ? 'text-primary' : 'text-on-surface-variant/40'}`}>
+                            {yaml ? 'description' : 'pending'}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <p className={`text-[10px] font-medium truncate ${isActive ? 'text-tertiary' : 'text-on-surface'}`}>
+                              {sd.name || sd.id}
+                            </p>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className={`text-[9px] font-bold uppercase ${typeColor}`}>{sd.type || '—'}</span>
+                              {yaml && <span className="text-[9px] text-on-surface-variant">· {formatSize(yaml.automationYaml!)}</span>}
+                            </div>
+                          </div>
+                        </Button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
             </div>
           );
         })}
@@ -801,13 +731,9 @@ export const YamlExport: React.FC = () => {
     if (running && !selected) {
       return (
         <div className="h-full flex flex-col items-center justify-center opacity-50">
-          <span className="material-symbols-outlined text-5xl mb-4 animate-spin text-tertiary">
-            progress_activity
-          </span>
+          <span className="material-symbols-outlined text-5xl mb-4 animate-spin text-tertiary">progress_activity</span>
           <p className="text-sm font-bold text-on-surface mb-1">Đang tạo automation scripts...</p>
-          <p className="text-xs text-on-surface-variant">
-            Chọn scenario bên trái để xem YAML khi có.
-          </p>
+          <p className="text-xs text-on-surface-variant">Chọn scenario bên trái để xem YAML khi có.</p>
         </div>
       );
     }
@@ -817,8 +743,8 @@ export const YamlExport: React.FC = () => {
         <div className="h-full flex flex-col items-center justify-center opacity-40">
           <span className="material-symbols-outlined text-6xl mb-4">code</span>
           <p className="text-sm font-medium text-center">
-            {!selectedSourceTaskId
-              ? 'Chọn task Agent 2 và chạy Agent 3.'
+            {!agent2ActiveTaskId
+              ? 'Cần chạy Agent 2 trước.'
               : totalYaml > 0
                 ? 'Chọn scenario từ danh sách bên trái.'
                 : 'Bấm "Chạy Agent 3" để tạo automation scripts.'}
@@ -830,9 +756,7 @@ export const YamlExport: React.FC = () => {
     if (!selected.yaml) {
       return (
         <div className="h-full flex flex-col items-center justify-center opacity-50">
-          <span className="material-symbols-outlined text-5xl mb-3 text-on-surface-variant">
-            pending
-          </span>
+          <span className="material-symbols-outlined text-5xl mb-3 text-on-surface-variant">pending</span>
           <p className="text-sm font-bold text-on-surface mb-1">{selected.sd.name}</p>
           <p className="text-xs text-on-surface-variant">YAML chưa được tạo cho scenario này.</p>
         </div>
@@ -843,14 +767,10 @@ export const YamlExport: React.FC = () => {
     return (
       <div className="flex min-h-full">
         <div className="sticky left-0 w-11 bg-surface-container text-on-surface-variant/40 text-right pr-2.5 py-5 select-none border-r border-outline-variant/20 font-mono text-[11px] leading-5 shrink-0">
-          {lines.map((_, i) => (
-            <div key={i}>{i + 1}</div>
-          ))}
+          {lines.map((_, i) => <div key={i}>{i + 1}</div>)}
         </div>
         <div className="flex-1 p-5 font-mono text-[12px] leading-5 overflow-x-auto">
-          {lines.map((line, i) => (
-            <YamlLine key={i} line={line} />
-          ))}
+          {lines.map((line, i) => <YamlLine key={i} line={line} />)}
         </div>
       </div>
     );
@@ -860,102 +780,143 @@ export const YamlExport: React.FC = () => {
   // Main render
   // =============================================================================
 
-  const selectedFilename = selected?.yaml
-    ? getFilename(selected.yaml)
-    : (selected?.sd.name ?? 'Preview');
+  const selectedFilename = selected?.yaml ? getFilename(selected.yaml) : selected?.sd.name ?? 'Preview';
 
   return (
+    <>
     <div className="px-6 py-4 flex flex-col gap-6 h-full overflow-hidden animate-fade-up">
       <div className="flex items-center justify-between shrink-0">
-        <div>
-          <h1 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight mb-1">
-            Automation Scripts
-          </h1>
-          <p className="text-sm text-on-surface-variant">
-            Agent 3: Chuyển đổi QA test scenarios sang automation YAML scripts.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {running && (
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-tertiary/10 text-tertiary rounded-full text-[10px] font-bold uppercase tracking-widest">
-              <span className="w-2 h-2 rounded-full bg-tertiary animate-pulse" />
-              Đang xử lý
-            </div>
-          )}
-          {totalYaml > 0 && !running && (
-            <>
-              <div className="flex items-center gap-2 px-3 py-1.5 bg-primary/10 text-primary rounded-full text-[10px] font-bold uppercase tracking-widest">
-                <span className="material-symbols-outlined text-sm">check_circle</span>
-                {totalYaml} scripts · {framework}
-              </div>
-              <Button
-                onClick={downloadAllZip}
-                className="flex items-center gap-2 px-3 py-1.5 bg-secondary text-white rounded-full text-[10px] font-bold hover:opacity-90 transition-opacity"
-              >
-                <span className="material-symbols-outlined text-sm">folder_zip</span>
-                Download ZIP
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-
-      <div className="flex-1 flex gap-6 overflow-hidden min-h-0">
-        {/* ── Left Panel (30%) ── */}
-        <div className="w-[30%] flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden shrink-0">
-          <div className="px-4 py-3 bg-surface-container-low border-b border-outline-variant/20 shrink-0">
-            <span className="text-xs font-bold font-headline uppercase tracking-wide text-on-surface">
-              Test Scenarios
-            </span>
+          <div>
+            <h1 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight mb-1">
+              Automation Scripts
+            </h1>
+            <p className="text-sm text-on-surface-variant">
+              Agent 3: Chuyển đổi QA test scenarios sang automation YAML scripts.
+            </p>
           </div>
-          <div className="flex flex-col flex-1 overflow-hidden">
-            {renderRunSection()}
-            {renderTree()}
-          </div>
-        </div>
 
-        {/* ── Right Panel (70%) ── */}
-        <div className="w-[70%] flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden min-h-0">
-          <div className="px-5 py-3 bg-surface-container-low border-b border-outline-variant/20 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex gap-1.5 shrink-0">
-                <div className="w-2.5 h-2.5 rounded-full bg-[#FF5F56]" />
-                <div className="w-2.5 h-2.5 rounded-full bg-[#FFBD2E]" />
-                <div className="w-2.5 h-2.5 rounded-full bg-[#27C93F]" />
-              </div>
-              <span className="text-[11px] font-mono text-on-surface-variant truncate ml-1">
-                {selectedFilename}
-              </span>
-            </div>
-            {selected?.yaml?.automationYaml && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Button
-                  variant="utility"
-                  onClick={handleCopy}
-                  className="flex items-center gap-1.5 text-on-surface-variant hover:text-primary hover:bg-primary/10"
-                >
-                  <span className="material-symbols-outlined text-sm">
-                    {copied ? 'check' : 'content_copy'}
-                  </span>
-                  {copied ? 'COPIED' : 'COPY'}
-                </Button>
-                <Button
-                  variant="utility"
-                  onClick={() => downloadFile(selected.yaml!)}
-                  className="flex items-center gap-1.5 bg-tertiary text-white hover:opacity-90 transition-opacity"
-                >
-                  <span className="material-symbols-outlined text-sm">download</span>
-                  Download
-                </Button>
+          <div className="flex items-center gap-3">
+            {running && (
+              <div className="flex items-center gap-2 px-3 py-1.5 bg-tertiary/10 text-tertiary rounded-full text-[10px] font-bold uppercase tracking-widest">
+                <span className="w-2 h-2 rounded-full bg-tertiary animate-pulse" />Đang xử lý
               </div>
             )}
+            {totalYaml > 0 && !running && (
+              <>
+                <div className="flex items-center gap-2 px-3 py-1.5 bg-primary/10 text-primary rounded-full text-[10px] font-bold uppercase tracking-widest">
+                  <span className="material-symbols-outlined text-sm">check_circle</span>
+                  {totalYaml} scripts · {framework}
+                </div>
+                <Button
+                  onClick={downloadAllZip}
+                  className="flex items-center gap-2 px-3 py-1.5 bg-secondary text-white rounded-full text-[10px] font-bold hover:opacity-90 transition-opacity"
+                >
+                  <span className="material-symbols-outlined text-sm">folder_zip</span>
+                  Download ZIP
+                </Button>
+              </>
+            )}
           </div>
-          <div className="flex-1 overflow-y-auto bg-surface-container-lowest custom-scrollbar">
-            {renderCodeViewer()}
+        </div>
+
+        <div className="flex-1 flex gap-6 overflow-hidden min-h-0">
+          {/* ── Left Panel (30%) ── */}
+          <div className="w-[30%] flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden shrink-0">
+            <div className="px-4 py-3 bg-surface-container-low border-b border-outline-variant/20 shrink-0">
+              <span className="text-xs font-bold font-headline uppercase tracking-wide text-on-surface">
+                Test Scenarios
+              </span>
+            </div>
+            <div className="flex flex-col flex-1 overflow-hidden">
+              {renderRunSection()}
+              {renderTree()}
+
+              {/* Agent 3 History — collapsible, at the bottom */}
+              {(historyLoading || agent3History.length > 0) && (
+                <div className="border-t border-outline-variant/20 shrink-0">
+                  <button
+                    onClick={() => setHistoryOpen((v) => !v)}
+                    className="w-full flex items-center gap-2 px-4 py-2 bg-surface-container-low hover:bg-surface-container transition-colors"
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant flex-1 text-left">
+                      Lịch sử
+                    </span>
+                    {agent3History.length > 0 && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-mono">
+                        {agent3History.length}
+                      </span>
+                    )}
+                    <span className={`material-symbols-outlined text-sm text-on-surface-variant transition-transform duration-200 ${historyOpen ? 'rotate-0' : '-rotate-90'}`}>
+                      expand_more
+                    </span>
+                  </button>
+                  {historyOpen && (
+                    <div className="max-h-48 overflow-y-auto custom-scrollbar">
+                      <AgentHistoryPanel
+                        entries={agent3History}
+                        activeTaskId={agent3ActiveTaskId}
+                        loading={historyLoading}
+                        onSelect={handleSelectHistory}
+                        onDelete={handleDeleteHistory}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* ── Right Panel (70%) ── */}
+          <div className="w-[70%] flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden min-h-0">
+            <div className="px-5 py-3 bg-surface-container-low border-b border-outline-variant/20 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex gap-1.5 shrink-0">
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#FF5F56]" />
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#FFBD2E]" />
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#27C93F]" />
+                </div>
+                <span className="text-[11px] font-mono text-on-surface-variant truncate ml-1">
+                  {selectedFilename}
+                </span>
+              </div>
+              {selected?.yaml?.automationYaml && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    variant="utility"
+                    onClick={handleCopy}
+                    className="flex items-center gap-1.5 text-on-surface-variant hover:text-primary hover:bg-primary/10"
+                  >
+                    <span className="material-symbols-outlined text-sm">{copied ? 'check' : 'content_copy'}</span>
+                    {copied ? 'COPIED' : 'COPY'}
+                  </Button>
+                  <Button
+                    variant="utility"
+                    onClick={() => downloadFile(selected.yaml!)}
+                    className="flex items-center gap-1.5 bg-tertiary text-white hover:opacity-90 transition-opacity"
+                  >
+                    <span className="material-symbols-outlined text-sm">download</span>
+                    Download
+                  </Button>
+                </div>
+              )}
+            </div>
+            <div className="flex-1 overflow-y-auto bg-surface-container-lowest custom-scrollbar">
+              {renderCodeViewer()}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+
+      <ConfirmDialog
+        open={deleteConfirmTaskId !== null}
+        title="Xoá lần chạy này?"
+        description="Toàn bộ automation script được tạo trong lần này sẽ bị xoá vĩnh viễn. Hành động này không thể hoàn tác."
+        confirmLabel="Xoá"
+        cancelLabel="Huỷ"
+        danger
+        onConfirm={confirmDeleteHistory}
+        onCancel={() => setDeleteConfirmTaskId(null)}
+      />
+    </>
   );
 };

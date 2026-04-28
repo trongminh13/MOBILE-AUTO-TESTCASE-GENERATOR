@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tree, type NodeRendererProps } from 'react-arborist';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
 import { useAppStore } from '@/store';
 import * as api from '@/services/api';
 import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
@@ -15,10 +17,6 @@ interface ParsedFlow {
   steps: string[];
 }
 
-interface ParsedAgent1Result {
-  flows: ParsedFlow[];
-  rawMarkdown: string;
-}
 
 interface FlowGroup {
   featureName: string;
@@ -64,11 +62,7 @@ function makeNodeId(type: TreeNodeType, id: string) {
   return `${type}:${id}`;
 }
 
-function buildTree(
-  projects: ProjectItem[],
-  folders: FolderItem[],
-  docs: DocumentItem[],
-): FlowTreeNode[] {
+function buildTree(projects: ProjectItem[], folders: FolderItem[], docs: DocumentItem[]): FlowTreeNode[] {
   const folderByParent = new Map<string | null, FolderItem[]>();
   const docsByFolder = new Map<string | null, DocumentItem[]>();
 
@@ -147,29 +141,23 @@ function FlowDocTreeNode({
   const docId = data.document?.document_id;
   const isChecked = !!docId && selectedDocIds.includes(docId);
 
-  const icon =
-    data.type === 'project'
-      ? 'workspaces'
-      : data.type === 'folder'
-        ? node.isOpen
-          ? 'folder_open'
-          : 'folder'
-        : 'description';
+  const icon = data.type === 'project'
+    ? 'workspaces'
+    : data.type === 'folder'
+      ? (node.isOpen ? 'folder_open' : 'folder')
+      : 'description';
 
-  const iconClass =
-    data.type === 'project'
-      ? 'text-indigo-600'
-      : data.type === 'folder'
-        ? 'text-amber-600'
-        : 'text-primary';
+  const iconClass = data.type === 'project'
+    ? 'text-indigo-600'
+    : data.type === 'folder'
+      ? 'text-amber-600'
+      : 'text-primary';
 
   return (
     <div
       style={style}
       className={`grid grid-cols-[16px_18px_1fr] items-center gap-2 h-full rounded-lg px-2 text-xs border transition-colors cursor-pointer select-none ${
-        node.isSelected
-          ? 'bg-primary/10 border-primary/30'
-          : 'border-transparent hover:bg-surface-container'
+        node.isSelected ? 'bg-primary/10 border-primary/30' : 'border-transparent hover:bg-surface-container'
       }`}
     >
       {!isFile ? (
@@ -181,9 +169,7 @@ function FlowDocTreeNode({
             node.toggle();
           }}
         >
-          <span
-            className={`material-symbols-outlined text-sm transition-transform duration-200 ${node.isOpen ? 'rotate-0' : '-rotate-90'}`}
-          >
+          <span className={`material-symbols-outlined text-sm transition-transform duration-200 ${node.isOpen ? 'rotate-0' : '-rotate-90'}`}>
             expand_more
           </span>
         </button>
@@ -231,7 +217,6 @@ export const FlowAnalysis: React.FC = () => {
     documentsLoading,
     fetchDocuments,
     fetchTree,
-    currentTaskId,
     taskStatus,
     taskResult,
     taskError,
@@ -243,6 +228,8 @@ export const FlowAnalysis: React.FC = () => {
     setCurrentProject,
     restoreAgent1Session,
     clearTaskState,
+    agent1ActiveTaskId,
+    setAgentActiveTask,
   } = useAppStore();
 
   const [selectedFeature, setSelectedFeature] = useState<string | null>(null);
@@ -250,24 +237,32 @@ export const FlowAnalysis: React.FC = () => {
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  const [selectedTreeNodeId, setSelectedTreeNodeId] = useState<string | null>(null);
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const [treeHeight, setTreeHeight] = useState(460);
+
+  // HITL feedback
+  const [feedbackPrompt, setFeedbackPrompt] = useState('');
+
+  // History
+  const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [deleteConfirmTaskId, setDeleteConfirmTaskId] = useState<string | null>(null);
   const scopedDocuments = useMemo(
     () => documents.filter((d) => !currentProjectId || d.project_id === currentProjectId),
-    [documents, currentProjectId],
+    [documents, currentProjectId]
   );
   const scopedProjects = useMemo(
     () => projects.filter((p) => !currentProjectId || p.project_id === currentProjectId),
-    [projects, currentProjectId],
+    [projects, currentProjectId]
   );
   const scopedFolders = useMemo(
     () => folders.filter((f) => !currentProjectId || f.project_id === currentProjectId),
-    [folders, currentProjectId],
+    [folders, currentProjectId]
   );
   const treeData = useMemo(
     () => buildTree(scopedProjects, scopedFolders, scopedDocuments),
-    [scopedProjects, scopedFolders, scopedDocuments],
+    [scopedProjects, scopedFolders, scopedDocuments]
   );
 
   // Update elapsed time every second while streaming
@@ -276,62 +271,135 @@ export const FlowAnalysis: React.FC = () => {
       setElapsed(0);
       return;
     }
-
+    
     const interval = setInterval(() => {
       setElapsed(Math.floor((Date.now() - sseStartTime) / 1000));
     }, 1000);
-
+    
     return () => clearInterval(interval);
   }, [sseActive, sseStartTime]);
+
+  const loadHistory = async (preferActiveId?: string | null) => {
+    setHistoryLoading(true);
+    try {
+      const tasks = await api.listWorkflowTasks({
+        type: 'extract-flows',
+        status: 'completed',
+        limit: 50,
+        projectId: currentProjectId ?? undefined,
+      });
+      const entries: HistoryEntry[] = tasks.map((t) => {
+        const result = t.result as Record<string, unknown> | null;
+        return {
+          taskId: t.task_id,
+          createdAt: t.created_at,
+          outputCount: (result?.flows as unknown[] | undefined)?.length ?? 0,
+          outputUnit: 'flows',
+          feedbackPrompt: result?.feedback_prompt as string | undefined,
+        };
+      });
+      setHistoryEntries(entries);
+
+      // Set active task to preferActiveId or first entry if none set
+      const targetId = preferActiveId ?? (entries[0]?.taskId ?? null);
+      if (targetId && !agent1ActiveTaskId) {
+        setAgentActiveTask('agent1', targetId);
+      }
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleSelectHistory = async (taskId: string) => {
+    try {
+      const task = await api.getTaskStatus(taskId);
+      if (task?.result && task.status === 'completed') {
+        restoreAgent1Session(
+          task.result as unknown as Record<string, unknown>,
+          taskId,
+          currentProjectId ?? '',
+        );
+        await api.saveSessionState('flow_analysis', {
+          selectedDocIds,
+          taskId,
+          metadata: { projectId: currentProjectId ?? undefined, lastRunAt: task.updated_at },
+        }).catch(() => {});
+      }
+    } catch { /* silent */ }
+  };
+
+  const handleDeleteHistory = async (taskId: string) => {
+    setDeleteConfirmTaskId(taskId);
+  };
+
+  const confirmDeleteHistory = async () => {
+    const taskId = deleteConfirmTaskId;
+    setDeleteConfirmTaskId(null);
+    if (!taskId) return;
+    try {
+      await api.deleteTask(taskId);
+      setHistoryEntries((prev) => prev.filter((e) => e.taskId !== taskId));
+      // If deleted task was active, switch to next available or clear
+      if (agent1ActiveTaskId === taskId) {
+        const remaining = historyEntries.filter((e) => e.taskId !== taskId);
+        const next = remaining[0] ?? null;
+        setAgentActiveTask('agent1', next?.taskId ?? null);
+        if (next) {
+          handleSelectHistory(next.taskId);
+        } else {
+          clearTaskState();
+        }
+      }
+    } catch { /* silent — entry stays in list if delete failed */ }
+  };
 
   // Load documents and session state on mount
   useEffect(() => {
     fetchTree();
 
     // Load session state
-    api
-      .getSessionState('flow_analysis')
-      .then((session) => {
-        if (session) {
-          console.log('[FlowAnalysis] Loaded session state:', session);
-
-          if (session.metadata?.projectId) {
-            setCurrentProject(session.metadata.projectId);
-          }
-
-          // Auto-select documents from session
-          if (session.selectedDocIds && session.selectedDocIds.length > 0) {
-            setSelectedDocIds(session.selectedDocIds);
-          }
-
-          // Fetch task result if taskId exists
-          if (session.taskId) {
-            const projectId = session.metadata?.projectId as string | undefined;
-            api
-              .getTaskStatus(session.taskId)
-              .then((task) => {
-                if (task && task.result && task.status === 'completed') {
-                  restoreAgent1Session(
-                    task.result as unknown as Record<string, unknown>,
-                    task.task_id,
-                    projectId ?? '',
-                  );
-                }
-              })
-              .catch(() => {
-                /* Task not found, will clear session */
-              });
-          }
+    api.getSessionState('flow_analysis').then(async (session) => {
+      if (session) {
+        if (session.metadata?.projectId) {
+          setCurrentProject(session.metadata.projectId);
         }
-      })
-      .catch(() => {
-        /* No session state, continue with empty state */
-      });
+        if (session.selectedDocIds && session.selectedDocIds.length > 0) {
+          setSelectedDocIds(session.selectedDocIds);
+        }
+        if (session.taskId) {
+          const projectId = session.metadata?.projectId as string | undefined;
+          api.getTaskStatus(session.taskId).then((task) => {
+            if (task && task.result && task.status === 'completed') {
+              restoreAgent1Session(
+                task.result as unknown as Record<string, unknown>,
+                task.task_id,
+                projectId ?? '',
+              );
+            }
+          }).catch(() => {});
+        }
+      }
+      await loadHistory(session?.taskId ?? null);
+    }).catch(async () => {
+      await loadHistory(null);
+    });
   }, []);
 
   useEffect(() => {
     fetchDocuments(currentProjectId ?? undefined);
   }, [currentProjectId]);
+
+  // Reload history when project switches
+  useEffect(() => {
+    loadHistory(null);
+  }, [currentProjectId]);
+
+  // Reload history when a new Agent 1 run completes
+  useEffect(() => {
+    if (taskStatus === 'completed' && !sseActive && agent1ActiveTaskId) {
+      loadHistory(agent1ActiveTaskId);
+    }
+  }, [taskStatus, sseActive, agent1ActiveTaskId]);
 
   useEffect(() => {
     if (!treeContainerRef.current) return;
@@ -352,20 +420,20 @@ export const FlowAnalysis: React.FC = () => {
       featureCount?: number;
     };
     const flows = r.flows ?? [];
-
+    
     // Debug: log flows to see source values
     if (flows.length > 0) {
       console.log('[FlowAnalysis] Parsed flows:', {
         count: flows.length,
         featureCount: r.featureCount,
-        sampleFlows: flows.slice(0, 3).map((f) => ({
+        sampleFlows: flows.slice(0, 3).map(f => ({
           flowName: f.flowName,
           source: f.source,
           stepsCount: f.steps.length,
         })),
       });
     }
-
+    
     return flows;
   })();
 
@@ -373,15 +441,15 @@ export const FlowAnalysis: React.FC = () => {
   useEffect(() => {
     if (taskResult && selectedDocIds.length > 0) {
       // Check if all selected docs still exist
-      const existingDocIds = scopedDocuments.map((d) => d.document_id);
-      const missingDocs = selectedDocIds.filter((id) => !existingDocIds.includes(id));
-
+      const existingDocIds = scopedDocuments.map(d => d.document_id);
+      const missingDocs = selectedDocIds.filter(id => !existingDocIds.includes(id));
+      
       if (missingDocs.length > 0) {
         console.log('[FlowAnalysis] Clearing session: missing docs', missingDocs);
-        setSelectedDocIds((prev) => prev.filter((id) => existingDocIds.includes(id)));
-
+        setSelectedDocIds(prev => prev.filter(id => existingDocIds.includes(id)));
+        
         // If no docs left, clear everything
-        const remainingDocs = selectedDocIds.filter((id) => existingDocIds.includes(id));
+        const remainingDocs = selectedDocIds.filter(id => existingDocIds.includes(id));
         if (remainingDocs.length === 0) {
           clearTaskState();
           api.deleteSessionState('flow_analysis').catch(() => {});
@@ -409,8 +477,10 @@ export const FlowAnalysis: React.FC = () => {
 
     setRunning(true);
     setRunError(null);
+    const promptToSend = feedbackPrompt.trim();
     try {
-      await runExtractFlows(selectedDocIds);
+      await runExtractFlows(currentProjectId ?? '', selectedDocIds, promptToSend || undefined);
+      setFeedbackPrompt('');
     } catch (e: unknown) {
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 1');
     } finally {
@@ -422,19 +492,17 @@ export const FlowAnalysis: React.FC = () => {
 
   const toggleDocSelection = (docId: string) => {
     setSelectedDocIds((prev) =>
-      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId],
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
     );
   };
 
   // ---- Error classification ----
 
-  const getErrorInfo = (
-    error: string | null,
-  ): { message: string; icon: string; color: string; canRetry: boolean } => {
+  const getErrorInfo = (error: string | null): { message: string; icon: string; color: string; canRetry: boolean } => {
     if (!error) return { message: '', icon: 'error', color: 'text-error', canRetry: false };
-
+    
     const lowerError = error.toLowerCase();
-
+    
     // Document errors
     if (lowerError.includes('document not found') || lowerError.includes('not found')) {
       return {
@@ -444,13 +512,9 @@ export const FlowAnalysis: React.FC = () => {
         canRetry: true,
       };
     }
-
+    
     // Agent processing errors
-    if (
-      lowerError.includes('agent server error') ||
-      lowerError.includes('400') ||
-      lowerError.includes('500')
-    ) {
+    if (lowerError.includes('agent server error') || lowerError.includes('400') || lowerError.includes('500')) {
       return {
         message: `Lỗi xử lý AI: ${error.split(':')[2] || error}`,
         icon: 'smart_toy_off',
@@ -458,24 +522,19 @@ export const FlowAnalysis: React.FC = () => {
         canRetry: true,
       };
     }
-
+    
     // Empty result
     if (lowerError.includes('empty result') || lowerError.includes('no flows')) {
       return {
-        message:
-          'Agent không trích xuất được luồng nào từ tài liệu. Kiểm tra lại nội dung tài liệu.',
+        message: 'Agent không trích xuất được luồng nào từ tài liệu. Kiểm tra lại nội dung tài liệu.',
         icon: 'search_off',
         color: 'text-warning',
         canRetry: false,
       };
     }
-
+    
     // Network/timeout
-    if (
-      lowerError.includes('network') ||
-      lowerError.includes('timeout') ||
-      lowerError.includes('connection')
-    ) {
+    if (lowerError.includes('network') || lowerError.includes('timeout') || lowerError.includes('connection')) {
       return {
         message: 'Kết nối bị gián đoạn. Vui lòng kiểm tra mạng và thử lại.',
         icon: 'wifi_off',
@@ -483,7 +542,7 @@ export const FlowAnalysis: React.FC = () => {
         canRetry: true,
       };
     }
-
+    
     // Generic error
     return {
       message: error,
@@ -496,7 +555,7 @@ export const FlowAnalysis: React.FC = () => {
   // ---- Selected flows ----
 
   const currentFlows = selectedFeature
-    ? (flowGroups.find((g) => g.featureName === selectedFeature)?.flows ?? [])
+    ? flowGroups.find((g) => g.featureName === selectedFeature)?.flows ?? []
     : [];
 
   // =============================================================================
@@ -563,9 +622,7 @@ export const FlowAnalysis: React.FC = () => {
               <div className="h-full rounded-xl border border-outline-variant/20 bg-surface-container-lowest overflow-hidden">
                 {documentsLoading ? (
                   <div className="h-full flex items-center justify-center text-on-surface-variant text-xs">
-                    <span className="material-symbols-outlined animate-spin mr-2">
-                      progress_activity
-                    </span>
+                    <span className="material-symbols-outlined animate-spin mr-2">progress_activity</span>
                     Đang tải docs tree...
                   </div>
                 ) : treeData.length === 0 ? (
@@ -581,13 +638,11 @@ export const FlowAnalysis: React.FC = () => {
                     indent={20}
                     openByDefault
                     onActivate={(node) => {
-                      setSelectedTreeNodeId(node.data.id);
                       setCurrentProject(node.data.projectId);
                     }}
                     onSelect={(nodes) => {
                       const node = nodes[0];
                       if (!node) return;
-                      setSelectedTreeNodeId(node.data.id);
                       setCurrentProject(node.data.projectId);
                     }}
                   >
@@ -604,16 +659,31 @@ export const FlowAnalysis: React.FC = () => {
             </div>
 
             {/* Run button */}
-            <div className="px-4 py-3 border-t border-outline-variant/10">
+            <div className="px-4 py-3 border-t border-outline-variant/10 space-y-2">
+              {parsedFlows.length > 0 && (
+                <div className="space-y-1">
+                  <label className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[11px]">edit_note</span>
+                    Chỉnh sửa (tùy chọn)
+                  </label>
+                  <textarea
+                    value={feedbackPrompt}
+                    onChange={(e) => setFeedbackPrompt(e.target.value)}
+                    placeholder="Ví dụ: bỏ qua flow đăng xuất, chỉ lấy các flow liên quan đến thanh toán..."
+                    rows={3}
+                    className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-primary/50 transition-colors"
+                  />
+                </div>
+              )}
               <Button
                 onClick={handleRunAgent1}
                 disabled={running || sseActive || selectedDocIds.length === 0}
-                className="w-full py-2.5 text-xs"
+                className={`w-full py-2.5 text-xs ${parsedFlows.length > 0 && feedbackPrompt.trim() ? 'bg-primary text-white' : ''}`}
               >
                 <span className="material-symbols-outlined text-base">
-                  {sseActive ? 'hourglass_top' : 'smart_toy'}
+                  {sseActive ? 'hourglass_top' : parsedFlows.length > 0 && feedbackPrompt.trim() ? 'rate_review' : 'smart_toy'}
                 </span>
-                {sseActive ? 'Đang chạy Agent...' : 'Chạy Agent 1'}
+                {sseActive ? 'Đang chạy Agent...' : parsedFlows.length > 0 ? feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 1' : 'Chạy Agent 1'}
               </Button>
               {runError && <p className="text-[10px] text-error mt-1 text-center">{runError}</p>}
             </div>
@@ -635,21 +705,16 @@ export const FlowAnalysis: React.FC = () => {
                         variant="ghost"
                         onClick={() => setSelectedFeature(group.featureName)}
                         className={`flex items-center text-left w-full py-1.5 px-3 rounded-lg text-xs font-medium transition-all mb-1
-                          ${
-                            isActive
-                              ? 'bg-primary/10 text-primary font-bold'
-                              : 'text-on-surface hover:bg-surface-container-highest'
+                          ${isActive
+                            ? 'bg-primary/10 text-primary font-bold'
+                            : 'text-on-surface hover:bg-surface-container-highest'
                           }`}
                       >
-                        <span
-                          className={`material-symbols-outlined text-sm mr-2 ${isActive ? 'text-primary' : 'text-on-surface-variant opacity-60'}`}
-                        >
+                        <span className={`material-symbols-outlined text-sm mr-2 ${isActive ? 'text-primary' : 'text-on-surface-variant opacity-60'}`}>
                           folder_open
                         </span>
                         {group.featureName}
-                        <span
-                          className={`ml-auto text-[9px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-primary/20' : 'bg-surface-container-highest'}`}
-                        >
+                        <span className={`ml-auto text-[9px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-primary/20' : 'bg-surface-container-highest'}`}>
                           {group.flows.length}
                         </span>
                       </Button>
@@ -657,6 +722,44 @@ export const FlowAnalysis: React.FC = () => {
                   })}
                 </div>
               </>
+            )}
+
+            {/* History panel — collapsible, at the bottom */}
+            {(historyLoading || historyEntries.length > 0) && (
+              <div className="border-t border-outline-variant/20 shrink-0">
+                {/* Collapsible header */}
+                <button
+                  onClick={() => setHistoryOpen((v) => !v)}
+                  className="w-full flex items-center gap-2 px-4 py-2 bg-surface-container-low hover:bg-surface-container transition-colors"
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant flex-1 text-left">
+                    Lịch sử
+                  </span>
+                  {historyEntries.length > 0 && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-mono">
+                      {historyEntries.length}
+                    </span>
+                  )}
+                  <span
+                    className={`material-symbols-outlined text-sm text-on-surface-variant transition-transform duration-200 ${historyOpen ? 'rotate-0' : '-rotate-90'}`}
+                  >
+                    expand_more
+                  </span>
+                </button>
+
+                {historyOpen && (
+                  <div className="overflow-y-auto custom-scrollbar max-h-48">
+                    <AgentHistoryPanel
+                      entries={historyEntries}
+                      activeTaskId={agent1ActiveTaskId}
+                      loading={historyLoading}
+                      onSelect={handleSelectHistory}
+                      onDelete={handleDeleteHistory}
+                      emptyText="Chưa có lần chạy nào"
+                    />
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
@@ -671,9 +774,7 @@ export const FlowAnalysis: React.FC = () => {
                     {selectedFeature || 'Chọn nhóm tính năng'}
                   </h2>
                   <span className="text-[10px] text-on-surface-variant uppercase tracking-widest">
-                    {selectedFeature
-                      ? `${currentFlows.length} luồng`
-                      : 'Luồng người dùng đã trích xuất'}
+                    {selectedFeature ? `${currentFlows.length} luồng` : 'Luồng người dùng đã trích xuất'}
                   </span>
                 </div>
               </div>
@@ -685,49 +786,38 @@ export const FlowAnalysis: React.FC = () => {
               {!taskResult && !sseActive && (
                 <div className="h-full flex flex-col items-center justify-center opacity-40">
                   <span className="material-symbols-outlined text-6xl mb-4">account_tree</span>
-                  <p className="text-sm font-medium">
-                    Chọn tài liệu và chạy Agent 1 để trích xuất luồng.
-                  </p>
+                  <p className="text-sm font-medium">Chọn tài liệu và chạy Agent 1 để trích xuất luồng.</p>
                 </div>
               )}
 
               {/* Running */}
               {sseActive && (
                 <div className="h-full flex flex-col items-center justify-center">
-                  <span className="material-symbols-outlined text-5xl mb-4 animate-spin text-primary">
-                    progress_activity
-                  </span>
+                  <span className="material-symbols-outlined text-5xl mb-4 animate-spin text-primary">progress_activity</span>
                   <p className="text-sm font-bold text-on-surface mb-2">
-                    Agent 1 đang phân tích{' '}
-                    {selectedDocIds.length > 1 ? `${selectedDocIds.length} tài liệu` : ''}...
+                    Agent 1 đang phân tích {selectedDocIds.length > 1 ? `${selectedDocIds.length} tài liệu` : ''}...
                   </p>
-
+                  
                   {/* Progress indicators */}
                   <div className="flex items-center gap-6 mb-4">
                     <div className="flex flex-col items-center">
-                      <span className="text-2xl font-bold text-primary font-mono">
-                        {sseTokenCount}
-                      </span>
-                      <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">
-                        tokens
-                      </span>
+                      <span className="text-2xl font-bold text-primary font-mono">{sseTokenCount}</span>
+                      <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">tokens</span>
                     </div>
                     <div className="flex flex-col items-center">
                       <span className="text-2xl font-bold text-tertiary font-mono">{elapsed}s</span>
-                      <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">
-                        elapsed
-                      </span>
+                      <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">elapsed</span>
                     </div>
                   </div>
 
                   {/* Progress bar animation */}
                   <div className="w-full max-w-md mb-4">
                     <div className="h-1.5 bg-surface-container-highest rounded-full overflow-hidden">
-                      <div
+                      <div 
                         className="h-full bg-gradient-to-r from-primary to-tertiary rounded-full transition-all duration-500"
-                        style={{
+                        style={{ 
                           width: `${Math.min((sseTokenCount / 500) * 100, 95)}%`,
-                          animation: 'pulse 2s ease-in-out infinite',
+                          animation: 'pulse 2s ease-in-out infinite'
                         }}
                       />
                     </div>
@@ -741,9 +831,7 @@ export const FlowAnalysis: React.FC = () => {
                     </summary>
                     <div className="mt-2 bg-[#1E1E1E] rounded-xl p-3 font-mono text-[10px] text-primary-fixed-dim/80 max-h-32 overflow-y-auto">
                       {sseLogs.slice(-20).map((log, i) => (
-                        <div key={i} className="mb-0.5 truncate">
-                          {log}
-                        </div>
+                        <div key={i} className="mb-0.5 truncate">{log}</div>
                       ))}
                     </div>
                   </details>
@@ -751,35 +839,29 @@ export const FlowAnalysis: React.FC = () => {
               )}
 
               {/* Error */}
-              {taskError &&
-                !sseActive &&
-                (() => {
-                  const errorInfo = getErrorInfo(taskError);
-                  return (
-                    <div className="h-full flex flex-col items-center justify-center">
-                      <span
-                        className={`material-symbols-outlined text-5xl mb-3 ${errorInfo.color}`}
+              {taskError && !sseActive && (() => {
+                const errorInfo = getErrorInfo(taskError);
+                return (
+                  <div className="h-full flex flex-col items-center justify-center">
+                    <span className={`material-symbols-outlined text-5xl mb-3 ${errorInfo.color}`}>
+                      {errorInfo.icon}
+                    </span>
+                    <p className={`text-sm font-bold ${errorInfo.color} mb-4 text-center max-w-md`}>
+                      {errorInfo.message}
+                    </p>
+                    {errorInfo.canRetry && (
+                      <Button
+                        variant="primary"
+                        onClick={handleRunAgent1}
+                        className="px-4 py-2 text-xs"
                       >
-                        {errorInfo.icon}
-                      </span>
-                      <p
-                        className={`text-sm font-bold ${errorInfo.color} mb-4 text-center max-w-md`}
-                      >
-                        {errorInfo.message}
-                      </p>
-                      {errorInfo.canRetry && (
-                        <Button
-                          variant="primary"
-                          onClick={handleRunAgent1}
-                          className="px-4 py-2 text-xs"
-                        >
-                          <span className="material-symbols-outlined text-base">refresh</span>
-                          Thử lại
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })()}
+                        <span className="material-symbols-outlined text-base">refresh</span>
+                        Thử lại
+                      </Button>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Flows grid */}
               {selectedFeature && currentFlows.length > 0 && !sseActive && (
@@ -791,12 +873,8 @@ export const FlowAnalysis: React.FC = () => {
                     >
                       <div className="px-4 py-3 bg-surface border-b border-outline-variant/10 flex justify-between items-center">
                         <div className="flex items-center gap-2">
-                          <span className="material-symbols-outlined text-base text-primary">
-                            flag
-                          </span>
-                          <h3 className="text-sm font-bold text-on-surface truncate">
-                            {flow.flowName}
-                          </h3>
+                          <span className="material-symbols-outlined text-base text-primary">flag</span>
+                          <h3 className="text-sm font-bold text-on-surface truncate">{flow.flowName}</h3>
                         </div>
                         <span className="text-[9px] px-1.5 py-0.5 bg-surface-container-highest rounded text-on-surface-variant font-mono uppercase font-bold tracking-widest opacity-0 group-hover:opacity-100 transition-opacity">
                           {flow.steps.length} steps
@@ -838,9 +916,7 @@ export const FlowAnalysis: React.FC = () => {
               {/* Completed but no flows */}
               {taskStatus === 'completed' && parsedFlows.length === 0 && !sseActive && (
                 <div className="h-full flex flex-col items-center justify-center opacity-40">
-                  <span className="material-symbols-outlined text-4xl mb-3 text-on-surface-variant">
-                    hourglass_empty
-                  </span>
+                  <span className="material-symbols-outlined text-4xl mb-3 text-on-surface-variant">hourglass_empty</span>
                   <p className="text-sm font-medium">Không tìm thấy luồng nào trong tài liệu.</p>
                 </div>
               )}
@@ -848,6 +924,17 @@ export const FlowAnalysis: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteConfirmTaskId !== null}
+        title="Xoá lần phân tích này?"
+        description="Tất cả test scenario (Bước 3) và automation script (Bước 4) được tạo từ lần phân tích này sẽ bị xoá vĩnh viễn. Hành động này không thể hoàn tác."
+        confirmLabel="Xoá"
+        cancelLabel="Huỷ"
+        danger
+        onConfirm={confirmDeleteHistory}
+        onCancel={() => setDeleteConfirmTaskId(null)}
+      />
     </>
   );
 };

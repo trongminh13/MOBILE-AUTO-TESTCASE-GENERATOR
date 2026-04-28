@@ -9,18 +9,20 @@ class WorkflowController {
    */
   async extractFlows(req, res, next) {
     try {
-      const { document_ids, prompt_profile } = req.body;
+      const { project_id, document_ids, prompt_profile, feedback_prompt } = req.body;
 
+      if (!project_id) {
+        return res.status(400).json({ status: 'error', message: 'project_id is required' });
+      }
       if (!document_ids || !Array.isArray(document_ids) || document_ids.length === 0) {
-        return res.status(400).json({
-          status: 'error',
-          message: 'document_ids array is required',
-        });
+        return res.status(400).json({ status: 'error', message: 'document_ids array is required' });
       }
 
       const task = await WorkflowService.extractFlows({
+        projectId: project_id,
         documentIds: document_ids,
         promptProfile: prompt_profile,
+        feedbackPrompt: feedback_prompt || '',
       });
 
       return res.status(202).json({
@@ -173,7 +175,9 @@ class WorkflowController {
    */
   async generateTestcases(req, res, next) {
     try {
-      const { task_id } = req.body;
+      const { task_id, feedback_prompt } = req.body;
+
+      console.log('[Controller.generateTestcases] body:', JSON.stringify({ task_id, feedback_prompt }));
 
       if (!task_id) {
         return res.status(400).json({
@@ -182,7 +186,7 @@ class WorkflowController {
         });
       }
 
-      const task = await WorkflowService.generateTestcases({ taskId: task_id });
+      const task = await WorkflowService.generateTestcases({ taskId: task_id, feedbackPrompt: feedback_prompt || '' });
 
       return res.status(202).json({
         task_id: task.id,
@@ -199,7 +203,7 @@ class WorkflowController {
    */
   async generateAutomation(req, res, next) {
     try {
-      const { task_id, framework } = req.body;
+      const { task_id, framework, feedback_prompt } = req.body;
 
       if (!task_id) {
         return res.status(400).json({
@@ -208,7 +212,7 @@ class WorkflowController {
         });
       }
 
-      const task = await WorkflowService.generateAutomation({ taskId: task_id, framework });
+      const task = await WorkflowService.generateAutomation({ taskId: task_id, framework, feedbackPrompt: feedback_prompt || '' });
 
       // For automation, we can wait for completion or return task ID
       // In a real implementation, this would also use SSE
@@ -261,12 +265,12 @@ class WorkflowController {
    */
   async listTasks(req, res, next) {
     try {
-      const { type, status, limit, document_id } = req.query;
+      const { type, status, limit, project_id } = req.query;
       const parsedLimit = Number.isFinite(Number(limit)) ? Number(limit) : 50;
       const tasks = await WorkflowService.listTasks({
         type: type || undefined,
         status: status || undefined,
-        documentId: document_id || undefined,
+        projectId: project_id || undefined,
         limit: parsedLimit,
       });
 
@@ -324,6 +328,23 @@ class WorkflowController {
         },
       });
     } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Delete a task and its associated testcases
+   * DELETE /api/v1/workflows/tasks/:task_id
+   */
+  async deleteTask(req, res, next) {
+    try {
+      const { task_id } = req.params;
+      await WorkflowService.deleteTask(task_id);
+      return res.json({ status: 'success' });
+    } catch (error) {
+      if (error.message === 'Task not found') {
+        return res.status(404).json({ status: 'error', message: 'Task not found' });
+      }
       next(error);
     }
   }
