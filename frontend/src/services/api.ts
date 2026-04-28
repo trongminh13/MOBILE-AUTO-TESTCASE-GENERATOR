@@ -210,6 +210,31 @@ export interface AuthSession {
   user: AuthUser | null;
 }
 
+// --- Profile ---
+
+export interface Profile {
+  user_id: string;
+  email: string | null;
+  full_name: string | null;
+  age: number | null;
+  job_title: string | null;
+  address: string | null;
+  phone: string | null;
+  bio: string | null;
+  avatar_url: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface ProfilePayload {
+  full_name?: string | null;
+  age?: number | null;
+  job_title?: string | null;
+  address?: string | null;
+  phone?: string | null;
+  bio?: string | null;
+}
+
 // --- SSE Events (parsed from event-stream) ---
 
 export interface SSEProgressEvent {
@@ -335,6 +360,49 @@ export async function requestPasswordReset(payload: {
 
 export async function updatePassword(payload: { password: string }): Promise<void> {
   await api.post('/auth/update-password', payload);
+}
+
+// --- Profile ---
+
+export async function getProfile(): Promise<Profile> {
+  const { data } = await api.get<{
+    status: 'success';
+    data: Profile;
+  }>('/profile');
+  return data.data;
+}
+
+export async function createProfile(payload: ProfilePayload): Promise<Profile> {
+  const { data } = await api.post<{
+    status: 'success';
+    data: Profile;
+  }>('/profile', payload);
+  return data.data;
+}
+
+export async function updateProfile(payload: ProfilePayload): Promise<Profile> {
+  const { data } = await api.patch<{
+    status: 'success';
+    data: Profile;
+  }>('/profile', payload);
+  return data.data;
+}
+
+export async function deleteProfile(): Promise<void> {
+  await api.delete('/profile');
+}
+
+export async function uploadProfileAvatar(file: File): Promise<Profile> {
+  const formData = new FormData();
+  formData.append('avatar', file);
+
+  const { data } = await api.post<{
+    status: 'success';
+    data: Profile;
+  }>('/profile/avatar', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return data.data;
 }
 
 // --- Document Management ---

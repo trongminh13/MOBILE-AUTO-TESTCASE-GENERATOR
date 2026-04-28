@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useTheme } from '@/theme';
 import { ProjectPanel } from './ProjectPanel';
@@ -11,19 +11,57 @@ import { DocumentManagement } from '@/pages/DocumentManagement';
 import { FlowAnalysis } from '@/pages/FlowAnalysis';
 import { TestScenarios } from '@/pages/TestScenarios';
 import { YamlExport } from '@/pages/YamlExport';
+import { ProfilePage } from '@/pages/Profile';
+import { getProfile, type Profile } from '@/services/api';
 
 // ---------------------------------------------------------------------------
 // Top bar (standalone, in-flow — not fixed)
 // ---------------------------------------------------------------------------
 function AppTopBar() {
   const { resolvedMode, toggleMode } = useTheme();
-  const { signOut } = useAuthStore();
+  const { user, signOut } = useAuthStore();
   const navigate = useNavigate();
+  const [profile, setProfile] = useState<Profile | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadProfile = async () => {
+      try {
+        const data = await getProfile();
+        if (mounted) setProfile(data);
+      } catch {
+        if (mounted) setProfile(null);
+      }
+    };
+
+    const handleProfileUpdated = (event: Event) => {
+      const nextProfile = (event as CustomEvent<Profile>).detail;
+      setProfile(nextProfile);
+    };
+
+    void loadProfile();
+    window.addEventListener('profile-updated', handleProfileUpdated);
+    return () => {
+      mounted = false;
+      window.removeEventListener('profile-updated', handleProfileUpdated);
+    };
+  }, []);
 
   const handleSignOut = async () => {
     await signOut();
     navigate('/auth');
   };
+
+  const displayName =
+    profile?.full_name ||
+    user?.user_metadata?.company_name ||
+    user?.email?.split('@')[0] ||
+    'Admin Console';
+  const roleName = profile?.job_title || user?.user_metadata?.job_title || 'QA Engineer';
+  const avatarUrl =
+    profile?.avatar_url ||
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=0D8ABC&color=fff`;
 
   return (
     <header className="h-14 shrink-0 z-40 border-b border-outline-variant/20 bg-surface/80 backdrop-blur-xl flex items-center justify-between px-6">
@@ -75,21 +113,26 @@ function AppTopBar() {
           <span className="material-symbols-outlined text-[18px]">logout</span>
         </button>
         <div className="w-px h-5 bg-outline-variant/30" />
-        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => navigate('/profile')}
+          className="flex items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-surface-container-low"
+          title="Hồ sơ cá nhân"
+        >
           <div className="text-right">
-            <p className="text-xs font-bold font-headline leading-none">Admin Console</p>
+            <p className="text-xs font-bold font-headline leading-none">{displayName}</p>
             <p className="text-[10px] text-on-surface-variant uppercase tracking-widest leading-none mt-0.5">
-              QA Engineer
+              {roleName}
             </p>
           </div>
           <div className="w-8 h-8 rounded-full border border-outline-variant/20 overflow-hidden">
             <img
-              src="https://i.pravatar.cc/150?img=11"
+              src={avatarUrl}
               alt="avatar"
               className="w-full h-full object-cover"
             />
           </div>
-        </div>
+        </button>
       </div>
     </header>
   );
@@ -169,6 +212,8 @@ export const AppShell: React.FC = () => {
   const workflow = useWorkflowState();
   const api = useApiActions();
   const { projects, currentProjectId, setCurrentProject, upsertProject } = useAppStore();
+  const location = useLocation();
+  const isProfileRoute = location.pathname === '/profile';
 
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
     return localStorage.getItem('project-panel-collapsed') === 'true';
@@ -206,23 +251,29 @@ export const AppShell: React.FC = () => {
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0">
           <div className="flex-1 overflow-hidden">
-            {(Object.entries(STEP_COMPONENTS) as [StepId, React.ComponentType][]).map(
-              ([id, Component]) => (
-                <div
-                  key={id}
-                  className={workflow.activeStep === id ? 'flex flex-col h-full' : 'hidden'}
-                >
-                  <Component />
-                </div>
-              ),
+            {isProfileRoute ? (
+              <ProfilePage />
+            ) : (
+              (Object.entries(STEP_COMPONENTS) as [StepId, React.ComponentType][]).map(
+                ([id, Component]) => (
+                  <div
+                    key={id}
+                    className={workflow.activeStep === id ? 'flex flex-col h-full' : 'hidden'}
+                  >
+                    <Component />
+                  </div>
+                ),
+              )
             )}
           </div>
 
-          <WorkflowStepper
-            steps={workflow.steps}
-            activeStep={workflow.activeStep}
-            onStepClick={workflow.setActiveStep}
-          />
+          {!isProfileRoute && (
+            <WorkflowStepper
+              steps={workflow.steps}
+              activeStep={workflow.activeStep}
+              onStepClick={workflow.setActiveStep}
+            />
+          )}
         </main>
       </div>
 
