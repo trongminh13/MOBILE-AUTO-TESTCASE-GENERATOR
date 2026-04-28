@@ -1,0 +1,88 @@
+{
+  "feature_name": "Transaction Management",
+  "flow_order": [
+    "Add Transaction",
+    "Review Summary"
+  ],
+  "scenarios": [
+    {
+      "id": "TC_ADD_001",
+      "name": "Add transaction with valid amount",
+      "priority": "High",
+      "type": "Functional",
+      "preconditions": [
+        "User is on the home screen"
+      ],
+      "steps": [
+        {
+          "id": "1",
+          "action": "Open the add transaction form",
+          "expected_result": "The add transaction form is displayed"
+        },
+        {
+          "id": "2",
+          "action": "Enter a valid amount and select a category",
+          "expected_result": "The form accepts the values"
+        },
+        {
+          "id": "3",
+          "action": "Save the transaction",
+          "expected_result": "The new transaction is saved successfully"
+        }
+      ],
+      "test_data": {
+        "amount": "25000",
+        "category": "Food"
+      },
+      "expected_outcome": "The new transaction appears in the home list and the balance summary is updated.",
+      "flow_name": "Add Transaction",
+      "feature_name": "Transaction Management"
+    },
+    {
+      "id": "TC_ADD_002",
+      "name": "Reject transaction when amount is missing",
+      "priority": "High",
+      "type": "Negative",
+      "preconditions": [
+        "User is on the add transaction form"
+      ],
+      "steps": [
+        {
+          "id": "1",
+          "action": "Leave the amount field empty and tap save",
+          "expected_result": "Validation is triggered for the amount field"
+        }
+      ],
+      "test_data": {},
+      "expected_outcome": "The transaction is not saved and an amount-required error is shown.",
+      "flow_name": "Add Transaction",
+      "feature_name": "Transaction Management"
+    },
+    {
+      "id": "TC_SUM_001",
+      "name": "Display the latest balance summary on home",
+      "priority": "Medium",
+      "type": "Functional",
+      "preconditions": [
+        "The user has existing transactions"
+      ],
+      "steps": [
+        {
+          "id": "1",
+          "action": "Open the app and wait for the home screen to load",
+          "expected_result": "The home screen loads without errors"
+        },
+        {
+          "id": "2",
+          "action": "Review the summary card",
+          "expected_result": "Income, expense, and balance totals are visible"
+        }
+      ],
+      "test_data": {},
+      "expected_outcome": "The summary card reflects the latest totals on the home screen.",
+      "flow_name": "Review Summary",
+      "feature_name": "Transaction Management"
+    }
+  ],
+  "markdown": "# QA Test Scenarios\n\n## TC_ADD_001: Add transaction with valid amount\n**Priority:** High | **Type:** Functional\n\n**Preconditions:**\n- User is on the home screen\n\n**Steps:**\n1. Open the add transaction form -> The add transaction form is displayed\n2. Enter a valid amount and select a category -> The form accepts the values\n3. Save the transaction -> The new transaction is saved successfully\n\n**Expected Outcome:** The new transaction appears in the home list and the balance summary is updated.\n\n---\n\n## TC_ADD_002: Reject transaction when amount is missing\n**Priority:** High | **Type:** Negative\n\n**Preconditions:**\n- User is on the add transaction form\n\n**Steps:**\n1. Leave the amount field empty and tap save -> Validation is triggered for the amount field\n\n**Expected Outcome:** The transaction is not saved and an amount-required error is shown.\n\n---\n\n## TC_SUM_001: Display the latest balance summary on home\n**Priority:** Medium | **Type:** Functional\n\n**Preconditions:**\n- The user has existing transactions\n\n**Steps:**\n1. Open the app and wait for the home screen to load -> The home screen loads without errors\n2. Review the summary card -> Income, expense, and balance totals are visible\n\n**Expected Outcome:** The summary card reflects the latest totals on the home screen.\n\n---\n\n"
+}

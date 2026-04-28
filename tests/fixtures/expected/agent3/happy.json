@@ -1,0 +1,17 @@
+{
+  "yaml_files": [
+    {
+      "filename": "TC_ADD_001.yaml",
+      "content": "name: TC_ADD_001\nframework: appium\nsteps:\n  - action: tap\n    target: add_transaction_button\n  - action: input\n    target: amount_input\n    value: \"25000\"\n  - action: select\n    target: category_dropdown\n    value: Food\n  - action: tap\n    target: save_button\nassert:\n  - action: visible\n    target: transaction_list_item\n"
+    },
+    {
+      "filename": "TC_ADD_002.yaml",
+      "content": "name: TC_ADD_002\nframework: appium\nsteps:\n  - action: tap\n    target: save_button\nassert:\n  - action: visible\n    target: amount_required_error\n"
+    },
+    {
+      "filename": "TC_SUM_001.yaml",
+      "content": "name: TC_SUM_001\nframework: appium\nsteps:\n  - action: wait\n    target: home_screen\n  - action: assert_text\n    target: summary_card\n    value: Balance\nassert:\n  - action: visible\n    target: summary_card\n"
+    }
+  ],
+  "summary": "Successfully generated 3 automation scripts for Transaction Management."
+}
