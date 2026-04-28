@@ -146,7 +146,7 @@ async def call_agent_stream(session_id: str, node_target: str, context: dict) ->
 
 def _extract_markdown_from_completed(data: dict) -> str:
     """Extract markdown text from the completed event data."""
-    return data.get("markdown", "")
+    return data.get("markdown") or data.get("raw_markdown", "")
 
 
 # ── Call agents via sync endpoint (simpler, no streaming) ──────────────
