@@ -1,0 +1,102 @@
+jest.mock('uuid', () => ({
+  v4: jest.fn(() => 'generated-task-id'),
+}));
+
+jest.mock('../../src/models', () => ({
+  Task: {
+    create: jest.fn(),
+    findById: jest.fn(),
+    findByIdWithDocument: jest.fn(),
+    update: jest.fn(),
+  },
+  Document: {
+    findById: jest.fn(),
+  },
+  Testcase: {
+    findByTaskId: jest.fn(),
+  },
+}));
+
+jest.mock('../../src/services/DocumentService', () => ({
+  getContent: jest.fn(),
+}));
+
+jest.mock('../../src/services/AgentService', () => ({
+  runAgent: jest.fn(),
+  resolveUnknowns: jest.fn(),
+}));
+
+const WorkflowService = require('../../src/services/WorkflowService');
+const { Task, Testcase } = require('../../src/models');
+
+
+describe('WorkflowService', () => {
+  beforeEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test('extractFlows creates a pending task and schedules agent 1 execution', async () => {
+    Task.create.mockResolvedValue({
+      id: 'generated-task-id',
+      documentId: 'doc-1',
+      documentIds: ['doc-1'],
+      type: 'extract-flows',
+      status: 'pending',
+    });
+
+    const runner = jest
+      .spyOn(WorkflowService, '_runAgent1Extraction')
+      .mockResolvedValue(undefined);
+
+    const task = await WorkflowService.extractFlows({
+      documentIds: ['doc-1'],
+      promptProfile: 'fixture-profile',
+    });
+
+    expect(Task.create).toHaveBeenCalledWith({
+      id: 'generated-task-id',
+      documentId: 'doc-1',
+      documentIds: ['doc-1'],
+      type: 'extract-flows',
+      status: 'pending',
+      promptProfile: 'fixture-profile',
+    });
+    expect(runner).toHaveBeenCalledWith(task);
+    expect(task.status).toBe('pending');
+  });
+
+  test('getTaskStatus attaches persisted testcases to the task', async () => {
+    Task.findByIdWithDocument.mockResolvedValue({
+      id: 'task-1',
+      status: 'completed',
+      type: 'generate-testcases',
+    });
+    Testcase.findByTaskId.mockResolvedValue([{ id: 'tc-1' }, { id: 'tc-2' }]);
+
+    const task = await WorkflowService.getTaskStatus('task-1');
+
+    expect(task.testcases).toEqual([{ id: 'tc-1' }, { id: 'tc-2' }]);
+  });
+
+  test('generateTestcases rejects non extract-flows source tasks', async () => {
+    Task.findById.mockResolvedValue({
+      id: 'task-source',
+      type: 'generate-automation',
+    });
+
+    await expect(
+      WorkflowService.generateTestcases({ taskId: 'task-source' }),
+    ).rejects.toThrow('Source task must be an extract-flows task');
+  });
+
+  test('generateAutomation rejects non testcase source tasks', async () => {
+    Task.findById.mockResolvedValue({
+      id: 'task-source',
+      type: 'extract-flows',
+    });
+
+    await expect(
+      WorkflowService.generateAutomation({ taskId: 'task-source', framework: 'appium' }),
+    ).rejects.toThrow('Source task must be a generate-testcases task');
+  });
+});
