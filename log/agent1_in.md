@@ -2,7 +2,7 @@
 
 # Expense Tracker PRD
 
-### Mô tả tổng quan dự án
+## Mô tả tổng quan dự án
 
 Ứng dụng Expense Tracker giúp người dùng quản lý thu chi cá nhân một cách đơn giản và trực quan. Người dùng có thể ghi nhận giao dịch (thu nhập/chi tiêu), phân loại theo danh mục, theo dõi bằng biểu đồ và lọc dữ liệu theo thời gian để hiểu rõ tình hình tài chính.
 
