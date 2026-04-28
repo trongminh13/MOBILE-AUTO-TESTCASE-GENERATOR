@@ -27,7 +27,7 @@ const STEP_DEFS: Omit<WorkflowStep, 'status' | 'meta'>[] = [
 ];
 
 // Derive step statuses + meta từ store state — single source of truth
-function deriveSteps(
+export function deriveSteps(
   documents: { project_id: string; status: string }[],
   currentProjectId: string | null,
   sseActive: boolean,

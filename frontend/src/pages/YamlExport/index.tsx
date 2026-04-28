@@ -64,7 +64,7 @@ const TYPE_COLOR: Record<string, string> = {
 // Helpers
 // =============================================================================
 
-function getScenarioData(tc: TestcaseItem): ScenarioData {
+export function getScenarioData(tc: TestcaseItem): ScenarioData {
   const d = (tc.scenarioData ?? {}) as Record<string, unknown>;
   return {
     id: String(d.id ?? tc.id),
@@ -76,7 +76,7 @@ function getScenarioData(tc: TestcaseItem): ScenarioData {
   };
 }
 
-function buildGroupedTree(
+export function buildGroupedTree(
   agent2Testcases: TestcaseItem[],
   yamlFiles: TestcaseItem[],
 ): FeatureGroup[] {
@@ -112,12 +112,12 @@ function buildGroupedTree(
   });
 }
 
-function formatSize(content: string): string {
+export function formatSize(content: string): string {
   const bytes = new Blob([content]).size;
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 }
 
-function getFilename(tc: TestcaseItem): string {
+export function getFilename(tc: TestcaseItem): string {
   return tc.yamlFilename || `${tc.featureName}.yaml`;
 }
 

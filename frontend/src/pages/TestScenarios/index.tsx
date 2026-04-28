@@ -78,7 +78,7 @@ interface SourceTaskOption {
 // Helpers
 // =============================================================================
 
-function getScenarioData(tc: TestcaseItem): ScenarioData | null {
+export function getScenarioData(tc: TestcaseItem): ScenarioData | null {
   if (!tc.scenarioData) return null;
   const d = tc.scenarioData as Record<string, unknown>;
   return {
@@ -95,7 +95,7 @@ function getScenarioData(tc: TestcaseItem): ScenarioData | null {
   };
 }
 
-function classifyType(type: string): 'happy' | 'negative' | 'edge' | 'other' {
+export function classifyType(type: string): 'happy' | 'negative' | 'edge' | 'other' {
   const t = type.toLowerCase();
   if (t === 'happy' || t === 'functional') return 'happy';
   if (t === 'negative' || t === 'error') return 'negative';
@@ -103,20 +103,20 @@ function classifyType(type: string): 'happy' | 'negative' | 'edge' | 'other' {
   return 'other';
 }
 
-function matchesTypeFilter(type: string, filter: TypeFilter): boolean {
+export function matchesTypeFilter(type: string, filter: TypeFilter): boolean {
   if (filter === 'all') return true;
   return classifyType(type) === filter;
 }
 
-function toFlowKey(flow: FlowSection): string {
+export function toFlowKey(flow: FlowSection): string {
   return `${flow.featureName}|${flow.flowName}|${flow.stepCount ?? 0}`;
 }
 
-function buildInputSignature(flowKeys: string[]): string {
+export function buildInputSignature(flowKeys: string[]): string {
   return flowKeys.slice().sort().join('||');
 }
 
-function computeInputDiff(
+export function computeInputDiff(
   current: InputManifest | null,
   previousSignature: string | null,
   previousFlowKeys: string[],
@@ -133,13 +133,13 @@ function computeInputDiff(
   return { status: 'changed', added, removed };
 }
 
-function formatDiffKey(key: string): string {
+export function formatDiffKey(key: string): string {
   const [featureName, flowName] = key.split('|');
   return `${featureName} > ${flowName}`;
 }
 
 /** Build Feature → Flow tree from testcases */
-function buildTree(testcases: TestcaseItem[]): FeatureGroup[] {
+export function buildTree(testcases: TestcaseItem[]): FeatureGroup[] {
   // feature → flow → scenarios[]
   const map = new Map<string, Map<string, TestcaseItem[]>>();
 
