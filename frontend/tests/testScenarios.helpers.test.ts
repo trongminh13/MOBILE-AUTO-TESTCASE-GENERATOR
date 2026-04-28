@@ -7,7 +7,7 @@ import {
   computeInputDiff,
   matchesTypeFilter,
   toFlowKey,
-} from '@/pages/TestScenarios';
+} from '@/lib/testScenarioHelpers';
 
 
 describe('TestScenarios helpers', () => {

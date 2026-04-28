@@ -23,12 +23,26 @@ const createApp = () => {
 
 describe('workflow routes', () => {
   test('POST /extract-flows returns 400 when document_ids is missing', async () => {
-    const response = await request(createApp()).post('/workflows/extract-flows').send({});
+    const response = await request(createApp())
+      .post('/workflows/extract-flows')
+      .send({ project_id: 'project-1' });
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
       status: 'error',
       message: 'document_ids array is required',
+    });
+  });
+
+  test('POST /extract-flows returns 400 when project_id is missing', async () => {
+    const response = await request(createApp())
+      .post('/workflows/extract-flows')
+      .send({ document_ids: ['doc-1'] });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      status: 'error',
+      message: 'project_id is required',
     });
   });
 
@@ -41,7 +55,7 @@ describe('workflow routes', () => {
 
     const extract = await request(app)
       .post('/workflows/extract-flows')
-      .send({ document_ids: ['doc-1', 'doc-2'] });
+      .send({ project_id: 'project-1', document_ids: ['doc-1', 'doc-2'] });
     const testcases = await request(app)
       .post('/workflows/generate-testcases')
       .send({ task_id: 'task-source' });

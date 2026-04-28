@@ -43,9 +43,10 @@ Vào **Settings → API** trong project dashboard:
 | Biến env               | Lấy ở đâu                                          |
 | ---------------------- | -------------------------------------------------- |
 | `SUPABASE_URL`         | **Project URL** (dạng `https://xxxxx.supabase.co`) |
-| `SUPABASE_SERVICE_KEY` | **Secret key** (hoặc `service_role` ở Legacy tab)  |
+| `SUPABASE_PUBLISHABLE_KEY` | **Publishable key** (`sb_publishable_...`) |
+| `SUPABASE_SECRET_KEY` | **Secret key** (`sb_secret_...`)  |
 
-> ⚠️ Backend dùng **service_role / Secret key** — key có quyền bypass RLS. **Không bao giờ expose ra frontend.**
+> ⚠️ Backend dùng **Secret key** cho DB/storage server-side — key có quyền bypass RLS. **Không bao giờ expose ra frontend.**
 
 ### 1.3. Tạo bảng SQL
 
@@ -132,7 +133,8 @@ NODE_ENV=development
 
 # Supabase (bắt buộc)
 SUPABASE_URL=https://<project-ref>.supabase.co
-SUPABASE_SERVICE_KEY=<your-secret-key>
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_<your-publishable-key>
+SUPABASE_SECRET_KEY=sb_secret_<your-secret-key>
 SUPABASE_STORAGE_BUCKET=documents
 
 # AI Agents
@@ -287,7 +289,7 @@ agents/
 
 ### Backend không kết nối được Supabase
 
-- Kiểm tra `SUPABASE_URL` và `SUPABASE_SERVICE_KEY` trong `.env`
+- Kiểm tra `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` và `SUPABASE_SECRET_KEY` trong `.env`
 - Đảm bảo đã chạy SQL tạo bảng
 - Kiểm tra firewall không chặn kết nối tới `supabase.co`
 

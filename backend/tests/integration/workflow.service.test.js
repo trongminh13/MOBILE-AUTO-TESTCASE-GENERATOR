@@ -38,8 +38,7 @@ describe('WorkflowService', () => {
   test('extractFlows creates a pending task and schedules agent 1 execution', async () => {
     Task.create.mockResolvedValue({
       id: 'generated-task-id',
-      documentId: 'doc-1',
-      documentIds: ['doc-1'],
+      projectId: 'project-1',
       type: 'extract-flows',
       status: 'pending',
     });
@@ -49,19 +48,19 @@ describe('WorkflowService', () => {
       .mockResolvedValue(undefined);
 
     const task = await WorkflowService.extractFlows({
+      projectId: 'project-1',
       documentIds: ['doc-1'],
       promptProfile: 'fixture-profile',
     });
 
     expect(Task.create).toHaveBeenCalledWith({
       id: 'generated-task-id',
-      documentId: 'doc-1',
-      documentIds: ['doc-1'],
+      projectId: 'project-1',
       type: 'extract-flows',
       status: 'pending',
       promptProfile: 'fixture-profile',
     });
-    expect(runner).toHaveBeenCalledWith(task);
+    expect(runner).toHaveBeenCalledWith(task, ['doc-1'], '');
     expect(task.status).toBe('pending');
   });
 
@@ -76,6 +75,17 @@ describe('WorkflowService', () => {
     const task = await WorkflowService.getTaskStatus('task-1');
 
     expect(task.testcases).toEqual([{ id: 'tc-1' }, { id: 'tc-2' }]);
+  });
+
+  test('getTaskPartialTestcases returns only rows after the provided offset', async () => {
+    Testcase.findByTaskId.mockResolvedValue([{ id: 'tc-1' }, { id: 'tc-2' }, { id: 'tc-3' }]);
+
+    const result = await WorkflowService.getTaskPartialTestcases('task-1', 1);
+
+    expect(result).toEqual({
+      testcases: [{ id: 'tc-2' }, { id: 'tc-3' }],
+      nextOffset: 3,
+    });
   });
 
   test('generateTestcases rejects non extract-flows source tasks', async () => {

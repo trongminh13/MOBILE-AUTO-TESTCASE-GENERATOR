@@ -166,6 +166,14 @@ class WorkflowService {
     return task;
   }
 
+  async getTaskPartialTestcases(taskId, offset = 0) {
+    const allTestcases = await Testcase.findByTaskId(taskId);
+    return {
+      testcases: allTestcases.slice(offset),
+      nextOffset: allTestcases.length,
+    };
+  }
+
   /**
    * Delete a task and all associated testcases
    * @param {string} taskId

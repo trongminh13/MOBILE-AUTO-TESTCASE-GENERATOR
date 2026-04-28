@@ -1,6 +1,4 @@
 const WorkflowService = require('../services/WorkflowService');
-const AgentService = require('../services/AgentService');
-const { Testcase } = require('../models');
 
 class WorkflowController {
   /**
@@ -70,10 +68,10 @@ class WorkflowController {
       // Helper: check for new testcases in DB and emit 'partial' events
       const flushPartialTestcases = async () => {
         try {
-          const allTestcases = await Testcase.findByTaskId(task_id);
-          if (allTestcases.length > sentTestcaseCount) {
-            sendEvent('partial', { testcases: allTestcases.slice(sentTestcaseCount) });
-            sentTestcaseCount = allTestcases.length;
+          const result = await WorkflowService.getTaskPartialTestcases(task_id, sentTestcaseCount);
+          if (result.testcases.length > 0) {
+            sendEvent('partial', { testcases: result.testcases });
+            sentTestcaseCount = result.nextOffset;
           }
         } catch (_) { /* ignore, will retry next cycle */ }
       };

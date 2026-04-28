@@ -5,8 +5,8 @@ import { useTheme } from '@/theme';
 import { ProjectPanel } from './ProjectPanel';
 import { WorkflowStepper } from './WorkflowStepper';
 import { useWorkflowState, type StepId } from '@/hooks/useWorkflowState';
+import { useApiActions } from '@/hooks/useApiActions';
 import { useAppStore } from '@/store';
-import * as api from '@/services/api';
 import { DocumentManagement } from '@/pages/DocumentManagement';
 import { FlowAnalysis } from '@/pages/FlowAnalysis';
 import { TestScenarios } from '@/pages/TestScenarios';
@@ -167,6 +167,7 @@ const STEP_COMPONENTS: Record<StepId, React.ComponentType> = {
 // ---------------------------------------------------------------------------
 export const AppShell: React.FC = () => {
   const workflow = useWorkflowState();
+  const api = useApiActions();
   const { projects, currentProjectId, setCurrentProject, upsertProject } = useAppStore();
 
   const [panelCollapsed, setPanelCollapsed] = useState(() => {

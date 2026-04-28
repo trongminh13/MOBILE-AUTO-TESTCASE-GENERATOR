@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { buildGroupedTree, formatSize, getFilename } from '@/pages/YamlExport';
+import { buildGroupedTree, formatSize, getFilename } from '@/lib/yamlExportHelpers';
 
 
 describe('YamlExport helpers', () => {

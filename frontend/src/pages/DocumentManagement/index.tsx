@@ -8,8 +8,8 @@ import {
 } from 'react-arborist';
 import { createPortal } from 'react-dom';
 import { renderAsync } from 'docx-preview';
+import { useApiActions } from '@/hooks/useApiActions';
 import { useAppStore } from '@/store';
-import * as api from '@/services/api';
 import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
 import type { DocPreviewCacheItem } from '@/store/useAppStore';
 
@@ -387,6 +387,7 @@ function NameInputModal({
 }
 
 export const DocumentManagement: React.FC = () => {
+  const api = useApiActions();
   const {
     documents,
     projects,

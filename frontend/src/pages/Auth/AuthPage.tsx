@@ -1,12 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  getOAuthUrl,
-  requestPasswordReset,
-  signInWithEmail,
-  signUpWithEmail,
-  updatePassword,
-} from '@/services/api';
+import { useAuthActions } from '@/hooks/useAuthActions';
 import { PASSWORD_RECOVERY_FLOW_KEY, useAuthStore } from '@/store/useAuthStore';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
@@ -108,6 +102,7 @@ const getFriendlyAuthError = (err: any, fallback: string) => {
 
 export function AuthPage() {
   const navigate = useNavigate();
+  const authActions = useAuthActions();
   const { session, setSession, signOut } = useAuthStore();
 
   const [mode, setMode] = useState<AuthMode>('signin');
@@ -200,7 +195,7 @@ export function AuthPage() {
 
     try {
       if (mode === 'signup') {
-        const result = await signUpWithEmail({
+        const result = await authActions.signUpWithEmail({
           email,
           password,
           company_name: companyName || undefined,
@@ -215,7 +210,7 @@ export function AuthPage() {
           setMode('success');
         }
       } else {
-        const result = await signInWithEmail({ email, password });
+        const result = await authActions.signInWithEmail({ email, password });
         if (!result.session) throw new Error('No active session returned');
         setSession(result.session);
         navigate('/');
@@ -231,7 +226,7 @@ export function AuthPage() {
     try {
       setLoading(true);
       setError(null);
-      const { url } = await getOAuthUrl({
+      const { url } = await authActions.getOAuthUrl({
         provider,
         redirect_to: `${window.location.origin}/auth`,
       });
@@ -250,7 +245,7 @@ export function AuthPage() {
     setNotice(null);
 
     try {
-      await requestPasswordReset({
+      await authActions.requestPasswordReset({
         email,
         redirect_to: `${window.location.origin}/auth`,
       });
@@ -280,7 +275,7 @@ export function AuthPage() {
     }
 
     try {
-      await updatePassword({ password: newPassword });
+      await authActions.updatePassword({ password: newPassword });
       await signOut();
       sessionStorage.removeItem(PASSWORD_RECOVERY_FLOW_KEY);
       setMode('signin');

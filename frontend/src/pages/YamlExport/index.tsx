@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import * as api from '@/services/api';
+import { useApiActions } from '@/hooks/useApiActions';
 import type { TestcaseItem } from '@/services/api';
 import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -140,6 +140,7 @@ function YamlLine({ line }: { line: string }) {
 // =============================================================================
 
 export const YamlExport: React.FC = () => {
+  const api = useApiActions();
   const {
     currentProjectId,
     restoreAgent2Session,

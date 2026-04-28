@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as api from '@/services/api';
+import { useApiActions } from '@/hooks/useApiActions';
 import type { TestcaseItem } from '@/services/api';
 import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -383,6 +383,7 @@ const ScenarioRow: React.FC<{ tc: TestcaseItem; idx: number; isLast: boolean; is
 // =============================================================================
 
 export const TestScenarios: React.FC = () => {
+  const api = useApiActions();
   const {
     currentProjectId,
     notifyAgent2Started,

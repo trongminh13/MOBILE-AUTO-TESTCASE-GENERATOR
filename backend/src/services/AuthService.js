@@ -3,12 +3,18 @@ const { ApiError } = require('../middleware/errorHandler');
 const {
   SUPABASE_AUTH_REDIRECT_URL,
   SUPABASE_URL,
-  SUPABASE_ANON_KEY,
+  SUPABASE_PUBLISHABLE_KEY,
 } = require('../config/environment');
 
 // Dedicated client for all user-facing auth operations (signup, signin, token validation).
-// Never used for DB/storage — keeps the service_role singleton in database.js uncontaminated.
-const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Never used for DB/storage — server-side data access uses the secret-key client in database.js.
+if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+  throw new Error(
+    '[Supabase] SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be set in environment variables.'
+  );
+}
+
+const authClient = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 class AuthService {
   async signUp(payload) {
@@ -126,7 +132,7 @@ class AuthService {
       throw new ApiError(400, 'Password must be at least 8 characters');
     }
 
-    const supabaseWithToken = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
+    const supabaseWithToken = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
       global: {
         headers: {
           Authorization: `Bearer ${accessToken}`,

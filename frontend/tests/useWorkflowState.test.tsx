@@ -51,7 +51,6 @@ describe('useWorkflowState', () => {
             file_size: 100,
             status: 'processed',
             created_at: '2026-01-01',
-            updated_at: '2026-01-01',
           },
         ],
         agent1Result: {
@@ -89,7 +88,6 @@ describe('useWorkflowState', () => {
             file_size: 100,
             status: 'processed',
             created_at: '2026-01-01',
-            updated_at: '2026-01-01',
           },
         ],
       });

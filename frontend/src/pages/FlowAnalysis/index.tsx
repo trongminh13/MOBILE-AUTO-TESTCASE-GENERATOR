@@ -3,8 +3,8 @@ import { Tree, type NodeRendererProps } from 'react-arborist';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
+import { useApiActions } from '@/hooks/useApiActions';
 import { useAppStore } from '@/store';
-import * as api from '@/services/api';
 import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
 
 // =============================================================================
@@ -209,6 +209,7 @@ function FlowDocTreeNode({
 // =============================================================================
 
 export const FlowAnalysis: React.FC = () => {
+  const api = useApiActions();
   const {
     documents,
     projects,

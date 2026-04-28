@@ -1,16 +1,10 @@
 jest.mock('../../src/services/WorkflowService', () => ({
   getTaskStatus: jest.fn(),
-}));
-
-jest.mock('../../src/models', () => ({
-  Testcase: {
-    findByTaskId: jest.fn(),
-  },
+  getTaskPartialTestcases: jest.fn(),
 }));
 
 const WorkflowController = require('../../src/controllers/WorkflowController');
 const WorkflowService = require('../../src/services/WorkflowService');
-const { Testcase } = require('../../src/models');
 
 
 const createReq = () => {
@@ -55,9 +49,9 @@ describe('WorkflowController.streamStatus', () => {
         status: 'completed',
         result: { scenarios: [{ id: 'TC_1' }] },
       });
-    Testcase.findByTaskId
-      .mockResolvedValueOnce([{ id: 'tc-1' }])
-      .mockResolvedValueOnce([{ id: 'tc-1' }, { id: 'tc-2' }]);
+    WorkflowService.getTaskPartialTestcases
+      .mockResolvedValueOnce({ testcases: [{ id: 'tc-1' }], nextOffset: 1 })
+      .mockResolvedValueOnce({ testcases: [{ id: 'tc-2' }], nextOffset: 2 });
 
     const req = createReq();
     const res = createRes();

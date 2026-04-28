@@ -29,7 +29,7 @@ describe('useAppStore', () => {
 
     vi.mocked(api.subscribeTaskSSE).mockImplementation((_taskId, nextHandlers) => {
       handlers = nextHandlers;
-      return { abort } as AbortController;
+      return { abort } as unknown as AbortController;
     });
 
     const { useAppStore } = await import('@/store/useAppStore');
@@ -52,7 +52,7 @@ describe('useAppStore', () => {
     const api = await import('@/services/api');
     const abort = vi.fn();
 
-    vi.mocked(api.subscribeTaskSSE).mockReturnValue({ abort } as AbortController);
+    vi.mocked(api.subscribeTaskSSE).mockReturnValue({ abort } as unknown as AbortController);
 
     const { useAppStore } = await import('@/store/useAppStore');
 

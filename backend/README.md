@@ -60,7 +60,8 @@ NODE_ENV=development
 
 # Supabase (bắt buộc)
 SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_KEY=your-supabase-service-role-key
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_your-project-publishable-key
+SUPABASE_SECRET_KEY=sb_secret_your-project-secret-key
 SUPABASE_STORAGE_BUCKET=documents
 SUPABASE_AUTH_REDIRECT_URL=http://localhost:5173/auth
 
@@ -74,7 +75,7 @@ FRONTEND_URL=http://localhost:5173
 MAX_FILE_SIZE=10485760
 ```
 
-> **Lưu ý:** `SUPABASE_SERVICE_KEY` phải là **service role key** (không phải anon key) để bypass RLS policies cho backend.
+> **Lưu ý:** `SUPABASE_SECRET_KEY` là secret key server-side và có quyền bypass RLS policies.
 
 ## Supabase Setup
 
@@ -144,7 +145,8 @@ Repo đã có `render.yaml` ở thư mục root để khai báo backend service 
 Các biến môi trường bắt buộc trên Render:
 
 - `SUPABASE_URL`
-- `SUPABASE_SERVICE_KEY`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SECRET_KEY`
 - `AGENTS_BASE_URL`
 - `FRONTEND_URL` (URL frontend Vercel, ví dụ `https://your-app.vercel.app`)
 - `SUPABASE_AUTH_REDIRECT_URL` (ví dụ `https://your-app.vercel.app/auth`)
