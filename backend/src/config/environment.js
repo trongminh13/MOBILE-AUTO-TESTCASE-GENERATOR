@@ -17,6 +17,7 @@ const config = {
   SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
   SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
   SUPABASE_STORAGE_BUCKET: process.env.SUPABASE_STORAGE_BUCKET || 'documents',
+  SUPABASE_AVATAR_BUCKET: process.env.SUPABASE_AVATAR_BUCKET || 'avatars',
   SUPABASE_AUTH_REDIRECT_URL:
     normalizeBaseUrl(process.env.SUPABASE_AUTH_REDIRECT_URL, defaultAuthRedirectUrl),
 

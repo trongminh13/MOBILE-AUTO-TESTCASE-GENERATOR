@@ -6,6 +6,7 @@ const folderRoutes = require('./folders');
 const treeRoutes = require('./tree');
 const workflowRoutes = require('./workflows');
 const sessionRoutes = require('./sessions');
+const profileRoutes = require('./profile');
 const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
@@ -19,5 +20,6 @@ router.use('/folders', authMiddleware, folderRoutes);
 router.use('/tree', authMiddleware, treeRoutes);
 router.use('/workflows', authMiddleware, workflowRoutes);
 router.use('/sessions', authMiddleware, sessionRoutes);
+router.use('/profile', authMiddleware, profileRoutes);
 
 module.exports = router;
