@@ -92,10 +92,10 @@ class TaskModel {
       .from('tasks')
       .select('*')
       .eq('project_id', projectId)
-      .eq('type', type)
       .order('created_at', { ascending: false })
       .limit(1);
 
+    if (type) query = query.eq('type', type);
     if (status) query = query.eq('status', status);
 
     const { data, error } = await query;

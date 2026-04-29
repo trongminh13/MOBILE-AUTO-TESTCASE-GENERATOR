@@ -7,6 +7,7 @@ class ProjectModel {
       .insert([{
         id: data.id,
         name: data.name,
+        created_by: data.createdBy || null,
       }])
       .select()
       .single();
@@ -33,6 +34,18 @@ class ProjectModel {
     const { data, error } = await supabase
       .from('projects')
       .select('*')
+      .order('created_at', { ascending: true });
+
+    if (error) throw error;
+    return (data || []).map(this._map);
+  }
+
+  static async listByIds(ids) {
+    if (!ids || ids.length === 0) return [];
+    const { data, error } = await supabase
+      .from('projects')
+      .select('*')
+      .in('id', ids)
       .order('created_at', { ascending: true });
 
     if (error) throw error;
@@ -68,6 +81,7 @@ class ProjectModel {
     return {
       id: row.id,
       name: row.name,
+      createdBy: row.created_by,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };

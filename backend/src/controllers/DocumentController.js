@@ -16,7 +16,7 @@ class DocumentController {
 
       const projectId = req.body.project_id;
       const folderId = req.body.folder_id || null;
-      const document = await DocumentService.uploadFile(req.file, projectId, folderId);
+      const document = await DocumentService.uploadFile(req.file, projectId, folderId, req.user);
 
       return res.status(201).json({
         status: 'success',
@@ -40,7 +40,7 @@ class DocumentController {
   async getById(req, res, next) {
     try {
       const { id } = req.params;
-      const document = await DocumentService.getDocumentById(id);
+      const document = await DocumentService.getDocumentById(id, req.user);
 
       if (!document) {
         return res.status(404).json({
@@ -79,6 +79,7 @@ class DocumentController {
         limit: parseInt(limit, 10) || 50,
         offset: parseInt(offset, 10) || 0,
         projectId: projectId || undefined,
+        user: req.user,
       });
 
       return res.json({
@@ -107,8 +108,8 @@ class DocumentController {
   async getPreviewUrl(req, res, next) {
     try {
       const { id } = req.params;
-      const { url } = await DocumentService.getSignedUrl(id, 3600);
-      const document = await DocumentService.getDocumentById(id);
+      const { url } = await DocumentService.getSignedUrl(id, 3600, req.user);
+      const document = await DocumentService.getDocumentById(id, req.user);
 
       return res.json({
         status: 'success',
@@ -130,7 +131,7 @@ class DocumentController {
   async getContent(req, res, next) {
     try {
       const { id } = req.params;
-      const document = await DocumentService.getDocumentById(id);
+      const document = await DocumentService.getDocumentById(id, req.user);
       if (!document) {
         return res.status(404).json({
           status: 'error',
@@ -138,7 +139,7 @@ class DocumentController {
         });
       }
 
-      const content = await DocumentService.getContent(id);
+      const content = await DocumentService.getContent(id, req.user);
       return res.json({
         status: 'success',
         data: {
@@ -159,7 +160,7 @@ class DocumentController {
   async delete(req, res, next) {
     try {
       const { id } = req.params;
-      await DocumentService.deleteDocument(id);
+      await DocumentService.deleteDocument(id, req.user);
 
       return res.json({
         status: 'success',
@@ -178,7 +179,7 @@ class DocumentController {
     try {
       const { id } = req.params;
       const { file_name: fileName } = req.body;
-      const doc = await DocumentService.renameDocument(id, fileName);
+      const doc = await DocumentService.renameDocument(id, fileName, req.user);
       return res.json({
         status: 'success',
         data: {
@@ -208,6 +209,7 @@ class DocumentController {
       const doc = await DocumentService.moveDocument(id, {
         projectId,
         folderId: folderId || null,
+        user: req.user,
       });
       return res.json({
         status: 'success',

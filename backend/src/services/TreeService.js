@@ -1,15 +1,26 @@
 const { Project, Folder, Document } = require('../models');
+const MembershipService = require('./MembershipService');
 
 class TreeService {
-  async getTree() {
-    const projects = await Project.list();
-    const folders = await Folder.listAll();
-    const docs = await Document.list({ limit: 5000, offset: 0 });
+  async getTree(user) {
+    const projectIds = await MembershipService.listAccessibleProjectIds(user.id);
+    if (projectIds.length === 0) {
+      return { projects: [], folders: [], documents: [] };
+    }
+
+    const projects = await Project.listByIds(projectIds);
+    const folders = (await Promise.all(projectIds.map((projectId) => Folder.listByProjectId(projectId)))).flat();
+    const docResults = await Promise.all(
+      projectIds.map((projectId) => Document.list({ projectId, limit: 5000, offset: 0 })),
+    );
 
     return {
-      projects,
+      projects: await Promise.all(projects.map(async (project) => ({
+        ...project,
+        role: await MembershipService.getUserProjectRole(user.id, project.id),
+      }))),
       folders,
-      documents: docs.rows,
+      documents: docResults.flatMap((result) => result.rows),
     };
   }
 }

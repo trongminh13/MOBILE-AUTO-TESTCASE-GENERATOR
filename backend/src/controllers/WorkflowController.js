@@ -21,6 +21,7 @@ class WorkflowController {
         documentIds: document_ids,
         promptProfile: prompt_profile,
         feedbackPrompt: feedback_prompt || '',
+        user: req.user,
       });
 
       return res.status(202).json({
@@ -68,7 +69,7 @@ class WorkflowController {
       // Helper: check for new testcases in DB and emit 'partial' events
       const flushPartialTestcases = async () => {
         try {
-          const result = await WorkflowService.getTaskPartialTestcases(task_id, sentTestcaseCount);
+          const result = await WorkflowService.getTaskPartialTestcases(task_id, sentTestcaseCount, req.user);
           if (result.testcases.length > 0) {
             sendEvent('partial', { testcases: result.testcases });
             sentTestcaseCount = result.nextOffset;
@@ -79,7 +80,7 @@ class WorkflowController {
       // Poll task status and stream updates
       const pollInterval = setInterval(async () => {
         try {
-          const task = await WorkflowService.getTaskStatus(task_id);
+          const task = await WorkflowService.getTaskStatus(task_id, req.user);
 
           const stopAll = () => {
             clearInterval(pollInterval);
@@ -152,6 +153,7 @@ class WorkflowController {
       const task = await WorkflowService.resolveUnknowns({
         taskId: task_id,
         resolutions,
+        user: req.user,
       });
 
       return res.json({
@@ -184,7 +186,11 @@ class WorkflowController {
         });
       }
 
-      const task = await WorkflowService.generateTestcases({ taskId: task_id, feedbackPrompt: feedback_prompt || '' });
+      const task = await WorkflowService.generateTestcases({
+        taskId: task_id,
+        feedbackPrompt: feedback_prompt || '',
+        user: req.user,
+      });
 
       return res.status(202).json({
         task_id: task.id,
@@ -210,7 +216,12 @@ class WorkflowController {
         });
       }
 
-      const task = await WorkflowService.generateAutomation({ taskId: task_id, framework, feedbackPrompt: feedback_prompt || '' });
+      const task = await WorkflowService.generateAutomation({
+        taskId: task_id,
+        framework,
+        feedbackPrompt: feedback_prompt || '',
+        user: req.user,
+      });
 
       // For automation, we can wait for completion or return task ID
       // In a real implementation, this would also use SSE
@@ -230,7 +241,7 @@ class WorkflowController {
   async getTaskStatus(req, res, next) {
     try {
       const { task_id } = req.params;
-      const task = await WorkflowService.getTaskStatus(task_id);
+      const task = await WorkflowService.getTaskStatus(task_id, req.user);
 
       if (!task) {
         return res.status(404).json({
@@ -270,6 +281,7 @@ class WorkflowController {
         status: status || undefined,
         projectId: project_id || undefined,
         limit: parsedLimit,
+        user: req.user,
       });
 
       return res.json({
@@ -304,7 +316,7 @@ class WorkflowController {
         });
       }
 
-      const task = await WorkflowService.getLatestCompletedTask(documentId);
+      const task = await WorkflowService.getLatestCompletedTask(documentId, req.query?.type, req.user);
 
       if (!task) {
         return res.json({
@@ -337,7 +349,7 @@ class WorkflowController {
   async deleteTask(req, res, next) {
     try {
       const { task_id } = req.params;
-      await WorkflowService.deleteTask(task_id);
+      await WorkflowService.deleteTask(task_id, req.user);
       return res.json({ status: 'success' });
     } catch (error) {
       if (error.message === 'Task not found') {

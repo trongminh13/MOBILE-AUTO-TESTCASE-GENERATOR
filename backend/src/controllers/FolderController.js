@@ -4,7 +4,7 @@ class FolderController {
   async list(req, res, next) {
     try {
       const { project_id: projectId } = req.query;
-      const rows = await FolderService.listFolders(projectId);
+      const rows = await FolderService.listFolders(projectId, req.user);
       return res.json({
         status: 'success',
         data: rows.map((f) => ({
@@ -28,6 +28,7 @@ class FolderController {
         projectId: req.body?.project_id,
         parentId: req.body?.parent_id || null,
         name: req.body?.name,
+        user: req.user,
       });
       return res.status(201).json({
         status: 'success',
@@ -50,7 +51,7 @@ class FolderController {
     try {
       const { id } = req.params;
       const { name } = req.body;
-      const folder = await FolderService.renameFolder(id, name);
+      const folder = await FolderService.renameFolder(id, name, req.user);
       return res.json({
         status: 'success',
         data: {
@@ -75,6 +76,7 @@ class FolderController {
         parentId: req.body?.parent_id || null,
         projectId: req.body?.project_id || undefined,
         sortOrder: req.body?.sort_order,
+        user: req.user,
       });
       return res.json({
         status: 'success',
@@ -96,7 +98,7 @@ class FolderController {
   async delete(req, res, next) {
     try {
       const { id } = req.params;
-      await FolderService.deleteFolder(id);
+      await FolderService.deleteFolder(id, req.user);
       return res.json({
         status: 'success',
         message: 'Folder deleted successfully',
