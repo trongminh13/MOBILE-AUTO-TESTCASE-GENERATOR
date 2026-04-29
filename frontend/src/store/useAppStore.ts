@@ -324,7 +324,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     // Xóa session state phía backend (fire-and-forget)
-    api.deleteSessionState('flow_analysis').catch(() => {});
+    api.deleteSessionState('flow_analysis', current).catch(() => {});
 
     if (id) localStorage.setItem('currentProjectId', id);
     else localStorage.removeItem('currentProjectId');
@@ -600,7 +600,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   restoreAllSessions: async () => {
     const projectId = get().currentProjectId ?? '';
     try {
-      const s1 = await api.getSessionState('flow_analysis');
+      const s1 = await api.getSessionState('flow_analysis', projectId);
       if (s1?.taskId) {
         const t1 = await api.getTaskStatus(s1.taskId);
         if (t1?.status === 'completed' && t1.result) {
@@ -614,7 +614,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch { /* no session */ }
 
     try {
-      const s2 = await api.getSessionState('test_scenarios');
+      const s2 = await api.getSessionState('test_scenarios', projectId);
       if (s2?.taskId) {
         const t2 = await api.getTaskStatus(s2.taskId);
         if (t2?.status === 'completed') get().restoreAgent2Session(s2.taskId, projectId);
@@ -622,7 +622,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch { /* no session */ }
 
     try {
-      const s3 = await api.getSessionState('yaml_export');
+      const s3 = await api.getSessionState('yaml_export', projectId);
       if (s3?.taskId) {
         const t3 = await api.getTaskStatus(s3.taskId);
         if (t3?.status === 'completed') get().restoreAgent3Session(s3.taskId, projectId);

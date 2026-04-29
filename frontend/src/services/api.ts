@@ -47,8 +47,34 @@ export interface DocumentItem {
 export interface ProjectItem {
   project_id: string;
   name: string;
+  role?: ProjectRole;
   created_at: string;
   updated_at: string;
+}
+
+export type ProjectRole = 'owner' | 'admin' | 'editor' | 'viewer';
+
+export interface ProjectMemberItem {
+  project_id: string;
+  user_id: string;
+  role: ProjectRole;
+  invited_by: string | null;
+  joined_at: string;
+  created_at: string;
+  email: string | null;
+  full_name: string | null;
+}
+
+export interface ProjectInvitationItem {
+  invitation_id: string;
+  project_id: string;
+  project_name: string | null;
+  email: string;
+  role: Exclude<ProjectRole, 'owner'>;
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  invited_by: string;
+  expires_at: string;
+  created_at: string;
 }
 
 export interface FolderItem {
@@ -514,6 +540,75 @@ export async function deleteProject(projectId: string): Promise<void> {
   await api.delete(`/projects/${projectId}`);
 }
 
+export async function listProjectMembers(projectId: string): Promise<ProjectMemberItem[]> {
+  const { data } = await api.get<{ status: string; data: ProjectMemberItem[] }>(
+    `/projects/${projectId}/members`,
+  );
+  return data.data;
+}
+
+export async function inviteProjectMember(
+  projectId: string,
+  payload: { email: string; role: Exclude<ProjectRole, 'owner'> },
+): Promise<ProjectInvitationItem> {
+  const { data } = await api.post<{ status: string; data: ProjectInvitationItem }>(
+    `/projects/${projectId}/invitations`,
+    payload,
+  );
+  return data.data;
+}
+
+export async function listProjectInvitations(projectId: string): Promise<ProjectInvitationItem[]> {
+  const { data } = await api.get<{ status: string; data: ProjectInvitationItem[] }>(
+    `/projects/${projectId}/invitations`,
+  );
+  return data.data;
+}
+
+export async function updateProjectMemberRole(
+  projectId: string,
+  userId: string,
+  role: ProjectRole,
+): Promise<ProjectMemberItem> {
+  const { data } = await api.patch<{ status: string; data: ProjectMemberItem }>(
+    `/projects/${projectId}/members/${userId}`,
+    { role },
+  );
+  return data.data;
+}
+
+export async function removeProjectMember(projectId: string, userId: string): Promise<void> {
+  await api.delete(`/projects/${projectId}/members/${userId}`);
+}
+
+export async function revokeProjectInvitation(
+  projectId: string,
+  invitationId: string,
+): Promise<ProjectInvitationItem> {
+  const { data } = await api.delete<{ status: string; data: ProjectInvitationItem }>(
+    `/projects/${projectId}/invitations/${invitationId}`,
+  );
+  return data.data;
+}
+
+export async function listMyInvitations(): Promise<ProjectInvitationItem[]> {
+  const { data } = await api.get<{ status: string; data: ProjectInvitationItem[] }>(
+    '/invitations/mine',
+  );
+  return data.data;
+}
+
+export async function acceptInvitation(payload: {
+  invitation_id?: string;
+  token?: string;
+}): Promise<ProjectInvitationItem> {
+  const { data } = await api.post<{ status: string; data: ProjectInvitationItem }>(
+    '/invitations/accept',
+    payload,
+  );
+  return data.data;
+}
+
 export async function listFolders(projectId: string): Promise<ListFoldersResponse> {
   const { data } = await api.get<ListFoldersResponse>('/folders', {
     params: { project_id: projectId },
@@ -962,9 +1057,13 @@ export async function saveSessionState(
  * Get session state
  * GET /api/v1/sessions/:page
  */
-export async function getSessionState(page: string): Promise<SessionState | null> {
+export async function getSessionState(
+  page: string,
+  projectId?: string | null,
+): Promise<SessionState | null> {
   const { data: response } = await api.get<{ status: string; data: SessionState | null }>(
     `/sessions/${page}`,
+    { params: { project_id: projectId || undefined } },
   );
   return response.data;
 }
@@ -973,6 +1072,6 @@ export async function getSessionState(page: string): Promise<SessionState | null
  * Delete session state
  * DELETE /api/v1/sessions/:page
  */
-export async function deleteSessionState(page: string): Promise<void> {
-  await api.delete(`/sessions/${page}`);
+export async function deleteSessionState(page: string, projectId?: string | null): Promise<void> {
+  await api.delete(`/sessions/${page}`, { params: { project_id: projectId || undefined } });
 }

@@ -71,7 +71,7 @@ describe('useAppStore', () => {
     useAppStore.getState().setCurrentProject('project-2');
 
     expect(abort).toHaveBeenCalled();
-    expect(api.deleteSessionState).toHaveBeenCalledWith('flow_analysis');
+    expect(api.deleteSessionState).toHaveBeenCalledWith('flow_analysis', 'project-1');
     expect(useAppStore.getState().currentProjectId).toBe('project-2');
     expect(useAppStore.getState().currentTaskId).toBeNull();
     expect(useAppStore.getState().agent1Result).toBeNull();
