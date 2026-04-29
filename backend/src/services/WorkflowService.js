@@ -2,6 +2,8 @@ const { v4: uuidv4 } = require("uuid");
 const { Task, Document, Testcase } = require("../models");
 const AgentService = require("./AgentService");
 const DocumentService = require("./DocumentService");
+const MembershipService = require("./MembershipService");
+const { ApiError } = require("../middleware/errorHandler");
 // parseAgent1Output is deprecated - kept for backward compatibility only
 // const { parseAgent1Output } = require('../utils/agentParser');
 
@@ -37,7 +39,18 @@ class WorkflowService {
    * @param {string} data.promptProfile - Prompt profile to use
    * @returns {Promise<Object>} Task record
    */
-  async extractFlows({ projectId, documentIds, promptProfile, feedbackPrompt = '' }) {
+  async extractFlows({ projectId, documentIds, promptProfile, feedbackPrompt = '', user }) {
+    if (user) {
+      await MembershipService.requireProjectRole(user.id, projectId, ['owner', 'admin', 'editor']);
+      for (const documentId of documentIds || []) {
+        const document = await Document.findById(documentId);
+        if (!document) throw new ApiError(404, `Document not found: ${documentId}`);
+        if (document.projectId !== projectId) {
+          throw new ApiError(400, 'document_ids must belong to project_id');
+        }
+      }
+    }
+
     const task = await Task.create({
       id: uuidv4(),
       projectId,
@@ -61,11 +74,12 @@ class WorkflowService {
    * @param {Array} data.resolutions - Array of {unknown_text, user_feedback}
    * @returns {Promise<Object>} Updated task
    */
-  async resolveUnknowns({ taskId, resolutions }) {
+  async resolveUnknowns({ taskId, resolutions, user }) {
     const task = await Task.findById(taskId);
     if (!task) {
       throw new Error("Task not found");
     }
+    if (user) await MembershipService.requireProjectRole(user.id, task.projectId, ['owner', 'admin', 'editor']);
 
     await Task.update(taskId, { status: "processing" });
 
@@ -94,11 +108,12 @@ class WorkflowService {
    * @param {string} data.taskId - Original extraction task ID
    * @returns {Promise<Object>} New task for scenario generation
    */
-  async generateTestcases({ taskId, feedbackPrompt = '' }) {
+  async generateTestcases({ taskId, feedbackPrompt = '', user }) {
     const sourceTask = await Task.findById(taskId);
     if (!sourceTask) {
       throw new Error("Source task not found");
     }
+    if (user) await MembershipService.requireProjectRole(user.id, sourceTask.projectId, ['owner', 'admin', 'editor']);
 
     if (sourceTask.type !== "extract-flows") {
       throw new Error("Source task must be an extract-flows task");
@@ -125,11 +140,12 @@ class WorkflowService {
    * @param {string} data.taskId - Testcase generation task ID
    * @returns {Promise<Object>} New task for automation generation
    */
-  async generateAutomation({ taskId, framework = "appium", feedbackPrompt = '' }) {
+  async generateAutomation({ taskId, framework = "appium", feedbackPrompt = '', user }) {
     const sourceTask = await Task.findById(taskId);
     if (!sourceTask) {
       throw new Error("Source task not found");
     }
+    if (user) await MembershipService.requireProjectRole(user.id, sourceTask.projectId, ['owner', 'admin', 'editor']);
 
     if (sourceTask.type !== "generate-testcases") {
       throw new Error("Source task must be a generate-testcases task");
@@ -155,9 +171,12 @@ class WorkflowService {
    * @param {string} taskId
    * @returns {Promise<Object|null>} Task record with relations
    */
-  async getTaskStatus(taskId) {
+  async getTaskStatus(taskId, user) {
     const task = await Task.findByIdWithDocument(taskId);
     if (!task) return null;
+    if (user) {
+      await MembershipService.requireProjectRole(user.id, task.projectId, ['owner', 'admin', 'editor', 'viewer']);
+    }
 
     // Fetch related testcases
     const testcases = await Testcase.findByTaskId(taskId);
@@ -166,7 +185,12 @@ class WorkflowService {
     return task;
   }
 
-  async getTaskPartialTestcases(taskId, offset = 0) {
+  async getTaskPartialTestcases(taskId, offset = 0, user) {
+    if (user) {
+      const task = await Task.findById(taskId);
+      if (!task) throw new ApiError(404, 'Task not found');
+      await MembershipService.requireProjectRole(user.id, task.projectId, ['owner', 'admin', 'editor', 'viewer']);
+    }
     const allTestcases = await Testcase.findByTaskId(taskId);
     return {
       testcases: allTestcases.slice(offset),
@@ -178,9 +202,10 @@ class WorkflowService {
    * Delete a task and all associated testcases
    * @param {string} taskId
    */
-  async deleteTask(taskId) {
+  async deleteTask(taskId, user) {
     const task = await Task.findById(taskId);
     if (!task) throw new Error('Task not found');
+    if (user) await MembershipService.requireProjectRole(user.id, task.projectId, ['owner', 'admin', 'editor']);
 
     // Delete testcases first to satisfy the FK constraint.
     // Once migration 006 (ON DELETE CASCADE) is applied this step becomes a no-op,
@@ -199,16 +224,33 @@ class WorkflowService {
    * @returns {Promise<Object[]>}
    */
   async listTasks(filters = {}) {
-    return Task.list(filters);
+    if (!filters.user) return Task.list(filters);
+    if (filters.projectId) {
+      await MembershipService.requireProjectRole(filters.user.id, filters.projectId, ['owner', 'admin', 'editor', 'viewer']);
+      return Task.list(filters);
+    }
+
+    const projectIds = await MembershipService.listAccessibleProjectIds(filters.user.id);
+    const rows = (await Promise.all(
+      projectIds.map((projectId) => Task.list({ ...filters, projectId })),
+    )).flat();
+    return rows
+      .sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime())
+      .slice(0, filters.limit || 50);
   }
 
   /**
-   * Get the latest completed task for a document
+   * Get the latest completed task for the project that owns a document.
    * @param {string} documentId
    * @returns {Promise<Object|null>} Latest completed task
    */
-  async getLatestCompletedTask(projectId, type) {
-    return Task.findLatestByProject(projectId, type, "completed");
+  async getLatestCompletedTask(documentId, type, user) {
+    const document = await Document.findById(documentId);
+    if (!document) throw new ApiError(404, 'Document not found');
+    if (user) {
+      await MembershipService.requireProjectRole(user.id, document.projectId, ['owner', 'admin', 'editor', 'viewer']);
+    }
+    return Task.findLatestByProject(document.projectId, type, "completed");
   }
 
   /**

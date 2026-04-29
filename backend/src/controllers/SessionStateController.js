@@ -25,6 +25,7 @@ class SessionStateController {
         selectedDocIds,
         taskId,
         metadata,
+        user: req.user,
       });
 
       return res.json({
@@ -51,7 +52,7 @@ class SessionStateController {
         });
       }
 
-      const state = await SessionStateService.getState(page);
+      const state = await SessionStateService.getState(page, req.user, req.query?.project_id);
 
       return res.json({
         status: 'success',
@@ -77,7 +78,7 @@ class SessionStateController {
         });
       }
 
-      await SessionStateService.clearState(page);
+      await SessionStateService.clearState(page, req.user, req.query?.project_id || null);
 
       return res.json({
         status: 'success',

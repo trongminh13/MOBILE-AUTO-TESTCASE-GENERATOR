@@ -143,6 +143,7 @@ export const YamlExport: React.FC = () => {
   const api = useApiActions();
   const {
     currentProjectId,
+    projects,
     restoreAgent2Session,
     restoreAgent3Session,
     taskStatus,
@@ -163,6 +164,8 @@ export const YamlExport: React.FC = () => {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [deleteConfirmTaskId, setDeleteConfirmTaskId] = useState<string | null>(null);
+  const currentProjectRole = projects.find((p) => p.project_id === currentProjectId)?.role;
+  const canMutateProject = currentProjectRole !== 'viewer';
 
   const [feedbackPrompt, setFeedbackPrompt] = useState('');
   const [framework, setFramework] = useState('appium');
@@ -225,7 +228,7 @@ export const YamlExport: React.FC = () => {
       await api.saveSessionState('yaml_export', {
         selectedDocIds: [],
         taskId,
-        metadata: { lastRunAt: task.updated_at },
+        metadata: { lastRunAt: task.updated_at, projectId: currentProjectId ?? undefined },
       }).catch(() => {});
 
       // Secondary fetch: load Agent 2 scenarios for the scenario tree.
@@ -271,7 +274,7 @@ export const YamlExport: React.FC = () => {
   useEffect(() => {
     const init = async () => {
       try {
-        const s2 = await api.getSessionState('test_scenarios');
+        const s2 = await api.getSessionState('test_scenarios', currentProjectId);
         if (s2?.taskId) {
           const t2 = await api.getTaskStatus(s2.taskId);
           if (t2?.status === 'completed') {
@@ -281,7 +284,7 @@ export const YamlExport: React.FC = () => {
       } catch { /* no session */ }
 
       try {
-        const s3 = await api.getSessionState('yaml_export');
+        const s3 = await api.getSessionState('yaml_export', currentProjectId);
         if (s3?.taskId) {
           setAgent3TaskId(s3.taskId);
           const t3 = await api.getTaskStatus(s3.taskId);
@@ -338,6 +341,7 @@ export const YamlExport: React.FC = () => {
 
   // ── Run Agent 3 ────────────────────────────────────────────────────────────
   const handleRun = useCallback(async () => {
+    if (!canMutateProject) { setRunError('Bạn chỉ có quyền xem project này'); return; }
     if (!agent2ActiveTaskId) { setRunError('Cần chạy Agent 2 trước.'); return; }
     sseCtrl.current?.abort();
     setRunning(true);
@@ -374,6 +378,7 @@ export const YamlExport: React.FC = () => {
         taskId: newTaskId,
         metadata: {
           agent2TaskId: agent2ActiveTaskId,
+          projectId: currentProjectId ?? undefined,
           framework,
           lastRunAt: new Date().toISOString(),
         },
@@ -445,7 +450,7 @@ export const YamlExport: React.FC = () => {
       setRunning(false);
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 3');
     }
-  }, [agent2ActiveTaskId, framework, agent2Testcases, feedbackPrompt]);
+  }, [agent2ActiveTaskId, canMutateProject, framework, agent2Testcases, feedbackPrompt]);
 
   // ── Download single file ───────────────────────────────────────────────────
   const downloadFile = (tc: TestcaseItem) => {
@@ -617,7 +622,8 @@ export const YamlExport: React.FC = () => {
 
           <Button
             onClick={handleRun}
-            disabled={!agent2ActiveTaskId || running}
+            disabled={!agent2ActiveTaskId || running || !canMutateProject}
+            title={!canMutateProject ? 'Viewer chỉ có quyền xem project này' : undefined}
             variant={totalYaml > 0 && !feedbackPrompt.trim() ? 'toolbar' : 'primary'}
             className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
               ${totalYaml > 0 && !feedbackPrompt.trim()
@@ -631,6 +637,11 @@ export const YamlExport: React.FC = () => {
             {totalYaml > 0 ? (feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 3') : 'Chạy Agent 3'}
           </Button>
 
+          {currentProjectRole === 'viewer' && (
+            <p className="text-[10px] text-on-surface-variant leading-tight">
+              Viewer chỉ được xem kết quả, không thể chạy agent.
+            </p>
+          )}
           {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
         </div>
 

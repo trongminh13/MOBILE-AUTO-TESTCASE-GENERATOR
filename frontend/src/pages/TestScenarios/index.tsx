@@ -386,6 +386,7 @@ export const TestScenarios: React.FC = () => {
   const api = useApiActions();
   const {
     currentProjectId,
+    projects,
     notifyAgent2Started,
     notifyAgent2Completed,
     restoreAgent2Session,
@@ -427,7 +428,9 @@ export const TestScenarios: React.FC = () => {
   const [selectedFeature, setSelectedFeature] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
 
-  const canRunAgent2 = !!agent1ActiveTaskId && !running;
+  const currentProjectRole = projects.find((p) => p.project_id === currentProjectId)?.role;
+  const canMutateProject = currentProjectRole !== 'viewer';
+  const canRunAgent2 = !!agent1ActiveTaskId && !running && canMutateProject;
 
   // ============================================================
   // Elapsed timer
@@ -473,7 +476,7 @@ export const TestScenarios: React.FC = () => {
         await api.saveSessionState('test_scenarios', {
           selectedDocIds: [],
           taskId,
-          metadata: { lastRunAt: task.updated_at },
+          metadata: { lastRunAt: task.updated_at, projectId: currentProjectId ?? undefined },
         }).catch(() => {});
       }
     } catch { /* silent */ }
@@ -506,7 +509,7 @@ export const TestScenarios: React.FC = () => {
   useEffect(() => {
     const init = async () => {
       try {
-        const s2 = await api.getSessionState('test_scenarios');
+        const s2 = await api.getSessionState('test_scenarios', currentProjectId);
         if (s2?.taskId) {
           setAgent2TaskId(s2.taskId);
           const task = await api.getTaskStatus(s2.taskId);
@@ -623,6 +626,7 @@ export const TestScenarios: React.FC = () => {
   // Run Agent 2
   // ============================================================
   const handleRunAgent2 = useCallback(async () => {
+    if (!canMutateProject) { setRunError('Bạn chỉ có quyền xem project này'); return; }
     if (!agent1ActiveTaskId) { setRunError('Cần chạy Agent 1 trước.'); return; }
     sseCtrl.current?.abort();
     setRunning(true);
@@ -658,6 +662,7 @@ export const TestScenarios: React.FC = () => {
         taskId: newTaskId,
         metadata: {
           sourceTaskId: agent1ActiveTaskId,
+          projectId: currentProjectId ?? undefined,
           lastRunAt: new Date().toISOString(),
         },
       }).catch(() => {});
@@ -725,7 +730,7 @@ export const TestScenarios: React.FC = () => {
       setStatusBarText('');
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 2');
     }
-  }, [agent1ActiveTaskId, feedbackPrompt]);
+  }, [agent1ActiveTaskId, canMutateProject, feedbackPrompt]);
 
   const handleSelectFlow = (featureName: string, flowName: string) => {
     setSelectedFeature(featureName);
@@ -838,6 +843,7 @@ export const TestScenarios: React.FC = () => {
           <button
             onClick={handleRunAgent2}
             disabled={!canRunAgent2}
+            title={!canMutateProject ? 'Viewer chỉ có quyền xem project này' : undefined}
             className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
               ${testcases.length > 0
                 ? feedbackPrompt.trim()
@@ -853,6 +859,11 @@ export const TestScenarios: React.FC = () => {
               ? feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 2'
               : 'Chạy Agent 2'}
           </button>
+          {currentProjectRole === 'viewer' && (
+            <p className="text-[10px] text-on-surface-variant leading-tight">
+              Viewer chỉ được xem kết quả, không thể chạy agent.
+            </p>
+          )}
           {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
         </div>
 
@@ -988,7 +999,8 @@ export const TestScenarios: React.FC = () => {
           <span className="material-symbols-outlined text-5xl mb-3 text-error">smart_toy_off</span>
           <p className="text-sm font-bold text-error mb-1">Agent 2 thất bại</p>
           <p className="text-xs text-on-surface-variant text-center max-w-sm mb-4">{runError}</p>
-          <button onClick={handleRunAgent2} disabled={!agent1ActiveTaskId || running}
+          <button onClick={handleRunAgent2} disabled={!agent1ActiveTaskId || running || !canMutateProject}
+            title={!canMutateProject ? 'Viewer chỉ có quyền xem project này' : undefined}
             className="px-4 py-2 bg-secondary text-white rounded-lg font-bold text-xs hover:opacity-90 flex items-center gap-2">
             <span className="material-symbols-outlined text-sm">refresh</span> Thử lại
           </button>

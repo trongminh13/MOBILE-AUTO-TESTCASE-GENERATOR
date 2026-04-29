@@ -563,7 +563,10 @@ export const DocumentManagement: React.FC = () => {
     }
     return null;
   }, [selectedNode, projects, currentProjectId]);
-  const canUpload = !!uploadTarget;
+  const currentProject = projects.find((project) => project.project_id === currentProjectId);
+  const currentProjectRole = currentProject?.role;
+  const canMutateProject = currentProjectRole !== 'viewer';
+  const canUpload = !!uploadTarget && canMutateProject;
 
   useEffect(() => {
     if (!contextMenu.open) return;
@@ -602,6 +605,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const createFolderNode = async (parentNodeId: string, name: string) => {
+    if (!canMutateProject) return null;
     const parent = nodeMap.get(parentNodeId);
     if (!parent) return null;
     const projectId = parent.projectId;
@@ -636,6 +640,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const openCreateFolderDialog = (sourceNodeId?: string) => {
+    if (!canMutateProject) return;
     const active = sourceNodeId
       ? nodeMap.get(sourceNodeId)
       : docMgmtSelectedNodeId
@@ -660,6 +665,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const openRenameDialog = (targetNodeId?: string) => {
+    if (!canMutateProject) return;
     const effectiveNodeId = targetNodeId ?? docMgmtSelectedNodeId;
     if (!effectiveNodeId) return;
     const node = nodeMap.get(effectiveNodeId);
@@ -683,9 +689,11 @@ export const DocumentManagement: React.FC = () => {
     if (nameDialog.mode === 'create-project') {
       await createProjectNode(name);
     } else if (nameDialog.mode === 'create-folder') {
+      if (!canMutateProject) return;
       if (!nameDialog.parentNodeId) return;
       await createFolderNode(nameDialog.parentNodeId, name);
     } else if (nameDialog.mode === 'rename') {
+      if (!canMutateProject) return;
       if (!nameDialog.targetNodeId) return;
       const parsed = parseNodeId(nameDialog.targetNodeId);
       if (parsed.type === 'project') {
@@ -716,6 +724,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const onCreate = async (args: any) => {
+    if (!canMutateProject) return { id: args?.parentId ?? 'root' };
     const parentId: string | null = args?.parentId ?? null;
     if (!parentId) {
       openCreateProjectDialog();
@@ -807,6 +816,10 @@ export const DocumentManagement: React.FC = () => {
   }, [selectedDoc?.document_id]);
 
   const handleUploadFiles = async (files: File[]) => {
+    if (!canMutateProject) {
+      setUploadError('Bạn chỉ có quyền xem project này');
+      return;
+    }
     const context = getUploadContext();
     if (!context) {
       setUploadError('Vui lòng chọn Project hoặc Folder để tải tài liệu');
@@ -883,6 +896,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const onRename: RenameHandler<TreeNodeData> = async ({ id, name }) => {
+    if (!canMutateProject) return;
     const parsed = parseNodeId(id);
     const trimmed = name.trim();
     if (!trimmed) return;
@@ -912,6 +926,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const onDelete = async ({ ids }: { ids: string[] }) => {
+    if (!canMutateProject) return;
     for (const id of ids) {
       const parsed = parseNodeId(id);
       if (parsed.type === 'project') {
@@ -930,6 +945,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const onMove: MoveHandler<TreeNodeData> = async ({ dragIds, parentId, index }) => {
+    if (!canMutateProject) return;
     const parent = parentId ? nodeMap.get(parentId) : null;
 
     for (const dragId of dragIds) {
@@ -1110,6 +1126,8 @@ export const DocumentManagement: React.FC = () => {
                   ? 'Đang tải lên...'
                   : canUpload
                     ? 'Kéo thả hoặc bấm để tải nhiều file'
+                    : currentProjectRole === 'viewer'
+                      ? 'Bạn chỉ có quyền xem project này'
                     : 'Chọn dự án ở panel trái để bật tải file'}
               </p>
               <p className="text-[11px] text-on-surface-variant mt-1">
@@ -1119,6 +1137,7 @@ export const DocumentManagement: React.FC = () => {
               </p>
               <button
                 type="button"
+                title={!canUpload && currentProjectRole === 'viewer' ? 'Viewer chỉ có quyền xem project này' : undefined}
                 onClick={() => {
                   if (!canUpload || uploading || !!processing) return;
                   fileInputRef.current?.click();
@@ -1289,7 +1308,7 @@ export const DocumentManagement: React.FC = () => {
             style={{ left: contextMenu.x, top: contextMenu.y }}
             onClick={(e) => e.stopPropagation()}
           >
-            {contextMenuNode.type !== 'file' && (
+            {canMutateProject && contextMenuNode.type !== 'file' && (
               <>
                 <button
                   className="w-full text-left px-3 py-2 text-xs hover:bg-surface-container flex items-center gap-2"
@@ -1314,6 +1333,7 @@ export const DocumentManagement: React.FC = () => {
               </>
             )}
 
+            {canMutateProject && (
             <button
               className="w-full text-left px-3 py-2 text-xs hover:bg-surface-container flex items-center gap-2"
               onClick={() => {
@@ -1328,7 +1348,9 @@ export const DocumentManagement: React.FC = () => {
                   ? 'Rename Folder'
                   : 'Rename File'}
             </button>
+            )}
 
+            {canMutateProject && (
             <button
               className="w-full text-left px-3 py-2 text-xs hover:bg-error/10 text-error flex items-center gap-2"
               onClick={() => {
@@ -1343,6 +1365,7 @@ export const DocumentManagement: React.FC = () => {
                   ? 'Delete Folder'
                   : 'Delete File'}
             </button>
+            )}
           </div>,
           document.body,
         )}

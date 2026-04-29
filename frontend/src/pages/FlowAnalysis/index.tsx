@@ -261,6 +261,8 @@ export const FlowAnalysis: React.FC = () => {
     () => folders.filter((f) => !currentProjectId || f.project_id === currentProjectId),
     [folders, currentProjectId]
   );
+  const currentProjectRole = projects.find((p) => p.project_id === currentProjectId)?.role;
+  const canRunWorkflow = currentProjectRole !== 'viewer';
   const treeData = useMemo(
     () => buildTree(scopedProjects, scopedFolders, scopedDocuments),
     [scopedProjects, scopedFolders, scopedDocuments]
@@ -359,7 +361,7 @@ export const FlowAnalysis: React.FC = () => {
     fetchTree();
 
     // Load session state
-    api.getSessionState('flow_analysis').then(async (session) => {
+    api.getSessionState('flow_analysis', currentProjectId).then(async (session) => {
       if (session) {
         if (session.metadata?.projectId) {
           setCurrentProject(session.metadata.projectId);
@@ -453,7 +455,7 @@ export const FlowAnalysis: React.FC = () => {
         const remainingDocs = selectedDocIds.filter(id => existingDocIds.includes(id));
         if (remainingDocs.length === 0) {
           clearTaskState();
-          api.deleteSessionState('flow_analysis').catch(() => {});
+          api.deleteSessionState('flow_analysis', currentProjectId).catch(() => {});
         }
       }
     }
@@ -471,6 +473,10 @@ export const FlowAnalysis: React.FC = () => {
   // ---- Run Agent 1 ----
 
   const handleRunAgent1 = async () => {
+    if (!canRunWorkflow) {
+      setRunError('Bạn chỉ có quyền xem project này');
+      return;
+    }
     if (selectedDocIds.length === 0) {
       setRunError('Vui lòng chọn ít nhất 1 tài liệu');
       return;
@@ -678,7 +684,8 @@ export const FlowAnalysis: React.FC = () => {
               )}
               <Button
                 onClick={handleRunAgent1}
-                disabled={running || sseActive || selectedDocIds.length === 0}
+                disabled={running || sseActive || selectedDocIds.length === 0 || !canRunWorkflow}
+                title={!canRunWorkflow ? 'Viewer chỉ có quyền xem project này' : undefined}
                 className={`w-full py-2.5 text-xs ${parsedFlows.length > 0 && feedbackPrompt.trim() ? 'bg-primary text-white' : ''}`}
               >
                 <span className="material-symbols-outlined text-base">
@@ -686,6 +693,11 @@ export const FlowAnalysis: React.FC = () => {
                 </span>
                 {sseActive ? 'Đang chạy Agent...' : parsedFlows.length > 0 ? feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 1' : 'Chạy Agent 1'}
               </Button>
+              {currentProjectRole === 'viewer' && (
+                <p className="text-[10px] text-on-surface-variant mt-1 text-center">
+                  Viewer chỉ được xem kết quả, không thể chạy agent.
+                </p>
+              )}
               {runError && <p className="text-[10px] text-error mt-1 text-center">{runError}</p>}
             </div>
 
@@ -854,6 +866,8 @@ export const FlowAnalysis: React.FC = () => {
                       <Button
                         variant="primary"
                         onClick={handleRunAgent1}
+                        disabled={!canRunWorkflow}
+                        title={!canRunWorkflow ? 'Viewer chỉ có quyền xem project này' : undefined}
                         className="px-4 py-2 text-xs"
                       >
                         <span className="material-symbols-outlined text-base">refresh</span>

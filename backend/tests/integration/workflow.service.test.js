@@ -7,6 +7,7 @@ jest.mock('../../src/models', () => ({
     create: jest.fn(),
     findById: jest.fn(),
     findByIdWithDocument: jest.fn(),
+    findLatestByProject: jest.fn(),
     update: jest.fn(),
   },
   Document: {
@@ -26,13 +27,19 @@ jest.mock('../../src/services/AgentService', () => ({
   resolveUnknowns: jest.fn(),
 }));
 
+jest.mock('../../src/services/MembershipService', () => ({
+  requireProjectRole: jest.fn(),
+}));
+
 const WorkflowService = require('../../src/services/WorkflowService');
-const { Task, Testcase } = require('../../src/models');
+const MembershipService = require('../../src/services/MembershipService');
+const { Task, Document, Testcase } = require('../../src/models');
 
 
 describe('WorkflowService', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
+    jest.clearAllMocks();
   });
 
   test('extractFlows creates a pending task and schedules agent 1 execution', async () => {
@@ -108,5 +115,24 @@ describe('WorkflowService', () => {
     await expect(
       WorkflowService.generateAutomation({ taskId: 'task-source', framework: 'appium' }),
     ).rejects.toThrow('Source task must be a generate-testcases task');
+  });
+
+  test('getLatestCompletedTask checks access on the document project', async () => {
+    const user = { id: 'user-1' };
+    const latestTask = { id: 'task-latest', projectId: 'project-1', status: 'completed' };
+    Document.findById.mockResolvedValue({ id: 'doc-1', projectId: 'project-1' });
+    MembershipService.requireProjectRole.mockResolvedValue({ role: 'viewer' });
+    Task.findLatestByProject.mockResolvedValue(latestTask);
+
+    await expect(
+      WorkflowService.getLatestCompletedTask('doc-1', 'extract-flows', user),
+    ).resolves.toBe(latestTask);
+
+    expect(MembershipService.requireProjectRole).toHaveBeenCalledWith(
+      'user-1',
+      'project-1',
+      ['owner', 'admin', 'editor', 'viewer'],
+    );
+    expect(Task.findLatestByProject).toHaveBeenCalledWith('project-1', 'extract-flows', 'completed');
   });
 });
