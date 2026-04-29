@@ -11,7 +11,7 @@ interface ProjectPanelProps {
   activeProjectId: string | null;
   onSelectProject: (id: string) => void;
   onCreateProject: () => void;
-  onOpenSettings: (id: string) => void;
+  onOpenSettings?: (id: string) => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
 }
@@ -108,17 +108,19 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
                   {project.role}
                 </span>
               )}
-              <button
-                type="button"
-                title="Cài đặt dự án"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onOpenSettings(project.id);
-                }}
-                className="shrink-0 text-on-surface-variant hover:text-primary"
-              >
-                <span className="material-symbols-outlined text-[15px]">settings</span>
-              </button>
+              {typeof onOpenSettings === 'function' && (
+                <button
+                  type="button"
+                  title="Cài đặt dự án"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpenSettings(project.id);
+                  }}
+                  className="shrink-0 text-on-surface-variant hover:text-primary"
+                >
+                  <span className="material-symbols-outlined text-[15px]">settings</span>
+                </button>
+              )}
             </div>
           );
         })}
