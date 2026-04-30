@@ -165,6 +165,9 @@ export const YamlExport: React.FC = () => {
 
   const [feedbackPrompt, setFeedbackPrompt] = useState('');
   const [framework, setFramework] = useState('appium');
+
+  // Partial re-run: which scenario IDs to re-run
+  const [selectedScenarioIds, setSelectedScenarioIds] = useState<Set<string>>(new Set());
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [sseLogs, setSseLogs] = useState<string[]>([]);
@@ -308,6 +311,16 @@ export const YamlExport: React.FC = () => {
     loadAgent3History();
   }, [currentProjectId]);
 
+  // Reset scenario selection to "all" when the source testcase list changes
+  useEffect(() => {
+    setSelectedScenarioIds(new Set(
+      agent2Testcases.map((tc) => {
+        const sd = getScenarioData(tc);
+        return sd?.id || tc.id;
+      })
+    ));
+  }, [agent2Testcases]);
+
   // ── Load Agent 2 testcases when Agent 2 active task changes ─────────────
   useEffect(() => {
     if (!agent2ActiveTaskId) { setAgent2Testcases([]); return; }
@@ -339,6 +352,11 @@ export const YamlExport: React.FC = () => {
   const handleRun = useCallback(async () => {
     if (!agent2ActiveTaskId) { setRunError('Cần chạy Agent 2 trước.'); return; }
     sseCtrl.current?.abort();
+
+    // Capture previous task id before resetting state
+    const previousTaskId = agent3TaskId;
+    const isPartial = agent2Testcases.length > 0 && selectedScenarioIds.size < agent2Testcases.length;
+
     setRunning(true);
     setRunError(null);
     setSseLogs([]);
@@ -362,6 +380,10 @@ export const YamlExport: React.FC = () => {
         task_id: agent2ActiveTaskId,
         framework,
         ...(feedbackPrompt.trim() ? { feedback_prompt: feedbackPrompt.trim() } : {}),
+        ...(isPartial && previousTaskId ? {
+          selected_scenario_ids: [...selectedScenarioIds],
+          previous_task_id: previousTaskId,
+        } : {}),
       });
       setFeedbackPrompt('');
       const newTaskId = res.task_id;
@@ -444,7 +466,7 @@ export const YamlExport: React.FC = () => {
       setRunning(false);
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 3');
     }
-  }, [agent2ActiveTaskId, framework, agent2Testcases, feedbackPrompt]);
+  }, [agent2ActiveTaskId, framework, agent2Testcases, feedbackPrompt, selectedScenarioIds, agent3TaskId]);
 
   // ── Download single file ───────────────────────────────────────────────────
   const downloadFile = (tc: TestcaseItem) => {
@@ -614,21 +636,34 @@ export const YamlExport: React.FC = () => {
             </div>
           )}
 
-          <Button
-            onClick={handleRun}
-            disabled={!agent2ActiveTaskId || running}
-            variant={totalYaml > 0 && !feedbackPrompt.trim() ? 'toolbar' : 'primary'}
-            className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
-              ${totalYaml > 0 && !feedbackPrompt.trim()
-                ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
-                : 'shadow-lg shadow-tertiary/20'}
-              disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
-          >
-            <span className="material-symbols-outlined text-sm">
-              {totalYaml > 0 ? (feedbackPrompt.trim() ? 'rate_review' : 'refresh') : 'code'}
-            </span>
-            {totalYaml > 0 ? (feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 3') : 'Chạy Agent 3'}
-          </Button>
+          {(() => {
+            const isPartial = agent2Testcases.length > 0 && selectedScenarioIds.size < agent2Testcases.length;
+            const noneSelected = agent2Testcases.length > 0 && selectedScenarioIds.size === 0;
+            const isRerun = totalYaml > 0;
+            const withFeedback = feedbackPrompt.trim().length > 0;
+            const btnLabel = isRerun
+              ? isPartial
+                ? `Chạy lại ${selectedScenarioIds.size}/${agent2Testcases.length} scenarios`
+                : withFeedback ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 3'
+              : 'Chạy Agent 3';
+            const btnIcon = isRerun
+              ? withFeedback || isPartial ? 'rate_review' : 'refresh'
+              : 'code';
+            const isPrimary = !isRerun || withFeedback || isPartial;
+            return (
+              <Button
+                onClick={handleRun}
+                disabled={!agent2ActiveTaskId || running || noneSelected}
+                variant={isPrimary ? 'primary' : 'toolbar'}
+                className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
+                  ${!isPrimary ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface' : 'shadow-lg shadow-tertiary/20'}
+                  disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
+              >
+                <span className="material-symbols-outlined text-sm">{btnIcon}</span>
+                {btnLabel}
+              </Button>
+            );
+          })()}
 
           {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
         </div>
@@ -648,81 +683,131 @@ export const YamlExport: React.FC = () => {
       );
     }
 
+    const totalScenarios = agent2Testcases.length;
+    const nChecked = selectedScenarioIds.size;
+
     return (
-      <div className="flex-1 overflow-y-auto custom-scrollbar">
-        {grouped.map((feat) => {
-          const featExpanded = expandedFeatures.has(feat.featureName);
-          return (
-            <div key={feat.featureName}>
-              <button
-                onClick={() => toggleFeature(feat.featureName)}
-                className="w-full flex items-center gap-2 px-3 py-2 hover:bg-surface-container-highest text-left transition-colors"
-              >
-                <span className={`material-symbols-outlined text-sm text-on-surface-variant transition-transform ${featExpanded ? 'rotate-90' : ''}`}>
-                  chevron_right
-                </span>
-                <span className="material-symbols-outlined text-sm text-secondary">folder</span>
-                <span className="flex-1 text-[11px] font-bold text-on-surface truncate">{feat.featureName}</span>
-                <span className="text-[9px] text-on-surface-variant shrink-0">
-                  {feat.totalYaml}/{feat.flows.reduce((s, f) => s + f.scenarios.length, 0)}
-                </span>
-              </button>
+      <div className="flex-1 flex flex-col overflow-hidden">
+        {/* Select all / deselect all header */}
+        <div className="flex items-center justify-between px-3 py-1.5 border-b border-outline-variant/10 shrink-0">
+          <span className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold">
+            {nChecked}/{totalScenarios} scenarios
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setSelectedScenarioIds(new Set(agent2Testcases.map((tc) => {
+                const sd = getScenarioData(tc); return sd?.id || tc.id;
+              })))}
+              className="text-[9px] text-tertiary hover:underline leading-none"
+            >
+              Tất cả
+            </button>
+            <span className="text-[9px] text-outline-variant">·</span>
+            <button
+              onClick={() => setSelectedScenarioIds(new Set())}
+              className="text-[9px] text-on-surface-variant hover:underline leading-none"
+            >
+              Bỏ chọn
+            </button>
+          </div>
+        </div>
 
-              {featExpanded && feat.flows.map((flow) => {
-                const flowKey = `${feat.featureName}|${flow.flowName}`;
-                const flowExpanded = expandedFlows.has(flowKey);
-                const flowYamlCount = flow.scenarios.filter((s) => s.yaml).length;
+        <div className="flex-1 overflow-y-auto custom-scrollbar">
+          {grouped.map((feat) => {
+            const featExpanded = expandedFeatures.has(feat.featureName);
+            return (
+              <div key={feat.featureName}>
+                <button
+                  onClick={() => toggleFeature(feat.featureName)}
+                  className="w-full flex items-center gap-2 px-3 py-2 hover:bg-surface-container-highest text-left transition-colors"
+                >
+                  <span className={`material-symbols-outlined text-sm text-on-surface-variant transition-transform ${featExpanded ? 'rotate-90' : ''}`}>
+                    chevron_right
+                  </span>
+                  <span className="material-symbols-outlined text-sm text-secondary">folder</span>
+                  <span className="flex-1 text-[11px] font-bold text-on-surface truncate">{feat.featureName}</span>
+                  <span className="text-[9px] text-on-surface-variant shrink-0">
+                    {feat.totalYaml}/{feat.flows.reduce((s, f) => s + f.scenarios.length, 0)}
+                  </span>
+                </button>
 
-                return (
-                  <div key={flow.flowName}>
-                    <Button
-                      variant="ghost"
-                      onClick={() => toggleFlow(flowKey)}
-                      className="w-full flex items-center gap-2 pl-7 pr-3 py-1.5 hover:bg-surface-container-highest text-left transition-colors"
-                    >
-                      <span className={`material-symbols-outlined text-[13px] text-on-surface-variant transition-transform ${flowExpanded ? 'rotate-90' : ''}`}>
-                        chevron_right
-                      </span>
-                      <span className="material-symbols-outlined text-[13px] text-tertiary">account_tree</span>
-                      <span className="flex-1 text-[10px] font-semibold text-on-surface-variant truncate">{flow.flowName}</span>
-                      <span className={`text-[9px] shrink-0 ${flowYamlCount === flow.scenarios.length ? 'text-primary' : 'text-on-surface-variant'}`}>
-                        {flowYamlCount}/{flow.scenarios.length}
-                      </span>
-                    </Button>
+                {featExpanded && feat.flows.map((flow) => {
+                  const flowKey = `${feat.featureName}|${flow.flowName}`;
+                  const flowExpanded = expandedFlows.has(flowKey);
+                  const flowYamlCount = flow.scenarios.filter((s) => s.yaml).length;
 
-                    {flowExpanded && flow.scenarios.map(({ tc, sd, yaml }) => {
-                      const isActive = selected?.tc.id === tc.id;
-                      const typeColor = TYPE_COLOR[sd.type.toLowerCase()] ?? 'text-on-surface-variant';
-                      return (
-                        <Button
-                          key={tc.id}
-                          variant="ghost"
-                          onClick={() => setSelected({ tc, sd, yaml })}
-                          className={`w-full flex items-center gap-2 pl-14 pr-3 py-2 text-left transition-all
-                            ${isActive ? 'bg-tertiary/10 border-r-2 border-tertiary' : 'hover:bg-surface-container-highest'}
-                            ${yaml && newYamlIds.has(yaml.id) ? 'animate-pulse bg-primary/5' : ''}`}
-                        >
-                          <span className={`material-symbols-outlined text-sm shrink-0 ${yaml ? 'text-primary' : 'text-on-surface-variant/40'}`}>
-                            {yaml ? 'description' : 'pending'}
-                          </span>
-                          <div className="flex-1 min-w-0">
-                            <p className={`text-[10px] font-medium truncate ${isActive ? 'text-tertiary' : 'text-on-surface'}`}>
-                              {sd.name || sd.id}
-                            </p>
-                            <div className="flex items-center gap-1.5 mt-0.5">
-                              <span className={`text-[9px] font-bold uppercase ${typeColor}`}>{sd.type || '—'}</span>
-                              {yaml && <span className="text-[9px] text-on-surface-variant">· {formatSize(yaml.automationYaml!)}</span>}
-                            </div>
+                  return (
+                    <div key={flow.flowName}>
+                      <Button
+                        variant="ghost"
+                        onClick={() => toggleFlow(flowKey)}
+                        className="w-full flex items-center gap-2 pl-7 pr-3 py-1.5 hover:bg-surface-container-highest text-left transition-colors"
+                      >
+                        <span className={`material-symbols-outlined text-[13px] text-on-surface-variant transition-transform ${flowExpanded ? 'rotate-90' : ''}`}>
+                          chevron_right
+                        </span>
+                        <span className="material-symbols-outlined text-[13px] text-tertiary">account_tree</span>
+                        <span className="flex-1 text-[10px] font-semibold text-on-surface-variant truncate">{flow.flowName}</span>
+                        <span className={`text-[9px] shrink-0 ${flowYamlCount === flow.scenarios.length ? 'text-primary' : 'text-on-surface-variant'}`}>
+                          {flowYamlCount}/{flow.scenarios.length}
+                        </span>
+                      </Button>
+
+                      {flowExpanded && flow.scenarios.map(({ tc, sd, yaml }) => {
+                        const isActive = selected?.tc.id === tc.id;
+                        const isChecked = selectedScenarioIds.has(sd.id);
+                        const typeColor = TYPE_COLOR[sd.type.toLowerCase()] ?? 'text-on-surface-variant';
+                        return (
+                          <div
+                            key={tc.id}
+                            className={`flex items-center transition-all
+                              ${isActive ? 'bg-tertiary/10 border-r-2 border-tertiary' : 'hover:bg-surface-container-highest'}
+                              ${yaml && newYamlIds.has(yaml.id) ? 'animate-pulse bg-primary/5' : ''}`}
+                          >
+                            <label
+                              className="flex items-center justify-center w-8 h-8 cursor-pointer shrink-0"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={(e) => {
+                                  setSelectedScenarioIds(prev => {
+                                    const next = new Set(prev);
+                                    if (e.target.checked) next.add(sd.id); else next.delete(sd.id);
+                                    return next;
+                                  });
+                                }}
+                                className="w-3.5 h-3.5 accent-tertiary cursor-pointer"
+                              />
+                            </label>
+                            <button
+                              onClick={() => setSelected({ tc, sd, yaml })}
+                              className="flex-1 flex items-center gap-2 pr-3 py-2 text-left min-w-0"
+                            >
+                              <span className={`material-symbols-outlined text-sm shrink-0 ${yaml ? 'text-primary' : 'text-on-surface-variant/40'}`}>
+                                {yaml ? 'description' : 'pending'}
+                              </span>
+                              <div className="flex-1 min-w-0">
+                                <p className={`text-[10px] font-medium truncate ${isActive ? 'text-tertiary' : 'text-on-surface'}`}>
+                                  {sd.name || sd.id}
+                                </p>
+                                <div className="flex items-center gap-1.5 mt-0.5">
+                                  <span className={`text-[9px] font-bold uppercase ${typeColor}`}>{sd.type || '—'}</span>
+                                  {yaml && <span className="text-[9px] text-on-surface-variant">· {formatSize(yaml.automationYaml!)}</span>}
+                                </div>
+                              </div>
+                            </button>
                           </div>
-                        </Button>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-          );
-        })}
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   };
