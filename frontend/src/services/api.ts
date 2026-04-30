@@ -173,6 +173,8 @@ export interface ResolveUnknownsResponse {
 export interface GenerateTestcasesRequest {
   task_id: string;
   feedback_prompt?: string;
+  selected_flow_names?: string[];
+  previous_task_id?: string;
 }
 
 export interface GenerateTestcasesResponse {
@@ -186,6 +188,8 @@ export interface GenerateAutomationRequest {
   task_id: string;
   framework?: string;
   feedback_prompt?: string;
+  selected_scenario_ids?: string[];
+  previous_task_id?: string;
 }
 
 export interface GenerateAutomationResponse {

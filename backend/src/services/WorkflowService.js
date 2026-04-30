@@ -94,7 +94,7 @@ class WorkflowService {
    * @param {string} data.taskId - Original extraction task ID
    * @returns {Promise<Object>} New task for scenario generation
    */
-  async generateTestcases({ taskId, feedbackPrompt = '' }) {
+  async generateTestcases({ taskId, feedbackPrompt = '', selectedFlowNames = [], previousTaskId = '' }) {
     const sourceTask = await Task.findById(taskId);
     if (!sourceTask) {
       throw new Error("Source task not found");
@@ -112,7 +112,7 @@ class WorkflowService {
     });
 
     // Trigger agent asynchronously
-    this._runAgent2Generation(task, sourceTask, feedbackPrompt).catch((error) => {
+    this._runAgent2Generation(task, sourceTask, feedbackPrompt, selectedFlowNames, previousTaskId).catch((error) => {
       console.error("[WorkflowService] Agent 2 generation failed:", error);
     });
 
@@ -125,7 +125,7 @@ class WorkflowService {
    * @param {string} data.taskId - Testcase generation task ID
    * @returns {Promise<Object>} New task for automation generation
    */
-  async generateAutomation({ taskId, framework = "appium", feedbackPrompt = '' }) {
+  async generateAutomation({ taskId, framework = "appium", feedbackPrompt = '', selectedScenarioIds = [], previousTaskId = '' }) {
     const sourceTask = await Task.findById(taskId);
     if (!sourceTask) {
       throw new Error("Source task not found");
@@ -143,7 +143,7 @@ class WorkflowService {
     });
 
     // Trigger agent asynchronously
-    this._runAgent3Automation(task, sourceTask, framework, feedbackPrompt).catch((error) => {
+    this._runAgent3Automation(task, sourceTask, framework, feedbackPrompt, selectedScenarioIds, previousTaskId).catch((error) => {
       console.error("[WorkflowService] Agent 3 automation failed:", error);
     });
 
@@ -406,16 +406,21 @@ class WorkflowService {
    * Internal: Run Agent 2 scenario generation
    * @private
    */
-  async _runAgent2Generation(task, sourceTask, feedbackPrompt = '') {
+  async _runAgent2Generation(task, sourceTask, feedbackPrompt = '', selectedFlowNames = [], previousTaskId = '') {
     await Task.update(task.id, { status: "processing" });
 
-    const flows = (sourceTask.result?.flows || []).map((f) => ({
+    let flows = (sourceTask.result?.flows || []).map((f) => ({
       name: f.flowName || f.name || "Unknown",
       source: f.source || "",
       steps: f.steps || [],
     }));
 
-    console.log(`[Agent2] Starting task=${task.id}, flows=${flows.length}, feedbackPrompt="${feedbackPrompt}"`);
+    // Partial re-run: only process selected flows
+    if (selectedFlowNames.length > 0) {
+      flows = flows.filter(f => selectedFlowNames.includes(f.name));
+    }
+
+    console.log(`[Agent2] Starting task=${task.id}, flows=${flows.length}/${(sourceTask.result?.flows || []).length} (partial=${selectedFlowNames.length > 0}), feedbackPrompt="${feedbackPrompt}"`);
     flows.forEach((f, i) =>
       console.log(
         `[Agent2]   flow[${i}]: "${f.name}" (${f.steps.length} steps)`,
@@ -562,6 +567,24 @@ class WorkflowService {
             );
           }
 
+          // Partial re-run: copy kept flows from previous task
+          if (previousTaskId && selectedFlowNames.length > 0) {
+            const prevTestcases = await Testcase.findByTaskId(previousTaskId);
+            const kept = prevTestcases.filter(tc => !selectedFlowNames.includes(tc.flowName));
+            if (kept.length > 0) {
+              const toCreate = kept.map(tc => ({
+                id: uuidv4(),
+                taskId: task.id,
+                projectId: task.projectId,
+                featureName: tc.featureName,
+                flowName: tc.flowName,
+                scenarioData: tc.scenarioData,
+              }));
+              await Testcase.bulkCreate(toCreate);
+              console.log(`[Agent2] Merged ${kept.length} kept testcases from previousTask=${previousTaskId}`);
+            }
+          }
+
           // Mark completed AFTER testcases are persisted
           await Task.update(task.id, {
             result: {
@@ -606,18 +629,23 @@ class WorkflowService {
    * Internal: Run Agent 3 automation code generation
    * @private
    */
-  async _runAgent3Automation(task, sourceTask, framework = "appium", feedbackPrompt = '') {
+  async _runAgent3Automation(task, sourceTask, framework = "appium", feedbackPrompt = '', selectedScenarioIds = [], previousTaskId = '') {
     await Task.update(task.id, { status: "processing" });
 
     // Read scenarios from testcases DB (more reliable than result field)
     const savedTestcases = await Testcase.findByTaskId(sourceTask.id);
-    const scenarios = savedTestcases
+    let scenarios = savedTestcases
       .filter((tc) => tc.scenarioData)
       .map((tc) => normalizeScenarioForAgent3(tc.scenarioData));
 
+    // Partial re-run: only process selected scenarios
+    if (selectedScenarioIds.length > 0) {
+      scenarios = scenarios.filter(s => selectedScenarioIds.includes(String(s.id)));
+    }
+
     const featureName = sourceTask.result?.feature_name || "Unknown";
 
-    console.log(`[Agent3] Starting task=${task.id}, scenarios=${scenarios.length}, framework=${framework}`);
+    console.log(`[Agent3] Starting task=${task.id}, scenarios=${scenarios.length}/${savedTestcases.length} (partial=${selectedScenarioIds.length > 0}), framework=${framework}`);
 
     try {
       const response = await AgentService.runAgent({
@@ -719,6 +747,28 @@ class WorkflowService {
             console.log(`[Agent3] All ${alreadySaved.length} YAML files already partial-saved for task=${task.id}`);
           } else {
             console.warn(`[Agent3] No YAML files returned for task=${task.id}`);
+          }
+
+          // Partial re-run: copy kept scenarios' YAMLs from previous task
+          if (previousTaskId && selectedScenarioIds.length > 0) {
+            const prevYamls = await Testcase.findByTaskId(previousTaskId);
+            const kept = prevYamls.filter(tc => {
+              const scenId = (tc.yamlFilename ?? '').replace(/\.yaml$/i, '');
+              return !selectedScenarioIds.includes(scenId);
+            });
+            if (kept.length > 0) {
+              const toCreate = kept.map(tc => ({
+                id: uuidv4(),
+                taskId: task.id,
+                projectId: task.projectId,
+                featureName: tc.featureName,
+                flowName: tc.flowName,
+                automationYaml: tc.automationYaml,
+                yamlFilename: tc.yamlFilename,
+              }));
+              await Testcase.bulkCreate(toCreate);
+              console.log(`[Agent3] Merged ${kept.length} kept YAMLs from previousTask=${previousTaskId}`);
+            }
           }
 
           // Mark completed AFTER files are persisted

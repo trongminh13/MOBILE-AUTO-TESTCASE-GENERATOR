@@ -175,9 +175,7 @@ class WorkflowController {
    */
   async generateTestcases(req, res, next) {
     try {
-      const { task_id, feedback_prompt } = req.body;
-
-      console.log('[Controller.generateTestcases] body:', JSON.stringify({ task_id, feedback_prompt }));
+      const { task_id, feedback_prompt, selected_flow_names, previous_task_id } = req.body;
 
       if (!task_id) {
         return res.status(400).json({
@@ -186,7 +184,12 @@ class WorkflowController {
         });
       }
 
-      const task = await WorkflowService.generateTestcases({ taskId: task_id, feedbackPrompt: feedback_prompt || '' });
+      const task = await WorkflowService.generateTestcases({
+        taskId: task_id,
+        feedbackPrompt: feedback_prompt || '',
+        selectedFlowNames: Array.isArray(selected_flow_names) ? selected_flow_names : [],
+        previousTaskId: previous_task_id || '',
+      });
 
       return res.status(202).json({
         task_id: task.id,
@@ -203,7 +206,7 @@ class WorkflowController {
    */
   async generateAutomation(req, res, next) {
     try {
-      const { task_id, framework, feedback_prompt } = req.body;
+      const { task_id, framework, feedback_prompt, selected_scenario_ids, previous_task_id } = req.body;
 
       if (!task_id) {
         return res.status(400).json({
@@ -212,7 +215,13 @@ class WorkflowController {
         });
       }
 
-      const task = await WorkflowService.generateAutomation({ taskId: task_id, framework, feedbackPrompt: feedback_prompt || '' });
+      const task = await WorkflowService.generateAutomation({
+        taskId: task_id,
+        framework,
+        feedbackPrompt: feedback_prompt || '',
+        selectedScenarioIds: Array.isArray(selected_scenario_ids) ? selected_scenario_ids : [],
+        previousTaskId: previous_task_id || '',
+      });
 
       // For automation, we can wait for completion or return task ID
       // In a real implementation, this would also use SSE

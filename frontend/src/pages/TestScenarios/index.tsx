@@ -408,6 +408,9 @@ export const TestScenarios: React.FC = () => {
   // HITL feedback
   const [feedbackPrompt, setFeedbackPrompt] = useState('');
 
+  // Partial re-run: which flows to re-run (empty Set = first run, full Set = all)
+  const [selectedFlowNames, setSelectedFlowNames] = useState<Set<string>>(new Set());
+
   // Agent 2 history
   const [agent2History, setAgent2History] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -563,6 +566,11 @@ export const TestScenarios: React.FC = () => {
     void fetchSourceFlows(agent1ActiveTaskId, { forRun: false });
   }, [agent1ActiveTaskId]);
 
+  // Reset flow selection to "all" when switching between history entries or after a run
+  useEffect(() => {
+    setSelectedFlowNames(new Set(doneFlows.map(f => f.flowName)));
+  }, [agent2TaskId]);
+
   // ============================================================
   // Derived data
   // ============================================================
@@ -624,6 +632,11 @@ export const TestScenarios: React.FC = () => {
   const handleRunAgent2 = useCallback(async () => {
     if (!agent1ActiveTaskId) { setRunError('Cần chạy Agent 1 trước.'); return; }
     sseCtrl.current?.abort();
+
+    // Capture previous task id before resetting state
+    const previousTaskId = agent2TaskId;
+    const isPartial = doneFlows.length > 0 && selectedFlowNames.size < doneFlows.length;
+
     setRunning(true);
     setRunError(null);
     setSseLogs([]);
@@ -646,6 +659,10 @@ export const TestScenarios: React.FC = () => {
       const res = await api.generateTestcases({
         task_id: agent1ActiveTaskId,
         ...(feedbackPrompt.trim() ? { feedback_prompt: feedbackPrompt.trim() } : {}),
+        ...(isPartial && previousTaskId ? {
+          selected_flow_names: [...selectedFlowNames],
+          previous_task_id: previousTaskId,
+        } : {}),
       });
       setFeedbackPrompt('');
       const newTaskId = res.task_id;
@@ -724,7 +741,7 @@ export const TestScenarios: React.FC = () => {
       setStatusBarText('');
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 2');
     }
-  }, [agent1ActiveTaskId, feedbackPrompt]);
+  }, [agent1ActiveTaskId, feedbackPrompt, selectedFlowNames, doneFlows, agent2TaskId]);
 
   const handleSelectFlow = (featureName: string, flowName: string) => {
     setSelectedFeature(featureName);
@@ -834,33 +851,62 @@ export const TestScenarios: React.FC = () => {
             </div>
           )}
 
-          <button
-            onClick={handleRunAgent2}
-            disabled={!canRunAgent2}
-            className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
-              ${testcases.length > 0
-                ? feedbackPrompt.trim()
-                  ? 'bg-secondary text-white shadow-lg shadow-secondary/20 hover:scale-[1.02] active:scale-[0.98]'
-                  : 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'
-                : 'bg-gradient-to-br from-secondary to-secondary-container text-white shadow-lg shadow-secondary/20 hover:scale-[1.02] active:scale-[0.98]'}
-              disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
-          >
-            <span className="material-symbols-outlined text-sm">
-              {testcases.length > 0 ? (feedbackPrompt.trim() ? 'rate_review' : 'refresh') : 'smart_toy'}
-            </span>
-            {testcases.length > 0
-              ? feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 2'
-              : 'Chạy Agent 2'}
-          </button>
+          {(() => {
+            const isPartial = doneFlows.length > 0 && selectedFlowNames.size < doneFlows.length;
+            const noneSelected = doneFlows.length > 0 && selectedFlowNames.size === 0;
+            const isRerun = testcases.length > 0;
+            const withFeedback = feedbackPrompt.trim().length > 0;
+            const btnLabel = isRerun
+              ? isPartial
+                ? `Chạy lại ${selectedFlowNames.size}/${doneFlows.length} flows`
+                : withFeedback ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 2'
+              : 'Chạy Agent 2';
+            const btnIcon = isRerun
+              ? withFeedback || isPartial ? 'rate_review' : 'refresh'
+              : 'smart_toy';
+            const isPrimary = !isRerun || withFeedback || isPartial;
+            return (
+              <button
+                onClick={handleRunAgent2}
+                disabled={!canRunAgent2 || noneSelected}
+                className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
+                  ${isPrimary
+                    ? 'bg-secondary text-white shadow-lg shadow-secondary/20 hover:scale-[1.02] active:scale-[0.98]'
+                    : 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface'}
+                  disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100`}
+              >
+                <span className="material-symbols-outlined text-sm">{btnIcon}</span>
+                {btnLabel}
+              </button>
+            );
+          })()}
           {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
         </div>
 
-        {/* Flat clickable flow list */}
+        {/* Flat clickable flow list with checkboxes */}
         {doneFlows.length > 0 && (
           <div className="flex-1 overflow-y-auto p-3 space-y-0.5 custom-scrollbar">
-            <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold px-1 mb-2">Flows</p>
+            {/* Header with select-all / deselect-all */}
+            <div className="flex items-center justify-between px-1 mb-1.5">
+              <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold">Flows</p>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setSelectedFlowNames(new Set(doneFlows.map(f => f.flowName)))}
+                  className="text-[9px] text-secondary hover:underline leading-none"
+                >
+                  Tất cả
+                </button>
+                <span className="text-[9px] text-outline-variant">·</span>
+                <button
+                  onClick={() => setSelectedFlowNames(new Set())}
+                  className="text-[9px] text-on-surface-variant hover:underline leading-none"
+                >
+                  Bỏ chọn
+                </button>
+              </div>
+            </div>
 
-            {/* "All flows" item */}
+            {/* "All flows" navigation item */}
             <button
               onClick={() => { setSelectedFlow(null); setSelectedFeature(null); setTypeFilter('all'); }}
               className={`flex items-center w-full text-left py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all gap-2
@@ -876,22 +922,42 @@ export const TestScenarios: React.FC = () => {
             {/* Individual flow items */}
             {doneFlows.map(flow => {
               const isActive = selectedFlow === flow.flowName;
+              const isChecked = selectedFlowNames.has(flow.flowName);
               const count = testcases.filter(tc => tc.flowName === flow.flowName).length;
               return (
-                <button
+                <div
                   key={flow.flowName}
-                  onClick={() => handleSelectFlow(flow.featureName, flow.flowName)}
-                  className={`flex items-center w-full text-left py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all gap-2
-                    ${isActive
-                      ? 'bg-secondary/10 text-secondary font-bold'
-                      : 'text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface'}`}
+                  className={`flex items-center rounded-lg text-[11px] font-medium transition-all
+                    ${isActive ? 'bg-secondary/10' : 'hover:bg-surface-container-highest'}`}
                 >
-                  <div className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-secondary' : 'bg-primary'}`} />
-                  <span className="flex-1 truncate leading-tight">{flow.flowName}</span>
-                  {count > 0 && (
-                    <span className="text-[9px] font-mono shrink-0">{count}</span>
-                  )}
-                </button>
+                  <label
+                    className="flex items-center justify-center w-8 h-7 cursor-pointer shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={(e) => {
+                        setSelectedFlowNames(prev => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(flow.flowName); else next.delete(flow.flowName);
+                          return next;
+                        });
+                      }}
+                      className="w-3.5 h-3.5 accent-secondary cursor-pointer"
+                    />
+                  </label>
+                  <button
+                    onClick={() => handleSelectFlow(flow.featureName, flow.flowName)}
+                    className={`flex-1 flex items-center gap-1.5 py-1.5 pr-2 text-left min-w-0
+                      ${isActive ? 'text-secondary font-bold' : 'text-on-surface-variant hover:text-on-surface'}`}
+                  >
+                    <span className="flex-1 truncate leading-tight">{flow.flowName}</span>
+                    {count > 0 && (
+                      <span className="text-[9px] font-mono shrink-0">{count}</span>
+                    )}
+                  </button>
+                </div>
               );
             })}
           </div>
