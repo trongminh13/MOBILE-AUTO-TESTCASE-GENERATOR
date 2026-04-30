@@ -470,7 +470,10 @@ export const TestScenarios: React.FC = () => {
       const task = await api.getTaskStatus(taskId);
       if (task?.status === 'completed') {
         restoreAgent2Session(taskId, currentProjectId ?? '');
-        if (task.testcases?.length) setTestcases(task.testcases);
+        if (task.testcases?.length) {
+          setTestcases(task.testcases);
+          setSelectedFlowNames(new Set(task.testcases.map((tc) => tc.flowName || '').filter(Boolean)));
+        }
         setAgent2TaskId(taskId);
         await api.saveSessionState('test_scenarios', {
           selectedDocIds: [],
@@ -566,10 +569,6 @@ export const TestScenarios: React.FC = () => {
     void fetchSourceFlows(agent1ActiveTaskId, { forRun: false });
   }, [agent1ActiveTaskId]);
 
-  // Reset flow selection to "all" when switching between history entries or after a run
-  useEffect(() => {
-    setSelectedFlowNames(new Set(doneFlows.map(f => f.flowName)));
-  }, [agent2TaskId]);
 
   // ============================================================
   // Derived data
@@ -726,7 +725,10 @@ export const TestScenarios: React.FC = () => {
           });
           try {
             const task = await api.getTaskStatus(newTaskId);
-            if (task?.testcases?.length) setTestcases(task.testcases);
+            if (task?.testcases?.length) {
+              setTestcases(task.testcases);
+              setSelectedFlowNames(new Set(task.testcases.map((tc) => tc.flowName || '').filter(Boolean)));
+            }
           } catch { /* silent */ }
           await loadAgent2History();
         },
