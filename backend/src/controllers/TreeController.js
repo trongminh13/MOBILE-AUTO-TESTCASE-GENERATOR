@@ -1,11 +1,9 @@
-const { Project, Folder, Document } = require('../models');
+const TreeService = require('../services/TreeService');
 
 class TreeController {
   async getTree(req, res, next) {
     try {
-      const projects = await Project.list();
-      const folders = await Folder.listAll();
-      const docs = await Document.list({ limit: 5000, offset: 0 });
+      const { projects, folders, documents } = await TreeService.getTree(req.user);
 
       return res.json({
         status: 'success',
@@ -13,6 +11,7 @@ class TreeController {
           projects: projects.map((p) => ({
             project_id: p.id,
             name: p.name,
+            role: p.role,
             created_at: p.createdAt,
             updated_at: p.updatedAt,
           })),
@@ -25,7 +24,7 @@ class TreeController {
             created_at: f.createdAt,
             updated_at: f.updatedAt,
           })),
-          documents: docs.rows.map((d) => ({
+          documents: documents.map((d) => ({
             document_id: d.id,
             project_id: d.projectId,
             folder_id: d.folderId,

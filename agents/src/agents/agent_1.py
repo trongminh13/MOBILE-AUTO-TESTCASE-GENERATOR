@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import os
 import re
+
 from typing import Any
-
-
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
@@ -41,7 +40,25 @@ def _split_by_big_features(raw_text: str) -> list[tuple[str, str]]:
         content = raw_text[start:end].strip()
         features.append((feature_name, content))
 
-    return features
+    merged_features: list[tuple[str, str]] = []
+    feature_positions: dict[str, int] = {}
+
+    for feature_name, content in features:
+        existing_index = feature_positions.get(feature_name)
+        if existing_index is None:
+            feature_positions[feature_name] = len(merged_features)
+            merged_features.append((feature_name, content))
+            continue
+
+        previous_name, previous_content = merged_features[existing_index]
+        normalized_previous = re.sub(r"\s*---\s*$", "", previous_content).rstrip()
+        normalized_content = re.sub(r"^\s*---\s*", "", content).strip()
+        merged_features[existing_index] = (
+            previous_name,
+            normalized_previous + "\n\n---\n\n" + normalized_content,
+        )
+
+    return merged_features
 
 
 def _build_prompt_for_feature(
@@ -202,6 +219,7 @@ async def stream_agent_1(
         "event": "completed",
         "data": {
             "flows": flows_dict,
+            "markdown": combined_markdown,
             "raw_markdown": combined_markdown,
             "feature_count": len(features),
         },

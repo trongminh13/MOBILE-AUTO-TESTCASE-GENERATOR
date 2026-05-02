@@ -8,9 +8,7 @@ interface TopBarProps {
   searchPlaceholder?: string;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({
-  searchPlaceholder = 'Search...',
-}) => {
+export const TopBar: React.FC<TopBarProps> = ({ searchPlaceholder = 'Search...' }) => {
   const { resolvedMode, toggleMode } = useTheme();
   const { user, signOut } = useAuthStore();
   const navigate = useNavigate();
@@ -20,7 +18,8 @@ export const TopBar: React.FC<TopBarProps> = ({
     navigate('/auth');
   };
 
-  const displayName = user?.user_metadata?.company_name || user?.email?.split('@')[0] || 'Admin Console';
+  const displayName =
+    user?.user_metadata?.company_name || user?.email?.split('@')[0] || 'Admin Console';
   const roleName = user?.user_metadata?.job_title || 'Enterprise';
   // Use UI Avatars to generate a placeholder avatar based on the display name
   const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=0D8ABC&color=fff`;
@@ -40,21 +39,21 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
       <div className="flex items-center gap-4">
-        <Button
-          variant="toolbar"
-          onClick={toggleMode}
-          title="Toggle theme"
-        >
+        <Button variant="toolbar" onClick={toggleMode} title="Toggle theme">
           <span className="material-symbols-outlined text-[19px]">
             {resolvedMode === 'dark' ? 'dark_mode' : 'light_mode'}
           </span>
         </Button>
         <div className="flex items-center gap-2 border-r border-outline-variant/20 pr-4">
           <Button variant="toolbar">
-            <span className="material-symbols-outlined text-[20px] leading-none">notifications</span>
+            <span className="material-symbols-outlined text-[20px] leading-none">
+              notifications
+            </span>
           </Button>
           <Button variant="toolbar" onClick={handleSignOut} title="Sign Out">
-            <span className="material-symbols-outlined text-[20px] leading-none text-red-500">logout</span>
+            <span className="material-symbols-outlined text-[20px] leading-none text-red-500">
+              logout
+            </span>
           </Button>
         </div>
         <div className="flex items-center gap-3">

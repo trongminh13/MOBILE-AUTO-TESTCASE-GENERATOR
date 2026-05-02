@@ -33,7 +33,14 @@ export default function App() {
     <Router>
       <Routes>
         <Route path="/auth" element={<AuthPage />} />
-        <Route path="*" element={<ProtectedRoute><AppShell /></ProtectedRoute>} />
+        <Route
+          path="*"
+          element={
+            <ProtectedRoute>
+              <AppShell />
+            </ProtectedRoute>
+          }
+        />
       </Routes>
     </Router>
   );

@@ -1,6 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -34,9 +34,9 @@
   --color-inverse-surface: #1f283a;
   --color-inverse-on-surface: #eff5ff;
 
-  --font-headline: "Manrope", sans-serif;
-  --font-body: "Inter", sans-serif;
-  --font-label: "Inter", sans-serif;
+  --font-headline: 'Manrope', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --font-label: 'Inter', sans-serif;
 }
 
 :root.dark {
@@ -71,20 +71,36 @@
 }
 
 @layer base {
-  html, body, #root {
+  html,
+  body,
+  #root {
     min-height: 100%;
   }
 
   body {
     font-family: var(--font-body);
     background:
-      radial-gradient(circle at 10% -15%, color-mix(in srgb, var(--color-primary) 13%, transparent), transparent 42%),
-      radial-gradient(circle at 88% 110%, color-mix(in srgb, var(--color-tertiary) 9%, transparent), transparent 45%),
+      radial-gradient(
+        circle at 10% -15%,
+        color-mix(in srgb, var(--color-primary) 13%, transparent),
+        transparent 42%
+      ),
+      radial-gradient(
+        circle at 88% 110%,
+        color-mix(in srgb, var(--color-tertiary) 9%, transparent),
+        transparent 45%
+      ),
       var(--color-background);
     color: var(--color-on-surface);
   }
 
-  h1, h2, h3, h4, h5, h6, .font-headline {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  .font-headline {
     font-family: var(--font-headline);
   }
 }
@@ -104,13 +120,21 @@
   .app-card {
     border: 1px solid color-mix(in srgb, var(--color-outline-variant) 60%, transparent);
     border-radius: 0.9rem;
-    background: color-mix(in srgb, var(--color-surface-container-low) 45%, var(--color-surface-container-lowest));
+    background: color-mix(
+      in srgb,
+      var(--color-surface-container-low) 45%,
+      var(--color-surface-container-lowest)
+    );
   }
 }
 
 @layer utilities {
   .material-symbols-outlined {
-    font-variation-settings: 'FILL' 0, 'wght' 430, 'GRAD' 0, 'opsz' 24;
+    font-variation-settings:
+      'FILL' 0,
+      'wght' 430,
+      'GRAD' 0,
+      'opsz' 24;
   }
 
   .custom-scrollbar::-webkit-scrollbar {
@@ -165,11 +189,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
 }
-

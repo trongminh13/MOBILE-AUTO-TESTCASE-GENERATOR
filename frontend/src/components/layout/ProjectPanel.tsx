@@ -3,6 +3,7 @@ import React from 'react';
 export interface Project {
   id: string;
   name: string;
+  role?: string;
 }
 
 interface ProjectPanelProps {
@@ -10,17 +11,29 @@ interface ProjectPanelProps {
   activeProjectId: string | null;
   onSelectProject: (id: string) => void;
   onCreateProject: () => void;
+  onOpenSettings?: (id: string) => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
 }
 
 const DOT_COLORS = ['bg-primary', 'bg-secondary', 'bg-tertiary', 'bg-warning', 'bg-error'];
+const ROLE_BADGE_CLASSES: Record<string, string> = {
+  owner: 'bg-error/10 text-error border-error/20',
+  admin: 'bg-warning/10 text-warning border-warning/20',
+  editor: 'bg-primary/10 text-primary border-primary/20',
+  viewer: 'bg-surface-container-highest text-on-surface-variant border-outline-variant/30',
+};
+
+const roleBadgeClass = (role?: string) => (
+  role ? ROLE_BADGE_CLASSES[role] || ROLE_BADGE_CLASSES.viewer : ROLE_BADGE_CLASSES.viewer
+);
 
 export const ProjectPanel: React.FC<ProjectPanelProps> = ({
   projects,
   activeProjectId,
   onSelectProject,
   onCreateProject,
+  onOpenSettings,
   collapsed,
   onToggleCollapse,
 }) => {
@@ -33,7 +46,9 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
       `}
     >
       {/* Header */}
-      <div className={`flex items-center border-b border-outline-variant/20 shrink-0 ${collapsed ? 'justify-center h-12' : 'justify-between px-3 h-12'}`}>
+      <div
+        className={`flex items-center border-b border-outline-variant/20 shrink-0 ${collapsed ? 'justify-center h-12' : 'justify-between px-3 h-12'}`}
+      >
         {!collapsed && (
           <span className="text-[10px] font-bold font-headline text-on-surface-variant uppercase tracking-widest">
             Dự án
@@ -58,13 +73,15 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
             return (
               <div
                 key={project.id}
-                title={project.name}
+                title={`${project.name}${project.role ? ` - ${project.role}` : ''}`}
                 onClick={() => onSelectProject(project.id)}
                 className="flex items-center justify-center py-2.5 cursor-pointer"
               >
                 <div
                   className={`w-2.5 h-2.5 rounded-full ${dotColor} transition-all ${
-                    isActive ? 'scale-125 ring-2 ring-primary/30 ring-offset-1 ring-offset-surface-container-lowest' : 'opacity-60'
+                    isActive
+                      ? 'scale-125 ring-2 ring-primary/30 ring-offset-1 ring-offset-surface-container-lowest'
+                      : 'opacity-60'
                   }`}
                 />
               </div>
@@ -77,13 +94,33 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
               onClick={() => onSelectProject(project.id)}
               className={`
                 flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors
-                ${isActive
-                  ? 'bg-surface-container-high text-on-surface text-xs font-semibold'
-                  : 'text-on-surface-variant text-xs hover:bg-surface-container hover:text-on-surface'}
+                ${
+                  isActive
+                    ? 'bg-surface-container-high text-on-surface text-xs font-semibold'
+                    : 'text-on-surface-variant text-xs hover:bg-surface-container hover:text-on-surface'
+                }
               `}
             >
               <div className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
               <span className="truncate leading-tight">{project.name}</span>
+              {project.role && (
+                <span className={`ml-auto shrink-0 rounded border px-1.5 py-0.5 text-[9px] uppercase ${roleBadgeClass(project.role)}`}>
+                  {project.role}
+                </span>
+              )}
+              {typeof onOpenSettings === 'function' && (
+                <button
+                  type="button"
+                  title="Cài đặt dự án"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpenSettings(project.id);
+                  }}
+                  className="shrink-0 text-on-surface-variant hover:text-primary"
+                >
+                  <span className="material-symbols-outlined text-[15px]">settings</span>
+                </button>
+              )}
             </div>
           );
         })}

@@ -1,4 +1,6 @@
 const SessionState = require('../models/SessionState');
+const MembershipService = require('./MembershipService');
+const { ApiError } = require('../middleware/errorHandler');
 
 /**
  * Session State Service - Manage UI state persistence
@@ -7,9 +9,14 @@ class SessionStateService {
   /**
    * Save or update session state
    */
-  async saveState({ page, selectedDocIds, taskId, metadata }) {
+  async saveState({ page, selectedDocIds, taskId, metadata, user }) {
+    const projectId = metadata?.projectId;
+    if (!projectId) throw new ApiError(400, 'metadata.projectId is required');
+    await MembershipService.requireProjectRole(user.id, projectId, ['owner', 'admin', 'editor', 'viewer']);
     return SessionState.upsert({
       page,
+      userId: user.id,
+      projectId,
       selectedDocIds,
       taskId,
       metadata,
@@ -19,15 +26,20 @@ class SessionStateService {
   /**
    * Get session state for a page
    */
-  async getState(page) {
-    return SessionState.findByPage(page);
+  async getState(page, user, projectId) {
+    if (!projectId) throw new ApiError(400, 'project_id is required');
+    await MembershipService.requireProjectRole(user.id, projectId, ['owner', 'admin', 'editor', 'viewer']);
+    return SessionState.findByPage(page, user.id, projectId);
   }
 
   /**
    * Clear session state for a page
    */
-  async clearState(page) {
-    return SessionState.deleteByPage(page);
+  async clearState(page, user, projectId = null) {
+    if (projectId) {
+      await MembershipService.requireProjectRole(user.id, projectId, ['owner', 'admin', 'editor', 'viewer']);
+    }
+    return SessionState.deleteByPage(page, user.id, projectId);
   }
 
   /**

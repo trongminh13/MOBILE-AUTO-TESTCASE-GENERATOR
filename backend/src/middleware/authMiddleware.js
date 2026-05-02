@@ -1,9 +1,4 @@
-const { createClient } = require('@supabase/supabase-js');
-const { SUPABASE_URL, SUPABASE_ANON_KEY } = require('../config/environment');
-
-// Dedicated client for auth validation only — never used for DB/storage operations
-// Keeps service_role client in database.js uncontaminated
-const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const AuthService = require('../services/AuthService');
 
 const authMiddleware = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -21,23 +16,15 @@ const authMiddleware = async (req, res, next) => {
   }
 
   try {
-    const { data: { user }, error } = await authClient.auth.getUser(token);
-
-    if (error || !user) {
-      return res.status(401).json({
-        error: 'Unauthenticated',
-        message: error ? error.message : 'Invalid token'
-      });
-    }
-
+    const user = await AuthService.getCurrentUser(token);
     req.user = user;
     req.accessToken = token;
     next();
   } catch (err) {
-    console.error('[AuthMiddleware] Error:', err);
-    return res.status(500).json({
-      error: 'Internal Server Error',
-      message: 'Failed to authenticate user'
+    const statusCode = err.statusCode || 500;
+    return res.status(statusCode).json({
+      error: statusCode === 401 ? 'Unauthenticated' : 'Internal Server Error',
+      message: statusCode === 401 ? err.message : 'Failed to authenticate user'
     });
   }
 };

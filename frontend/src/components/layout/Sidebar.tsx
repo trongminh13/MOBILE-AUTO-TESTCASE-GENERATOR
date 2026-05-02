@@ -50,14 +50,19 @@ export const Sidebar: React.FC = () => {
               to={item.path}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center px-3 py-2.5 rounded-xl transition-all duration-200 group border",
+                  'flex items-center px-3 py-2.5 rounded-xl transition-all duration-200 group border',
                   isActive
                     ? "bg-primary/12 border-primary/30 text-primary font-bold relative before:content-[''] before:absolute before:left-0 before:w-1 before:h-6 before:bg-primary before:rounded-r-full"
-                    : "text-on-surface-variant border-transparent hover:bg-surface-container hover:text-on-surface font-medium"
+                    : 'text-on-surface-variant border-transparent hover:bg-surface-container hover:text-on-surface font-medium',
                 )
               }
             >
-              <span className={cn('material-symbols-outlined mr-3 text-xl transition-transform duration-200', 'group-hover:scale-105')}>
+              <span
+                className={cn(
+                  'material-symbols-outlined mr-3 text-xl transition-transform duration-200',
+                  'group-hover:scale-105',
+                )}
+              >
                 {item.icon}
               </span>
               <span className="text-[11px] tracking-wide uppercase font-label">{item.title}</span>
@@ -74,4 +79,3 @@ export const Sidebar: React.FC = () => {
     </aside>
   );
 };
-

@@ -1,6 +1,6 @@
 const express = require('express');
 const cors = require('cors');
-const { PORT, NODE_ENV } = require('./config/environment');
+const { PORT, NODE_ENV, FRONTEND_URL } = require('./config/environment');
 const supabase = require('./config/database');
 const routes = require('./routes');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
@@ -9,9 +9,25 @@ const { requestLogger } = require('./middleware/logger');
 const app = express();
 
 // CORS configuration
-const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+const allowedOrigins = new Set(
+  FRONTEND_URL
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+);
+
+if (NODE_ENV !== 'production') {
+  allowedOrigins.add('http://localhost:5173');
+  allowedOrigins.add('http://localhost:3000');
+}
+
 app.use(cors({
-  origin: [frontendUrl, 'http://localhost:5173', 'http://localhost:3000'],
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.has(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+  },
   credentials: true,
 }));
 app.use(express.json({ limit: '50mb' }));

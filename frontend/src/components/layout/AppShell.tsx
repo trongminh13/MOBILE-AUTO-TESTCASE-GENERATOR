@@ -1,27 +1,185 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useTheme } from '@/theme';
 import { ProjectPanel } from './ProjectPanel';
 import { WorkflowStepper } from './WorkflowStepper';
 import { useWorkflowState, type StepId } from '@/hooks/useWorkflowState';
+import { useApiActions } from '@/hooks/useApiActions';
 import { useAppStore } from '@/store';
-import * as api from '@/services/api';
 import { DocumentManagement } from '@/pages/DocumentManagement';
 import { FlowAnalysis } from '@/pages/FlowAnalysis';
 import { TestScenarios } from '@/pages/TestScenarios';
 import { YamlExport } from '@/pages/YamlExport';
+import { ProfilePage } from '@/pages/Profile';
+import { ProjectSettings } from '@/pages/ProjectSettings';
+import { getProfile, listMyInvitations, acceptInvitation, type Profile, type ProjectInvitationItem } from '@/services/api';
+
+// ---------------------------------------------------------------------------
+// Invitations bell
+// ---------------------------------------------------------------------------
+function InvitationsBell() {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [invitations, setInvitations] = useState<ProjectInvitationItem[]>([]);
+  const [accepting, setAccepting] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const { fetchTree, setCurrentProject } = useAppStore();
+
+  const load = async () => {
+    try {
+      const rows = await listMyInvitations();
+      setInvitations(rows);
+    } catch { /* non-fatal */ }
+  };
+
+  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    if (!message) return;
+    const timeout = window.setTimeout(() => setMessage(null), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [message]);
+
+  const handleAccept = async (inv: ProjectInvitationItem) => {
+    setAccepting(inv.invitation_id);
+    setMessage(null);
+    try {
+      const accepted = await acceptInvitation({ invitation_id: inv.invitation_id });
+      await fetchTree();
+      setCurrentProject(inv.project_id);
+      await load();
+      setMessage(`Đã tham gia ${accepted.project_name || inv.project_name || 'project'}`);
+      setOpen(false);
+      navigate('/');
+    } catch {
+      setMessage('Không thể chấp nhận lời mời');
+    } finally {
+      setAccepting(null);
+    }
+  };
+
+  const count = invitations.length;
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => { setOpen((v) => !v); if (!open) void load(); }}
+        className="relative w-8 h-8 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors"
+      >
+        <span className="material-symbols-outlined text-[18px]">notifications</span>
+        {count > 0 && (
+          <span className="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full bg-error text-white text-[9px] font-bold flex items-center justify-center px-1">
+            {count}
+          </span>
+        )}
+      </button>
+
+      {message && (
+        <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-primary/20 bg-surface-container-lowest px-3 py-2 text-xs font-semibold text-on-surface shadow-xl">
+          {message}
+        </div>
+      )}
+
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-10 z-50 w-80 rounded-2xl border border-outline-variant/30 bg-surface-container-lowest shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-outline-variant/20">
+              <span className="text-sm font-bold text-on-surface">Lời mời tham gia</span>
+              <button onClick={() => setOpen(false)} className="text-on-surface-variant hover:text-on-surface">
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+            {invitations.length === 0 ? (
+              <p className="px-4 py-6 text-center text-xs text-on-surface-variant">Không có lời mời nào.</p>
+            ) : (
+              <ul className="max-h-72 overflow-y-auto divide-y divide-outline-variant/20">
+                {invitations.map((inv) => (
+                  <li key={inv.invitation_id} className="flex items-center gap-3 px-4 py-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-on-surface truncate">
+                        {inv.project_name || `Project ${inv.project_id.slice(0, 8)}`}
+                      </p>
+                      <p className="text-[10px] text-on-surface-variant">Vai trò: <span className="uppercase">{inv.role}</span></p>
+                    </div>
+                    <button
+                      disabled={accepting === inv.invitation_id}
+                      onClick={() => void handleAccept(inv)}
+                      className="shrink-0 rounded-lg bg-primary px-2 py-1 text-[10px] font-bold text-on-primary disabled:opacity-50"
+                    >
+                      {accepting === inv.invitation_id ? '...' : 'Chấp nhận'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Top bar (standalone, in-flow — not fixed)
 // ---------------------------------------------------------------------------
 function AppTopBar() {
   const { resolvedMode, toggleMode } = useTheme();
+  const { user, signOut } = useAuthStore();
+  const navigate = useNavigate();
+  const [profile, setProfile] = useState<Profile | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadProfile = async () => {
+      try {
+        const data = await getProfile();
+        if (mounted) setProfile(data);
+      } catch {
+        if (mounted) setProfile(null);
+      }
+    };
+
+    const handleProfileUpdated = (event: Event) => {
+      const nextProfile = (event as CustomEvent<Profile>).detail;
+      setProfile(nextProfile);
+    };
+
+    void loadProfile();
+    window.addEventListener('profile-updated', handleProfileUpdated);
+    return () => {
+      mounted = false;
+      window.removeEventListener('profile-updated', handleProfileUpdated);
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/auth');
+  };
+
+  const displayName =
+    profile?.full_name ||
+    user?.user_metadata?.company_name ||
+    user?.email?.split('@')[0] ||
+    'Admin Console';
+  const roleName = profile?.job_title || user?.user_metadata?.job_title || 'QA Engineer';
+  const avatarUrl =
+    profile?.avatar_url ||
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=0D8ABC&color=fff`;
+
   return (
     <header className="h-14 shrink-0 z-40 border-b border-outline-variant/20 bg-surface/80 backdrop-blur-xl flex items-center justify-between px-6">
       <div className="flex items-center gap-3">
         <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center">
-          <span className="material-symbols-outlined text-[16px] text-on-primary">auto_awesome</span>
+          <span className="material-symbols-outlined text-[16px] text-on-primary">
+            auto_awesome
+          </span>
         </div>
-        <span className="font-headline font-bold text-sm text-on-surface">Mobile Test Generation</span>
+        <span className="font-headline font-bold text-sm text-on-surface">
+          Mobile Test Generation
+        </span>
         <span className="text-[10px] font-label text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full border border-outline-variant/30">
           v1.2.4
         </span>
@@ -50,21 +208,35 @@ function AppTopBar() {
             {resolvedMode === 'dark' ? 'dark_mode' : 'light_mode'}
           </span>
         </button>
-        <button className="w-8 h-8 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors">
-          <span className="material-symbols-outlined text-[18px]">notifications</span>
+        <InvitationsBell />
+        <button
+          onClick={handleSignOut}
+          title="Đăng xuất"
+          className="w-8 h-8 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-red-500 transition-colors"
+        >
+          <span className="material-symbols-outlined text-[18px]">logout</span>
         </button>
         <div className="w-px h-5 bg-outline-variant/30" />
-        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => navigate('/profile')}
+          className="flex items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-surface-container-low"
+          title="Hồ sơ cá nhân"
+        >
           <div className="text-right">
-            <p className="text-xs font-bold font-headline leading-none">Admin Console</p>
+            <p className="text-xs font-bold font-headline leading-none">{displayName}</p>
             <p className="text-[10px] text-on-surface-variant uppercase tracking-widest leading-none mt-0.5">
-              QA Engineer
+              {roleName}
             </p>
           </div>
           <div className="w-8 h-8 rounded-full border border-outline-variant/20 overflow-hidden">
-            <img src="https://i.pravatar.cc/150?img=11" alt="avatar" className="w-full h-full object-cover" />
+            <img
+              src={avatarUrl}
+              alt="avatar"
+              className="w-full h-full object-cover"
+            />
           </div>
-        </div>
+        </button>
       </div>
     </header>
   );
@@ -132,9 +304,9 @@ function CreateProjectDialog({
 // ---------------------------------------------------------------------------
 const STEP_COMPONENTS: Record<StepId, React.ComponentType> = {
   documents: DocumentManagement,
-  flows:     FlowAnalysis,
+  flows: FlowAnalysis,
   scenarios: TestScenarios,
-  export:    YamlExport,
+  export: YamlExport,
 };
 
 // ---------------------------------------------------------------------------
@@ -142,12 +314,29 @@ const STEP_COMPONENTS: Record<StepId, React.ComponentType> = {
 // ---------------------------------------------------------------------------
 export const AppShell: React.FC = () => {
   const workflow = useWorkflowState();
-  const { projects, currentProjectId, setCurrentProject, upsertProject } = useAppStore();
+  const api = useApiActions();
+  const {
+    projects,
+    currentProjectId,
+    treeLoaded,
+    fetchTree,
+    setCurrentProject,
+    upsertProject,
+  } = useAppStore();
+  const location = useLocation();
+  const isProfileRoute = location.pathname === '/profile';
+  const isProjectSettingsRoute = location.pathname.startsWith('/projects/') && location.pathname.endsWith('/settings');
 
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
     return localStorage.getItem('project-panel-collapsed') === 'true';
   });
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!treeLoaded) void fetchTree();
+  }, [fetchTree, treeLoaded]);
 
   function handleToggleCollapse() {
     const next = !panelCollapsed;
@@ -162,7 +351,7 @@ export const AppShell: React.FC = () => {
     setShowCreateDialog(false);
   }
 
-  const panelProjects = projects.map((p) => ({ id: p.project_id, name: p.name }));
+  const panelProjects = projects.map((p) => ({ id: p.project_id, name: p.name, role: p.role }));
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-background">
@@ -174,27 +363,41 @@ export const AppShell: React.FC = () => {
           activeProjectId={currentProjectId}
           onSelectProject={setCurrentProject}
           onCreateProject={() => setShowCreateDialog(true)}
+          onOpenSettings={(id) => {
+            setCurrentProject(id);
+            navigate(`/projects/${id}/settings`);
+          }}
           collapsed={panelCollapsed}
           onToggleCollapse={handleToggleCollapse}
         />
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0">
           <div className="flex-1 overflow-hidden">
-            {(Object.entries(STEP_COMPONENTS) as [StepId, React.ComponentType][]).map(([id, Component]) => (
-              <div
-                key={id}
-                className={workflow.activeStep === id ? 'flex flex-col h-full' : 'hidden'}
-              >
-                <Component />
-              </div>
-            ))}
+            {isProfileRoute ? (
+              <ProfilePage />
+            ) : isProjectSettingsRoute ? (
+              <ProjectSettings />
+            ) : (
+              (Object.entries(STEP_COMPONENTS) as [StepId, React.ComponentType][]).map(
+                ([id, Component]) => (
+                  <div
+                    key={id}
+                    className={workflow.activeStep === id ? 'flex flex-col h-full' : 'hidden'}
+                  >
+                    <Component />
+                  </div>
+                ),
+              )
+            )}
           </div>
 
-          <WorkflowStepper
-            steps={workflow.steps}
-            activeStep={workflow.activeStep}
-            onStepClick={workflow.setActiveStep}
-          />
+          {!isProfileRoute && !isProjectSettingsRoute && (
+            <WorkflowStepper
+              steps={workflow.steps}
+              activeStep={workflow.activeStep}
+              onStepClick={workflow.setActiveStep}
+            />
+          )}
         </main>
       </div>
 

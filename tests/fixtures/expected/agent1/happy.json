@@ -1,0 +1,25 @@
+{
+  "flows": [
+    {
+      "name": "Add Transaction",
+      "source": "Transaction Management > Add Transaction",
+      "steps": [
+        "Open the app from the home screen",
+        "Tap the add transaction button",
+        "Enter a valid amount and choose a category",
+        "Save the transaction and return to the home screen"
+      ]
+    },
+    {
+      "name": "Review Summary",
+      "source": "Transaction Management > Review Summary",
+      "steps": [
+        "Open the app",
+        "Load the home screen transactions",
+        "Review the balance summary card"
+      ]
+    }
+  ],
+  "raw_markdown": "## Flow 1 Add Transaction\n**Source**: Transaction Management > Add Transaction\n1. Open the app from the home screen\n2. Tap the add transaction button\n3. Enter a valid amount and choose a category\n4. Save the transaction and return to the home screen\n\n## Flow 2 Review Summary\n**Source**: Transaction Management > Review Summary\n1. Open the app\n2. Load the home screen transactions\n3. Review the balance summary card\n",
+  "feature_count": 1
+}
