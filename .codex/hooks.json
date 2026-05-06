@@ -5,6 +5,7 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "python3 scripts/log_hook.py --tool codex || python scripts/log_hook.py --tool codex",
             "timeout": 10
           }
@@ -15,6 +16,7 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "python3 scripts/log_hook.py --tool codex || python scripts/log_hook.py --tool codex",
             "timeout": 10
           }
