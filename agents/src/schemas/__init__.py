@@ -6,6 +6,8 @@ must conform to these schemas.
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
@@ -53,7 +55,7 @@ class TestScenario(BaseModel):
     type: str = Field(default="Functional", description="Loại: Functional / UI / Security")
     preconditions: list[str] = Field(default_factory=list, description="Điều kiện tiên quyết")
     steps: list[TestStep] = Field(default_factory=list, description="Các bước test")
-    test_data: dict[str, str] = Field(default_factory=dict, description="Dữ liệu test")
+    test_data: dict[str, Any] = Field(default_factory=dict, description="Dữ liệu test")
     expected_outcome: str = Field(default="", description="Kết luận cuối cùng mong đợi")
     flow_name: str = Field(default="", description="Tên UX flow nguồn (từ Agent 1)")
     feature_name: str = Field(default="", description="Tên feature nhóm (từ flow.source)")
