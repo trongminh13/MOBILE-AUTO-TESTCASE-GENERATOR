@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { AuthPage } from '@/pages/Auth/AuthPage';
+import { LandingPage } from '@/pages/LandingPage';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -32,9 +33,10 @@ export default function App() {
   return (
     <Router>
       <Routes>
+        <Route path="/" element={<LandingPage />} />
         <Route path="/auth" element={<AuthPage />} />
         <Route
-          path="*"
+          path="/app/*"
           element={
             <ProtectedRoute>
               <AppShell />
