@@ -1,4 +1,4 @@
-const ProfileService = require('../services/ProfileService');
+const ProfileService = require("../services/ProfileService");
 
 const toResponse = (profile, user) => ({
   user_id: profile.userId,
@@ -20,7 +20,7 @@ class ProfileController {
       const profile = await ProfileService.getProfile(req.user);
       const data = profile || ProfileService.emptyProfileForUser(req.user);
       return res.json({
-        status: 'success',
+        status: "success",
         data: toResponse(data, req.user),
       });
     } catch (error) {
@@ -32,7 +32,7 @@ class ProfileController {
     try {
       const profile = await ProfileService.upsertProfile(req.user, req.body);
       return res.status(201).json({
-        status: 'success',
+        status: "success",
         data: toResponse(profile, req.user),
       });
     } catch (error) {
@@ -44,7 +44,7 @@ class ProfileController {
     try {
       const profile = await ProfileService.updateProfile(req.user, req.body);
       return res.json({
-        status: 'success',
+        status: "success",
         data: toResponse(profile, req.user),
       });
     } catch (error) {
@@ -56,8 +56,8 @@ class ProfileController {
     try {
       await ProfileService.deleteProfile(req.user);
       return res.json({
-        status: 'success',
-        message: 'Profile deleted successfully',
+        status: "success",
+        message: "Profile deleted successfully",
       });
     } catch (error) {
       next(error);
@@ -68,7 +68,7 @@ class ProfileController {
     try {
       const profile = await ProfileService.uploadAvatar(req.user, req.file);
       return res.json({
-        status: 'success',
+        status: "success",
         data: toResponse(profile, req.user),
       });
     } catch (error) {

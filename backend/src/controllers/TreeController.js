@@ -1,12 +1,14 @@
-const TreeService = require('../services/TreeService');
+const TreeService = require("../services/TreeService");
 
 class TreeController {
   async getTree(req, res, next) {
     try {
-      const { projects, folders, documents } = await TreeService.getTree(req.user);
+      const { projects, folders, documents } = await TreeService.getTree(
+        req.user,
+      );
 
       return res.json({
-        status: 'success',
+        status: "success",
         data: {
           projects: projects.map((p) => ({
             project_id: p.id,
