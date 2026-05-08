@@ -3,6 +3,8 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AppShell } from '@/components/layout/AppShell';
 import { AuthPage } from '@/pages/Auth/AuthPage';
 import { LandingPage } from '@/pages/LandingPage';
+import { UpgradePlanPage } from '@/pages/UpgradePlan';
+import { AdminApp } from '@/pages/Admin';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -35,6 +37,15 @@ export default function App() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/auth" element={<AuthPage />} />
+        <Route path="/admin/*" element={<AdminApp />} />
+        <Route
+          path="/upgrade"
+          element={
+            <ProtectedRoute>
+              <UpgradePlanPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/app/*"
           element={

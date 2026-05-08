@@ -1,7 +1,8 @@
 const { v4: uuidv4 } = require('uuid');
-const { Project, Folder, Document } = require('../models');
+const { Project, Folder, Document, ProjectMember } = require('../models');
 const DocumentService = require('./DocumentService');
 const MembershipService = require('./MembershipService');
+const QuotaService = require('./QuotaService');
 const { ApiError } = require('../middleware/errorHandler');
 
 class ProjectService {
@@ -19,6 +20,17 @@ class ProjectService {
       throw new ApiError(400, 'Project name is required');
     }
     if (!user?.id) throw new ApiError(401, 'Authenticated user is required');
+
+    const sub = await QuotaService.getOrProvisionSubscription(user.id);
+    const { Plan } = require('../models');
+    const plan = await Plan.findById(sub.planId);
+    if (plan?.maxProjects !== null && plan?.maxProjects !== undefined) {
+      const ownedCount = await ProjectMember.countOwnedByUser(user.id);
+      if (ownedCount >= plan.maxProjects) {
+        throw new ApiError(403, `Gói ${plan.name} chỉ cho phép tạo tối đa ${plan.maxProjects} project. Hãy nâng cấp lên Pro để tạo thêm.`);
+      }
+    }
+
     const project = await Project.create({
       id: uuidv4(),
       name: name.trim(),

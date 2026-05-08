@@ -20,6 +20,7 @@ from src.schemas import Agent3Input, Agent3Output, AutomationFile
 logger = logging.getLogger(__name__)
 
 
+
 def _extract_text(content: Any) -> str:
     """Extract plain text from LLM response content (handles string or content-block list)."""
     if isinstance(content, str):
@@ -140,6 +141,8 @@ async def stream_agent_3(
 
     total = len(input_data.scenarios)
     all_yaml_files = []
+    total_input_tokens = 0
+    total_output_tokens = 0
     feedback_prefix = (
         f"<user_feedback>\n{input_data.feedback_prompt}\n</user_feedback>\n\n"
         if input_data.feedback_prompt else ""
@@ -167,6 +170,9 @@ async def stream_agent_3(
         response = None
         try:
             response = await llm.ainvoke(messages)
+            if getattr(response, "usage_metadata", None):
+                total_input_tokens += response.usage_metadata.get("input_tokens", 0)
+                total_output_tokens += response.usage_metadata.get("output_tokens", 0)
             text = _extract_text(response.content)
             data = _parse_json(text)
             yaml_files = data.get("yaml_files", [])
@@ -203,5 +209,6 @@ async def stream_agent_3(
         "data": {
             "yaml_files": all_yaml_files,
             "summary": f"Generated {len(all_yaml_files)} automation scripts.",
+            "token_usage": {"input": total_input_tokens, "output": total_output_tokens},
         }
     }

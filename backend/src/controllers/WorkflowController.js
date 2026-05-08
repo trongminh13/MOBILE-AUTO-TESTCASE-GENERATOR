@@ -263,8 +263,50 @@ class WorkflowController {
           created_at: task.createdAt,
           updated_at: task.updatedAt,
           testcases: task.testcases || [],
+          version_status: task.versionStatus,
+          input_content_hash: task.inputContentHash,
+          output_content_hash: task.outputContentHash,
+          source_run_id: task.sourceRunId,
         },
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Commit a draft task (Stage Gate: user accepts and unlocks next agent)
+   * POST /api/v1/workflows/tasks/:task_id/commit
+   */
+  async commitTask(req, res, next) {
+    try {
+      const { task_id } = req.params;
+      const task = await WorkflowService.commitTask(task_id, req.user);
+      return res.json({
+        status: 'success',
+        data: {
+          task_id: task.id,
+          type: task.type,
+          version_status: task.versionStatus,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Check staleness for all agent stages in a project
+   * GET /api/v1/workflows/staleness?project_id=xxx
+   */
+  async checkStaleness(req, res, next) {
+    try {
+      const { project_id } = req.query;
+      if (!project_id) {
+        return res.status(400).json({ status: 'error', message: 'project_id is required' });
+      }
+      const result = await WorkflowService.checkStaleness(project_id, req.user);
+      return res.json({ status: 'success', data: result });
     } catch (error) {
       next(error);
     }
@@ -337,6 +379,10 @@ class WorkflowController {
           error: task.error,
           created_at: task.createdAt,
           updated_at: task.updatedAt,
+          version_status: task.versionStatus,
+          input_content_hash: task.inputContentHash,
+          output_content_hash: task.outputContentHash,
+          source_run_id: task.sourceRunId,
         },
       });
     } catch (error) {

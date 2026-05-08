@@ -1,8 +1,9 @@
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
-const { Project, ProjectMember, ProjectInvitation, Profile } = require('../models');
+const { Project, ProjectMember, ProjectInvitation, Profile, Plan } = require('../models');
 const supabase = require('../config/database');
 const { ApiError } = require('../middleware/errorHandler');
+const QuotaService = require('./QuotaService');
 
 const ROLES = ['owner', 'admin', 'editor', 'viewer'];
 const INVITABLE_ROLES = ['admin', 'editor', 'viewer'];
@@ -80,12 +81,23 @@ class MembershipService {
 
   async inviteMember(projectId, user, { email, role }) {
     ensureUser(user);
-    await this.requireProjectRole(user.id, projectId, ['owner', 'admin']);
+    const actor = await this.requireProjectRole(user.id, projectId, ['owner', 'admin']);
 
     const normalizedEmail = normalizeEmail(email);
     if (!normalizedEmail) throw new ApiError(400, 'email is required');
     if (!INVITABLE_ROLES.includes(role)) {
       throw new ApiError(400, 'role must be admin, editor, or viewer');
+    }
+
+    // Enforce max_members_per_project based on the inviting user's plan
+    const sub = await QuotaService.getOrProvisionSubscription(user.id);
+    const plan = await Plan.findById(sub.planId);
+    if (plan?.maxMembersPerProject !== null && plan?.maxMembersPerProject !== undefined) {
+      const currentMembers = await ProjectMember.countByProject(projectId);
+      const pendingInvitations = await ProjectInvitation.countPendingByProject(projectId);
+      if (currentMembers + pendingInvitations >= plan.maxMembersPerProject) {
+        throw new ApiError(403, `Gói ${plan.name} chỉ cho phép tối đa ${plan.maxMembersPerProject} thành viên/project. Hãy nâng cấp lên Pro để mời thêm.`);
+      }
     }
 
     return ProjectInvitation.create({

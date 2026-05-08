@@ -54,6 +54,25 @@ class ProjectMemberModel {
     return (data || []).map(this._map);
   }
 
+  static async countByProject(projectId) {
+    const { count, error } = await supabase
+      .from('project_members')
+      .select('*', { count: 'exact', head: true })
+      .eq('project_id', projectId);
+    if (error) throw error;
+    return count || 0;
+  }
+
+  static async countOwnedByUser(userId) {
+    const { count, error } = await supabase
+      .from('project_members')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .eq('role', 'owner');
+    if (error) throw error;
+    return count || 0;
+  }
+
   static async countOwners(projectId) {
     const { count, error } = await supabase
       .from('project_members')

@@ -27,6 +27,10 @@ const config = {
 
   // Upload limits
   MAX_FILE_SIZE: parseInt(process.env.MAX_FILE_SIZE, 10) || 10 * 1024 * 1024, // 10MB
+
+  // Admin JWT (separate from Supabase user auth)
+  ADMIN_JWT_SECRET: process.env.ADMIN_JWT_SECRET || 'change-me-in-production',
+  ADMIN_JWT_EXPIRES_IN: process.env.ADMIN_JWT_EXPIRES_IN || '8h',
 };
 
 module.exports = config;

@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useApiActions } from '@/hooks/useApiActions';
-import type { TestcaseItem } from '@/services/api';
+import type { TestcaseItem, VersionStatus } from '@/services/api';
 import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ResizablePanels } from '@/components/ui/ResizablePanels';
 import { useAppStore } from '@/store';
+import { useQuotaStore } from '@/store/useQuotaStore';
+import { usePipelineStore } from '@/store/usePipelineStore';
 
 // =============================================================================
 // Types
@@ -165,7 +168,26 @@ export const YamlExport: React.FC = () => {
   const [historyOpen, setHistoryOpen] = useState(true);
   const [deleteConfirmTaskId, setDeleteConfirmTaskId] = useState<string | null>(null);
   const currentProjectRole = projects.find((p) => p.project_id === currentProjectId)?.role;
-  const canMutateProject = currentProjectRole !== 'viewer';
+  const quotaBlocked = useQuotaStore((s) => s.isBlocked);
+  const canMutateProject = currentProjectRole !== 'viewer' && !quotaBlocked;
+
+  // Stage Gate: version status of active Agent 2 and Agent 3 tasks
+  const [agent2VersionStatus, setAgent2VersionStatus] = useState<VersionStatus | null>(null);
+  const [agent3VersionStatus, setAgent3VersionStatus] = useState<VersionStatus | null>(null);
+  const [isAgent3Stale, setIsAgent3Stale] = useState(false);
+  const [committing, setCommitting] = useState(false);
+  const pipelineStore = usePipelineStore();
+
+  // Sync agent2VersionStatus from store when TestScenarios commits on another page
+  const storedAgent2Version = usePipelineStore((s) =>
+    agent2ActiveTaskId ? s.taskVersions[agent2ActiveTaskId] : undefined
+  );
+  useEffect(() => {
+    if (storedAgent2Version) setAgent2VersionStatus(storedAgent2Version);
+  }, [storedAgent2Version]);
+
+  // Agent 2 must be committed before Agent 3 can run
+  const agent2IsCommitted = agent2VersionStatus === 'committed' || agent2VersionStatus === null; // null = legacy row
 
   const [feedbackPrompt, setFeedbackPrompt] = useState('');
   const [framework, setFramework] = useState('appium');
@@ -227,6 +249,7 @@ export const YamlExport: React.FC = () => {
       const files = (task.testcases ?? []).filter((tc) => !!tc.automationYaml);
       setYamlFiles(files);
       setAgent3TaskId(taskId);
+      setAgent3VersionStatus((task.version_status as VersionStatus) ?? 'committed');
       restoreAgent3Session(taskId, currentProjectId ?? '');
       await api.saveSessionState('yaml_export', {
         selectedDocIds: [],
@@ -307,6 +330,7 @@ export const YamlExport: React.FC = () => {
   useEffect(() => {
     if (activeAgentType === 'agent3' && taskStatus === 'completed') {
       loadAgent3History();
+      useQuotaStore.getState().fetch().catch(() => {});
     }
   }, [activeAgentType, taskStatus]);
 
@@ -324,6 +348,18 @@ export const YamlExport: React.FC = () => {
       })
     ));
   }, [agent2Testcases]);
+
+  // ── Fetch staleness when project or Agent 2 active task changes ──────────
+  useEffect(() => {
+    if (!currentProjectId) return;
+    pipelineStore.fetchStaleness(currentProjectId).then((data) => {
+      if (data.agent2) setAgent2VersionStatus(data.agent2.versionStatus);
+      if (data.agent3) {
+        setAgent3VersionStatus(data.agent3.versionStatus);
+        setIsAgent3Stale(data.agent3.isStale);
+      }
+    }).catch(() => {});
+  }, [currentProjectId, agent2ActiveTaskId]);
 
   // ── Load Agent 2 testcases when Agent 2 active task changes ─────────────
   useEffect(() => {
@@ -356,11 +392,13 @@ export const YamlExport: React.FC = () => {
   const handleRun = useCallback(async () => {
     if (!canMutateProject) { setRunError('Bạn chỉ có quyền xem project này'); return; }
     if (!agent2ActiveTaskId) { setRunError('Cần chạy Agent 2 trước.'); return; }
+    if (!agent2IsCommitted) { setRunError('Agent 2 chưa được xác nhận. Hãy commit ở bước 2 trước.'); return; }
     sseCtrl.current?.abort();
 
     // Capture previous task id before resetting state
     const previousTaskId = agent3TaskId;
-    const isPartial = agent2Testcases.length > 0 && selectedScenarioIds.size < agent2Testcases.length;
+    // When stale, force a full fresh run — ignore HITL controls
+    const isPartial = !isAgent3Stale && agent2Testcases.length > 0 && selectedScenarioIds.size < agent2Testcases.length;
 
     setRunning(true);
     setRunError(null);
@@ -384,7 +422,7 @@ export const YamlExport: React.FC = () => {
       const res = await api.generateAutomation({
         task_id: agent2ActiveTaskId,
         framework,
-        ...(feedbackPrompt.trim() ? { feedback_prompt: feedbackPrompt.trim() } : {}),
+        ...(!isAgent3Stale && feedbackPrompt.trim() ? { feedback_prompt: feedbackPrompt.trim() } : {}),
         ...(isPartial && previousTaskId ? {
           selected_scenario_ids: [...selectedScenarioIds],
           previous_task_id: previousTaskId,
@@ -451,6 +489,9 @@ export const YamlExport: React.FC = () => {
         onCompleted: async () => {
           setRunning(false);
           notifyAgent3Completed(newTaskId);
+          setAgent3VersionStatus('draft'); // new run always starts as draft
+          pipelineStore.setTaskVersionStatus(newTaskId, 'draft');
+          setIsAgent3Stale(false);
           setScenarioStatus((prev) => {
             const next = new Map(prev);
             for (const [k, v] of next) if (v !== 'done') next.set(k, 'done');
@@ -462,6 +503,7 @@ export const YamlExport: React.FC = () => {
             setYamlFiles(files);
           } catch { /* silent */ }
           await loadAgent3History();
+          useQuotaStore.getState().fetch().catch(() => {});
         },
         onError: (event) => {
           setRunning(false);
@@ -517,17 +559,46 @@ export const YamlExport: React.FC = () => {
   // Render helpers
   // =============================================================================
 
+  // Commit Agent 3 result
+  const handleCommitAgent3 = async () => {
+    if (!agent3TaskId) return;
+    setCommitting(true);
+    try {
+      await pipelineStore.commit(agent3TaskId);
+      setAgent3VersionStatus('committed');
+    } catch { /* silent */ }
+    finally { setCommitting(false); }
+  };
+
   const renderSourceInfo = () => (
-    <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-2.5 mb-3">
+    <div className={`rounded-xl border p-2.5 mb-3 ${
+      agent2ActiveTaskId && !agent2IsCommitted
+        ? 'border-amber-300 bg-amber-50'
+        : isAgent3Stale
+          ? 'border-orange-300 bg-orange-50'
+          : 'border-outline-variant/20 bg-surface-container-low'
+    }`}>
       <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold mb-1">Input — Agent 2 đang active</p>
       {agent2ActiveTaskId ? (
         <>
           <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-secondary shrink-0" />
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${agent2IsCommitted ? 'bg-secondary' : 'bg-amber-500'}`} />
             <span className="text-[11px] font-mono text-on-surface truncate flex-1">
               {agent2ActiveTaskId.slice(0, 8)}...
             </span>
           </div>
+          {!agent2IsCommitted && (
+            <p className="text-[10px] text-amber-700 mt-1 flex items-center gap-1">
+              <span className="material-symbols-outlined text-[12px]">pending_actions</span>
+              Agent 2 chưa được xác nhận — cần commit ở bước 2
+            </p>
+          )}
+          {agent2IsCommitted && isAgent3Stale && (
+            <p className="text-[10px] text-orange-700 mt-1 flex items-center gap-1">
+              <span className="material-symbols-outlined text-[12px]">sync_problem</span>
+              Input Agent 2 đã thay đổi — kết quả hiện tại bị lỗi thời
+            </p>
+          )}
           {agent2Testcases.length > 0 && (
             <div className="mt-1.5 grid grid-cols-2 gap-1.5">
               <div className="rounded-lg bg-surface-container-high px-2 py-1">
@@ -628,39 +699,60 @@ export const YamlExport: React.FC = () => {
 
           {totalYaml > 0 && (
             <div className="space-y-1">
-              <label className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant flex items-center gap-1">
+              <label className={`text-[9px] font-bold uppercase tracking-widest flex items-center gap-1 ${isAgent3Stale ? 'text-on-surface-variant/40' : 'text-on-surface-variant'}`}>
                 <span className="material-symbols-outlined text-[11px]">edit_note</span>
                 Chỉnh sửa (tùy chọn)
               </label>
               <textarea
-                value={feedbackPrompt}
-                onChange={(e) => setFeedbackPrompt(e.target.value)}
-                placeholder="Ví dụ: thêm assertion kiểm tra loading state, dùng Page Object pattern..."
+                value={isAgent3Stale ? '' : feedbackPrompt}
+                onChange={(e) => { if (!isAgent3Stale) setFeedbackPrompt(e.target.value); }}
+                disabled={isAgent3Stale}
+                placeholder={isAgent3Stale ? 'Chạy lại trước khi chỉnh sửa' : 'Ví dụ: thêm assertion kiểm tra loading state, dùng Page Object pattern...'}
                 rows={3}
-                className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-tertiary/50 transition-colors"
+                className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-tertiary/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               />
             </div>
           )}
 
+          {isAgent3Stale && (
+            <div className="flex items-start gap-1.5 px-2.5 py-2 bg-orange-50 border border-orange-200 rounded-lg">
+              <span className="material-symbols-outlined text-orange-500 text-[13px] mt-0.5 shrink-0">sync_problem</span>
+              <p className="text-[10px] text-orange-700 leading-tight">
+                Agent 2 đã thay đổi. Phải chạy lại toàn bộ Agent 3 trước khi có thể chỉnh sửa.
+              </p>
+            </div>
+          )}
+
+          {!agent2IsCommitted && (
+            <div className="flex items-start gap-1.5 px-2.5 py-2 bg-amber-50 border border-amber-200 rounded-lg">
+              <span className="material-symbols-outlined text-amber-500 text-[13px] mt-0.5 shrink-0">pending_actions</span>
+              <p className="text-[10px] text-amber-700 leading-tight">
+                Agent 2 chưa được xác nhận. Commit ở bước 2 trước khi chạy Agent 3.
+              </p>
+            </div>
+          )}
+
           {(() => {
-            const isPartial = agent2Testcases.length > 0 && selectedScenarioIds.size < agent2Testcases.length;
+            const isPartial = !isAgent3Stale && agent2Testcases.length > 0 && selectedScenarioIds.size < agent2Testcases.length;
             const noneSelected = agent2Testcases.length > 0 && selectedScenarioIds.size === 0;
             const isRerun = totalYaml > 0;
-            const withFeedback = feedbackPrompt.trim().length > 0;
-            const btnLabel = isRerun
-              ? isPartial
-                ? `Chạy lại ${selectedScenarioIds.size}/${agent2Testcases.length} scenarios`
-                : withFeedback ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 3'
-              : 'Chạy Agent 3';
-            const btnIcon = isRerun
+            const withFeedback = !isAgent3Stale && feedbackPrompt.trim().length > 0;
+            const btnLabel = isAgent3Stale
+              ? 'Chạy lại Agent 3'
+              : isRerun
+                ? isPartial
+                  ? `Chạy lại ${selectedScenarioIds.size}/${agent2Testcases.length} scenarios`
+                  : withFeedback ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 3'
+                : 'Chạy Agent 3';
+            const btnIcon = isAgent3Stale ? 'refresh' : isRerun
               ? withFeedback || isPartial ? 'rate_review' : 'refresh'
               : 'code';
-            const isPrimary = !isRerun || withFeedback || isPartial;
+            const isPrimary = !isRerun || withFeedback || isPartial || isAgent3Stale;
             return (
               <Button
                 onClick={handleRun}
-                disabled={!agent2ActiveTaskId || running || noneSelected || !canMutateProject}
-                title={!canMutateProject ? 'Viewer chỉ có quyền xem project này' : undefined}
+                disabled={!agent2ActiveTaskId || !agent2IsCommitted || running || noneSelected || !canMutateProject}
+                title={!canMutateProject ? 'Viewer chỉ có quyền xem project này' : !agent2IsCommitted ? 'Cần commit Agent 2 trước' : undefined}
                 variant={isPrimary ? 'primary' : 'toolbar'}
                 className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
                   ${!isPrimary ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface' : 'shadow-lg shadow-tertiary/20'}
@@ -916,9 +1008,9 @@ export const YamlExport: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex-1 flex gap-6 overflow-hidden min-h-0">
-          {/* ── Left Panel (30%) ── */}
-          <div className="w-[30%] flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden shrink-0">
+        <ResizablePanels storageKey="yaml-export" defaultLeftPercent={30} minLeftPx={220} minRightPx={360} className="flex-1 min-h-0">
+          {/* ── Left Panel ── */}
+          <div className="flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden h-full">
             <div className="px-4 py-3 bg-surface-container-low border-b border-outline-variant/20 shrink-0">
               <span className="text-xs font-bold font-headline uppercase tracking-wide text-on-surface">
                 Test Scenarios
@@ -964,7 +1056,36 @@ export const YamlExport: React.FC = () => {
           </div>
 
           {/* ── Right Panel (70%) ── */}
-          <div className="w-[70%] flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden min-h-0">
+          <div className="flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/20 shadow-sm overflow-hidden min-h-0 h-full">
+            {/* Stage Gate Banner for Agent 3 */}
+            {totalYaml > 0 && !running && agent3VersionStatus === 'draft' && (
+              <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-amber-600 text-base">pending_actions</span>
+                  <div>
+                    <p className="text-xs font-bold text-amber-800">Scripts chưa được xác nhận (draft)</p>
+                    <p className="text-[10px] text-amber-700">Xác nhận kết quả cuối cùng của pipeline.</p>
+                  </div>
+                </div>
+                <button
+                  onClick={handleCommitAgent3}
+                  disabled={committing || !canMutateProject}
+                  className="text-xs px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {committing ? (
+                    <><span className="material-symbols-outlined text-sm animate-spin">progress_activity</span> Đang xác nhận...</>
+                  ) : (
+                    <><span className="material-symbols-outlined text-sm">check_circle</span> Xác nhận kết quả</>
+                  )}
+                </button>
+              </div>
+            )}
+            {totalYaml > 0 && !running && agent3VersionStatus === 'committed' && (
+              <div className="px-5 py-2 bg-green-50 border-b border-green-200 flex items-center gap-2 shrink-0">
+                <span className="material-symbols-outlined text-green-600 text-base">verified</span>
+                <p className="text-xs font-medium text-green-800">Pipeline hoàn chỉnh — kết quả đã được xác nhận.</p>
+              </div>
+            )}
             <div className="px-5 py-3 bg-surface-container-low border-b border-outline-variant/20 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="flex gap-1.5 shrink-0">
@@ -1001,7 +1122,7 @@ export const YamlExport: React.FC = () => {
               {renderCodeViewer()}
             </div>
           </div>
-        </div>
+        </ResizablePanels>
       </div>
 
       <ConfirmDialog

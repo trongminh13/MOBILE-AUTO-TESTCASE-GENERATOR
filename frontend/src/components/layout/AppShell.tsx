@@ -14,6 +14,7 @@ import { YamlExport } from '@/pages/YamlExport';
 import { ProfilePage } from '@/pages/Profile';
 import { ProjectSettings } from '@/pages/ProjectSettings';
 import { getProfile, listMyInvitations, acceptInvitation, type Profile, type ProjectInvitationItem } from '@/services/api';
+import { useQuotaStore } from '@/store/useQuotaStore';
 
 // ---------------------------------------------------------------------------
 // Invitations bell
@@ -121,6 +122,42 @@ function InvitationsBell() {
 }
 
 // ---------------------------------------------------------------------------
+// Quota badge
+// ---------------------------------------------------------------------------
+function QuotaBadge() {
+  const { summary, isBlocked, isNearLimit } = useQuotaStore();
+  const navigate = useNavigate();
+
+  if (!summary) return null;
+
+  const pct = summary.creditsTotal > 0
+    ? Math.min(100, Math.round((summary.creditsUsed / summary.creditsTotal) * 100))
+    : 0;
+
+  const color = isBlocked
+    ? 'bg-error/10 border-error/30 text-error'
+    : isNearLimit
+    ? 'bg-warning/10 border-warning/30 text-warning'
+    : 'bg-surface-container border-outline-variant/30 text-on-surface-variant';
+
+  const barColor = isBlocked ? 'bg-error' : isNearLimit ? 'bg-yellow-400' : 'bg-primary';
+
+  return (
+    <button
+      onClick={() => navigate('/upgrade')}
+      title="Xem & nâng cấp plan"
+      className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:opacity-80 ${color}`}
+    >
+      <span className="material-symbols-outlined text-[14px]">toll</span>
+      <span>{summary.creditsRemaining}<span className="font-normal opacity-60">/{summary.creditsTotal}</span></span>
+      <div className="w-16 h-1.5 rounded-full bg-outline-variant/20 overflow-hidden">
+        <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+      </div>
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Top bar (standalone, in-flow — not fixed)
 // ---------------------------------------------------------------------------
 function AppTopBar() {
@@ -128,6 +165,9 @@ function AppTopBar() {
   const { user, signOut } = useAuthStore();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const fetchQuota = useQuotaStore((s) => s.fetch);
+
+  useEffect(() => { void fetchQuota(); }, [fetchQuota]);
 
   useEffect(() => {
     let mounted = true;
@@ -199,6 +239,7 @@ function AppTopBar() {
       </div>
 
       <div className="flex items-center gap-3">
+        <QuotaBadge />
         <button
           onClick={toggleMode}
           title="Toggle theme"
@@ -254,12 +295,24 @@ function CreateProjectDialog({
 }) {
   const [value, setValue] = useState('New Project');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async () => {
     const name = value.trim();
     if (!name || submitting) return;
     setSubmitting(true);
-    await onSubmit(name).finally(() => setSubmitting(false));
+    setError(null);
+    try {
+      await onSubmit(name);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+        (err as Error)?.message ??
+        'Tạo dự án thất bại';
+      setError(msg);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -278,6 +331,11 @@ function CreateProjectDialog({
           className="w-full rounded-xl border border-outline-variant/30 px-3 py-2 text-sm outline-none focus:border-primary bg-surface-container-low"
           placeholder="Nhập tên dự án..."
         />
+        {error && (
+          <p className="mt-3 rounded-xl border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">
+            {error}
+          </p>
+        )}
         <div className="mt-4 flex justify-end gap-2">
           <button
             onClick={onCancel}
@@ -312,6 +370,41 @@ const STEP_COMPONENTS: Record<StepId, React.ComponentType> = {
 // ---------------------------------------------------------------------------
 // AppShell
 // ---------------------------------------------------------------------------
+function QuotaWarningBanner() {
+  const { summary, isBlocked, isNearLimit } = useQuotaStore();
+  const navigate = useNavigate();
+
+  if (!summary || (!isBlocked && !isNearLimit)) return null;
+
+  return (
+    <div className={`shrink-0 flex items-center justify-between px-6 py-2 text-xs font-semibold border-b ${
+      isBlocked
+        ? 'bg-error/10 border-error/20 text-error'
+        : 'bg-yellow-50 border-yellow-200 text-yellow-800 dark:bg-yellow-900/20 dark:border-yellow-700/30 dark:text-yellow-300'
+    }`}>
+      <div className="flex items-center gap-2">
+        <span className="material-symbols-outlined text-[15px]">
+          {isBlocked ? 'block' : 'warning'}
+        </span>
+        {isBlocked
+          ? `Bạn đã dùng hết ${summary.creditsTotal} credits. Không thể chạy thêm agent cho đến khi nâng cấp.`
+          : `Bạn đã dùng ${summary.creditsUsed}/${summary.creditsTotal} credits (${Math.round((summary.creditsUsed / summary.creditsTotal) * 100)}%). Sắp hết quota.`
+        }
+      </div>
+      <button
+        onClick={() => navigate('/upgrade')}
+        className={`shrink-0 ml-4 rounded-lg px-2.5 py-1 text-[11px] font-bold border transition-opacity hover:opacity-80 ${
+          isBlocked
+            ? 'bg-error text-white border-error'
+            : 'bg-yellow-500 text-white border-yellow-500'
+        }`}
+      >
+        Nâng cấp ngay
+      </button>
+    </div>
+  );
+}
+
 export const AppShell: React.FC = () => {
   const workflow = useWorkflowState();
   const api = useApiActions();
@@ -349,6 +442,7 @@ export const AppShell: React.FC = () => {
     upsertProject(res.data);
     setCurrentProject(res.data.project_id);
     setShowCreateDialog(false);
+    // errors propagate up to CreateProjectDialog which displays them inline
   }
 
   const panelProjects = projects.map((p) => ({ id: p.project_id, name: p.name, role: p.role }));
@@ -356,6 +450,7 @@ export const AppShell: React.FC = () => {
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-background">
       <AppTopBar />
+      <QuotaWarningBanner />
 
       <div className="flex flex-1 min-h-0">
         <ProjectPanel

@@ -3,6 +3,7 @@ const cors = require('cors');
 const { PORT, NODE_ENV, FRONTEND_URL } = require('./config/environment');
 const supabase = require('./config/database');
 const routes = require('./routes');
+const { startBatchJobs } = require('./jobs/batchJob');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const { requestLogger } = require('./middleware/logger');
 
@@ -66,6 +67,7 @@ const startServer = async () => {
       console.log(`[Server] Backend running on http://localhost:${PORT}`);
       console.log(`[Server] Environment: ${NODE_ENV}`);
       console.log(`[Server] Agents URL: ${process.env.AGENTS_BASE_URL || 'http://localhost:8000'}`);
+      startBatchJobs();
     });
   } catch (error) {
     console.error('[Server] Failed to start:', error);

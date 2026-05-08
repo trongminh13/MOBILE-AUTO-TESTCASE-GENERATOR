@@ -1,9 +1,17 @@
 const { v4: uuidv4 } = require("uuid");
+const crypto = require("crypto");
 const { Task, Document, Testcase } = require("../models");
 const AgentService = require("./AgentService");
 const DocumentService = require("./DocumentService");
 const MembershipService = require("./MembershipService");
+const QuotaService = require("./QuotaService");
 const { ApiError } = require("../middleware/errorHandler");
+
+/** Compute a stable SHA256 hex digest of any JSON-serializable value. */
+function contentHash(value) {
+  const json = typeof value === "string" ? value : JSON.stringify(value);
+  return crypto.createHash("sha256").update(json, "utf8").digest("hex");
+}
 // parseAgent1Output is deprecated - kept for backward compatibility only
 // const { parseAgent1Output } = require('../utils/agentParser');
 
@@ -51,16 +59,21 @@ class WorkflowService {
       }
     }
 
+    // Hash the input so downstream agents can detect staleness
+    const inputHash = contentHash({ documentIds: [...documentIds].sort(), promptProfile: promptProfile || "" });
+
     const task = await Task.create({
       id: uuidv4(),
       projectId,
       type: "extract-flows",
       status: "pending",
       promptProfile,
+      inputContentHash: inputHash,
+      versionStatus: "draft",
     });
 
     // Trigger agent asynchronously (don't await)
-    this._runAgent1Extraction(task, documentIds, feedbackPrompt).catch((error) => {
+    this._runAgent1Extraction(task, documentIds, feedbackPrompt, user?.id).catch((error) => {
       console.error("[WorkflowService] Agent 1 extraction failed:", error);
     });
 
@@ -119,15 +132,21 @@ class WorkflowService {
       throw new Error("Source task must be an extract-flows task");
     }
 
+    // Input hash = hash of Agent 1's output (for staleness detection on Agent 3 side)
+    const inputHash = sourceTask.outputContentHash || contentHash(sourceTask.result?.flows || []);
+
     const task = await Task.create({
       id: uuidv4(),
       projectId: sourceTask.projectId,
       type: "generate-testcases",
       status: "pending",
+      inputContentHash: inputHash,
+      sourceRunId: sourceTask.id,
+      versionStatus: "draft",
     });
 
     // Trigger agent asynchronously
-    this._runAgent2Generation(task, sourceTask, feedbackPrompt, selectedFlowNames, previousTaskId).catch((error) => {
+    this._runAgent2Generation(task, sourceTask, feedbackPrompt, selectedFlowNames, previousTaskId, user?.id).catch((error) => {
       console.error("[WorkflowService] Agent 2 generation failed:", error);
     });
 
@@ -151,15 +170,21 @@ class WorkflowService {
       throw new Error("Source task must be a generate-testcases task");
     }
 
+    // Input hash = hash of Agent 2's output (for staleness detection)
+    const inputHash = sourceTask.outputContentHash || contentHash(sourceTask.result?.scenarios || []);
+
     const task = await Task.create({
       id: uuidv4(),
       projectId: sourceTask.projectId,
       type: "generate-automation",
       status: "pending",
+      inputContentHash: inputHash,
+      sourceRunId: sourceTask.id,
+      versionStatus: "draft",
     });
 
     // Trigger agent asynchronously
-    this._runAgent3Automation(task, sourceTask, framework, feedbackPrompt, selectedScenarioIds, previousTaskId).catch((error) => {
+    this._runAgent3Automation(task, sourceTask, framework, feedbackPrompt, selectedScenarioIds, previousTaskId, user?.id).catch((error) => {
       console.error("[WorkflowService] Agent 3 automation failed:", error);
     });
 
@@ -224,25 +249,39 @@ class WorkflowService {
    * @returns {Promise<Object[]>}
    */
   async listTasks(filters = {}) {
-    if (!filters.user) return Task.list(filters);
-    if (filters.projectId) {
-      await MembershipService.requireProjectRole(filters.user.id, filters.projectId, ['owner', 'admin', 'editor', 'viewer']);
-      return Task.list(filters);
+    const enrichedFilters = { ...filters };
+
+    if (filters.user) {
+      const sub = await QuotaService.getOrProvisionSubscription(filters.user.id);
+      const { Plan } = require('../models');
+      const plan = await Plan.findById(sub.planId);
+      if (plan?.taskHistoryDays) {
+        const since = new Date();
+        since.setDate(since.getDate() - plan.taskHistoryDays);
+        enrichedFilters.sinceDate = since.toISOString();
+      }
     }
 
-    const projectIds = await MembershipService.listAccessibleProjectIds(filters.user.id);
+    if (!enrichedFilters.user) return Task.list(enrichedFilters);
+    if (enrichedFilters.projectId) {
+      await MembershipService.requireProjectRole(enrichedFilters.user.id, enrichedFilters.projectId, ['owner', 'admin', 'editor', 'viewer']);
+      return Task.list(enrichedFilters);
+    }
+
+    const projectIds = await MembershipService.listAccessibleProjectIds(enrichedFilters.user.id);
     const rows = (await Promise.all(
-      projectIds.map((projectId) => Task.list({ ...filters, projectId })),
+      projectIds.map((projectId) => Task.list({ ...enrichedFilters, projectId })),
     )).flat();
     return rows
       .sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime())
-      .slice(0, filters.limit || 50);
+      .slice(0, enrichedFilters.limit || 50);
   }
 
   /**
    * Get the latest completed task for the project that owns a document.
+   * Auto-propagation only sees committed tasks — draft tasks are invisible to downstream.
    * @param {string} documentId
-   * @returns {Promise<Object|null>} Latest completed task
+   * @returns {Promise<Object|null>} Latest completed committed task
    */
   async getLatestCompletedTask(documentId, type, user) {
     const document = await Document.findById(documentId);
@@ -250,14 +289,100 @@ class WorkflowService {
     if (user) {
       await MembershipService.requireProjectRole(user.id, document.projectId, ['owner', 'admin', 'editor', 'viewer']);
     }
+    // First try committed, fall back to any completed (legacy rows have no version_status)
+    const committed = await Task.findLatestByProject(document.projectId, type, "completed", "committed");
+    if (committed) return committed;
     return Task.findLatestByProject(document.projectId, type, "completed");
+  }
+
+  /**
+   * Commit a draft task, making it the active version for downstream agents.
+   * @param {string} taskId
+   * @param {Object} user
+   */
+  async commitTask(taskId, user) {
+    const task = await Task.findById(taskId);
+    if (!task) throw new ApiError(404, 'Task not found');
+    if (user) await MembershipService.requireProjectRole(user.id, task.projectId, ['owner', 'admin', 'editor']);
+    if (task.status !== 'completed') throw new ApiError(400, 'Only completed tasks can be committed');
+    if (task.versionStatus === 'committed') return task; // idempotent
+    const updated = await Task.commitTask(taskId);
+    console.log(`[WorkflowService] Task committed: id=${taskId}, type=${task.type}`);
+    return updated;
+  }
+
+  /**
+   * Check staleness for each agent stage in a project.
+   * Returns an object with staleness info for Agent 1, 2, and 3.
+   * @param {string} projectId
+   * @param {Object} user
+   */
+  async checkStaleness(projectId, user) {
+    if (user) {
+      await MembershipService.requireProjectRole(user.id, projectId, ['owner', 'admin', 'editor', 'viewer']);
+    }
+
+    // Latest completed task per stage (any version_status — we need to compare hashes)
+    const [agent1Latest, agent2Latest, agent3Latest] = await Promise.all([
+      Task.findLatestByProject(projectId, 'extract-flows', 'completed'),
+      Task.findLatestByProject(projectId, 'generate-testcases', 'completed'),
+      Task.findLatestByProject(projectId, 'generate-automation', 'completed'),
+    ]);
+
+    // Latest COMMITTED task per stage (what downstream agents should use)
+    const [agent1Committed, agent2Committed] = await Promise.all([
+      Task.findLatestByProject(projectId, 'extract-flows', 'completed', 'committed'),
+      Task.findLatestByProject(projectId, 'generate-testcases', 'completed', 'committed'),
+    ]);
+
+    const result = {
+      agent1: agent1Latest ? {
+        taskId: agent1Latest.id,
+        versionStatus: agent1Latest.versionStatus,
+        outputContentHash: agent1Latest.outputContentHash,
+        isDraft: agent1Latest.versionStatus === 'draft',
+      } : null,
+      agent2: null,
+      agent3: null,
+    };
+
+    if (agent2Latest) {
+      // Agent 2 is stale if its input_hash != active committed Agent 1's output_hash
+      const activeA1OutputHash = agent1Committed?.outputContentHash || agent1Latest?.outputContentHash;
+      const isStale = !!(activeA1OutputHash && agent2Latest.inputContentHash &&
+        agent2Latest.inputContentHash !== activeA1OutputHash);
+      result.agent2 = {
+        taskId: agent2Latest.id,
+        versionStatus: agent2Latest.versionStatus,
+        outputContentHash: agent2Latest.outputContentHash,
+        isDraft: agent2Latest.versionStatus === 'draft',
+        isStale,
+        upstreamHash: activeA1OutputHash || null,
+      };
+    }
+
+    if (agent3Latest) {
+      const activeA2OutputHash = agent2Committed?.outputContentHash || agent2Latest?.outputContentHash;
+      const isStale = !!(activeA2OutputHash && agent3Latest.inputContentHash &&
+        agent3Latest.inputContentHash !== activeA2OutputHash);
+      result.agent3 = {
+        taskId: agent3Latest.id,
+        versionStatus: agent3Latest.versionStatus,
+        outputContentHash: agent3Latest.outputContentHash,
+        isDraft: agent3Latest.versionStatus === 'draft',
+        isStale,
+        upstreamHash: activeA2OutputHash || null,
+      };
+    }
+
+    return result;
   }
 
   /**
    * Internal: Run Agent 1 extraction
    * @private
    */
-  async _runAgent1Extraction(task, documentIds, feedbackPrompt = '') {
+  async _runAgent1Extraction(task, documentIds, feedbackPrompt = '', userId = null) {
 
     // Download and concatenate all documents
     let rawText = "";
@@ -380,6 +505,7 @@ class WorkflowService {
           );
 
           if (agentError) {
+            if (userId) QuotaService.recordFailedUsage({ userId, projectId: task.projectId, taskId: task.id, agentType: 'agent_1' }).catch(() => {});
             throw new Error(`Agent error: ${agentError}`);
           }
 
@@ -402,6 +528,7 @@ class WorkflowService {
               steps: flow.steps || [],
             }));
 
+            const outputHash = contentHash(mappedFlows);
             await Task.update(task.id, {
               result: {
                 flows: mappedFlows,
@@ -410,7 +537,12 @@ class WorkflowService {
                 ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
               },
               status: "completed",
+              output_content_hash: outputHash,
             });
+            const t1In = completedData.token_usage?.input || 0;
+            const t1Out = completedData.token_usage?.output || 0;
+            console.log(`[Agent1] token_usage — input: ${t1In}, output: ${t1Out}, total: ${t1In + t1Out} (task=${task.id})`);
+            if (userId) QuotaService.recordUsage({ userId, projectId: task.projectId, taskId: task.id, agentType: 'agent_1', tokenInput: t1In, tokenOutput: t1Out }).catch(() => {});
           } else if (result && result.trim().length > 0) {
             // Fallback: use accumulated markdown
             console.log(
@@ -456,7 +588,7 @@ class WorkflowService {
    * Internal: Run Agent 2 scenario generation
    * @private
    */
-  async _runAgent2Generation(task, sourceTask, feedbackPrompt = '', selectedFlowNames = [], previousTaskId = '') {
+  async _runAgent2Generation(task, sourceTask, feedbackPrompt = '', selectedFlowNames = [], previousTaskId = '', userId = null) {
     await Task.update(task.id, { status: "processing" });
 
     let flows = (sourceTask.result?.flows || []).map((f) => ({
@@ -576,6 +708,7 @@ class WorkflowService {
         );
         try {
           if (agentError) {
+            if (userId) QuotaService.recordFailedUsage({ userId, projectId: task.projectId, taskId: task.id, agentType: 'agent_2' }).catch(() => {});
             throw new Error(`Agent error: ${agentError}`);
           }
           if (!completedData && (!result || result.trim().length === 0)) {
@@ -635,6 +768,7 @@ class WorkflowService {
             }
           }
 
+          const outputHash = contentHash(finalScenarios);
           // Mark completed AFTER testcases are persisted
           await Task.update(task.id, {
             result: {
@@ -644,7 +778,12 @@ class WorkflowService {
               ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
             },
             status: "completed",
+            output_content_hash: outputHash,
           });
+          const t2In = completedData?.token_usage?.input || 0;
+          const t2Out = completedData?.token_usage?.output || 0;
+          console.log(`[Agent2] token_usage — input: ${t2In}, output: ${t2Out}, total: ${t2In + t2Out} (task=${task.id})`);
+          if (userId) QuotaService.recordUsage({ userId, projectId: task.projectId, taskId: task.id, agentType: 'agent_2', tokenInput: t2In, tokenOutput: t2Out }).catch(() => {});
         } catch (parseError) {
           console.error(
             `[Agent2] Save error for task=${task.id}:`,
@@ -679,7 +818,7 @@ class WorkflowService {
    * Internal: Run Agent 3 automation code generation
    * @private
    */
-  async _runAgent3Automation(task, sourceTask, framework = "appium", feedbackPrompt = '', selectedScenarioIds = [], previousTaskId = '') {
+  async _runAgent3Automation(task, sourceTask, framework = "appium", feedbackPrompt = '', selectedScenarioIds = [], previousTaskId = '', userId = null) {
     await Task.update(task.id, { status: "processing" });
 
     // Read scenarios from testcases DB (more reliable than result field)
@@ -771,7 +910,10 @@ class WorkflowService {
       response.data.on("end", async () => {
         console.log(`[Agent3] Stream ended — chunks=${chunkCount}, agentError=${agentError}, hasCompleted=${!!completedData}`);
         try {
-          if (agentError) throw new Error(`Agent error: ${agentError}`);
+          if (agentError) {
+            if (userId) QuotaService.recordFailedUsage({ userId, projectId: task.projectId, taskId: task.id, agentType: 'agent_3' }).catch(() => {});
+            throw new Error(`Agent error: ${agentError}`);
+          }
           if (!completedData) throw new Error("Agent returned empty result");
 
           const yamlFiles = completedData.yaml_files || [];
@@ -821,6 +963,7 @@ class WorkflowService {
             }
           }
 
+          const outputHash = contentHash(yamlFiles);
           // Mark completed AFTER files are persisted
           await Task.update(task.id, {
             result: {
@@ -830,7 +973,13 @@ class WorkflowService {
               ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
             },
             status: "completed",
+            output_content_hash: outputHash,
           });
+          const t3In = completedData.token_usage?.input || 0;
+          const t3Out = completedData.token_usage?.output || 0;
+          console.log(`[Agent3] token_usage — input: ${t3In}, output: ${t3Out}, total: ${t3In + t3Out} (task=${task.id})`);
+          console.log(`[Agent3] billing userId=${userId ?? 'NULL — skipping quota'}`);
+          if (userId) QuotaService.recordUsage({ userId, projectId: task.projectId, taskId: task.id, agentType: 'agent_3', tokenInput: t3In, tokenOutput: t3Out }).catch((err) => console.error('[Agent3] recordUsage error:', err.message));
         } catch (err) {
           console.error(`[Agent3] Save error for task=${task.id}:`, err.message);
           await Task.update(task.id, {
