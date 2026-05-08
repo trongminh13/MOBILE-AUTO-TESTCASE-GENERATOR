@@ -12,7 +12,6 @@ from src.schemas import Agent2Input, Agent2Output, TestScenario
 
 logger = logging.getLogger(__name__)
 
-
 def _get_llm(model: str | None = None) -> ChatOpenAI:
     """Create the LLM instance."""
     model_name = model or os.getenv("DEFAULT_MODEL", "kr/claude-sonnet-4.5")
@@ -102,7 +101,9 @@ async def stream_agent_2(
     parser = JsonOutputParser()
     
     accumulated_scenarios = []
-    
+    total_input_tokens = 0
+    total_output_tokens = 0
+
     if not input_data.flows:
         # Single turn fallback
         messages = [
@@ -132,6 +133,9 @@ async def stream_agent_2(
         ]
         
         response = await llm.ainvoke(messages)
+        if getattr(response, "usage_metadata", None):
+            total_input_tokens += response.usage_metadata.get("input_tokens", 0)
+            total_output_tokens += response.usage_metadata.get("output_tokens", 0)
         try:
             data = parser.parse(response.content)
             scenarios = data.get("scenarios", [])
@@ -157,6 +161,7 @@ async def stream_agent_2(
         "data": {
             "feature_name": input_data.feature_name,
             "scenarios": accumulated_scenarios,
-            "count": len(accumulated_scenarios)
+            "count": len(accumulated_scenarios),
+            "token_usage": {"input": total_input_tokens, "output": total_output_tokens},
         }
     }

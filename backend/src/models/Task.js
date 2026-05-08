@@ -12,6 +12,10 @@ class TaskModel {
         prompt_profile: data.promptProfile,
         result: data.result,
         error: data.error,
+        input_content_hash: data.inputContentHash || null,
+        output_content_hash: data.outputContentHash || null,
+        source_run_id: data.sourceRunId || null,
+        version_status: data.versionStatus || 'draft',
       }])
       .select()
       .single();
@@ -72,6 +76,7 @@ class TaskModel {
     if (filters.type)      query = query.eq('type', filters.type);
     if (filters.status)    query = query.eq('status', filters.status);
     if (filters.projectId) query = query.eq('project_id', filters.projectId);
+    if (filters.sinceDate) query = query.gte('created_at', filters.sinceDate);
 
     const { data, error } = await query;
     if (error) throw error;
@@ -87,7 +92,7 @@ class TaskModel {
     if (error) throw error;
   }
 
-  static async findLatestByProject(projectId, type, status = null) {
+  static async findLatestByProject(projectId, type, status = null, versionStatus = null) {
     let query = supabase
       .from('tasks')
       .select('*')
@@ -97,10 +102,23 @@ class TaskModel {
 
     if (type) query = query.eq('type', type);
     if (status) query = query.eq('status', status);
+    if (versionStatus) query = query.eq('version_status', versionStatus);
 
     const { data, error } = await query;
     if (error) throw error;
     return data?.[0] ? this._map(data[0]) : null;
+  }
+
+  static async commitTask(id) {
+    const { data: record, error } = await supabase
+      .from('tasks')
+      .update({ version_status: 'committed' })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw error;
+    return this._map(record);
   }
 
   static _map(row) {
@@ -115,6 +133,10 @@ class TaskModel {
       error: row.error,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
+      inputContentHash: row.input_content_hash || null,
+      outputContentHash: row.output_content_hash || null,
+      sourceRunId: row.source_run_id || null,
+      versionStatus: row.version_status || 'committed',
     };
   }
 }

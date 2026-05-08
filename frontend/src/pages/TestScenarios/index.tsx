@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApiActions } from '@/hooks/useApiActions';
-import type { TestcaseItem } from '@/services/api';
+import type { TestcaseItem, VersionStatus } from '@/services/api';
 import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ResizablePanels } from '@/components/ui/ResizablePanels';
 import { useAppStore } from '@/store';
+import { useQuotaStore } from '@/store/useQuotaStore';
+import { usePipelineStore } from '@/store/usePipelineStore';
 
 // =============================================================================
 // Types
@@ -432,8 +435,27 @@ export const TestScenarios: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
 
   const currentProjectRole = projects.find((p) => p.project_id === currentProjectId)?.role;
+  const quotaBlocked = useQuotaStore((s) => s.isBlocked);
   const canMutateProject = currentProjectRole !== 'viewer';
-  const canRunAgent2 = !!agent1ActiveTaskId && !running && canMutateProject;
+
+  // Stage Gate: version status of active Agent 1 and Agent 2 tasks
+  const [agent1VersionStatus, setAgent1VersionStatus] = useState<VersionStatus | null>(null);
+  const [agent2VersionStatus, setAgent2VersionStatus] = useState<VersionStatus | null>(null);
+  const [isAgent2Stale, setIsAgent2Stale] = useState(false);
+  const [committing, setCommitting] = useState(false);
+  const pipelineStore = usePipelineStore();
+
+  // Sync agent1VersionStatus from store when FlowAnalysis commits on another page
+  const storedAgent1Version = usePipelineStore((s) =>
+    agent1ActiveTaskId ? s.taskVersions[agent1ActiveTaskId] : undefined
+  );
+  useEffect(() => {
+    if (storedAgent1Version) setAgent1VersionStatus(storedAgent1Version);
+  }, [storedAgent1Version]);
+
+  // Agent 1 must be committed before Agent 2 can run
+  const agent1IsCommitted = agent1VersionStatus === 'committed' || agent1VersionStatus === null; // null = legacy row (committed by default)
+  const canRunAgent2 = !!agent1ActiveTaskId && agent1IsCommitted && !running && canMutateProject && !quotaBlocked;
 
   // ============================================================
   // Elapsed timer
@@ -479,6 +501,7 @@ export const TestScenarios: React.FC = () => {
           setSelectedFlowNames(new Set(task.testcases.map((tc) => tc.flowName || '').filter(Boolean)));
         }
         setAgent2TaskId(taskId);
+        setAgent2VersionStatus((task.version_status as VersionStatus) ?? 'committed');
         await api.saveSessionState('test_scenarios', {
           selectedDocIds: [],
           taskId,
@@ -486,6 +509,17 @@ export const TestScenarios: React.FC = () => {
         }).catch(() => {});
       }
     } catch { /* silent */ }
+  };
+
+  // Commit Agent 2 result
+  const handleCommitAgent2 = async () => {
+    if (!agent2TaskId) return;
+    setCommitting(true);
+    try {
+      await pipelineStore.commit(agent2TaskId);
+      setAgent2VersionStatus('committed');
+    } catch { /* silent */ }
+    finally { setCommitting(false); }
   };
 
   const handleDeleteHistory = (taskId: string) => {
@@ -535,6 +569,7 @@ export const TestScenarios: React.FC = () => {
   useEffect(() => {
     if (activeAgentType === 'agent2' && taskStatus === 'completed') {
       loadAgent2History();
+      useQuotaStore.getState().fetch().catch(() => {});
     }
   }, [activeAgentType, taskStatus]);
 
@@ -542,6 +577,18 @@ export const TestScenarios: React.FC = () => {
   useEffect(() => {
     loadAgent2History();
   }, [currentProjectId]);
+
+  // Fetch staleness when project or active task changes
+  useEffect(() => {
+    if (!currentProjectId) return;
+    pipelineStore.fetchStaleness(currentProjectId).then((data) => {
+      if (data.agent1) setAgent1VersionStatus(data.agent1.versionStatus);
+      if (data.agent2) {
+        setAgent2VersionStatus(data.agent2.versionStatus);
+        setIsAgent2Stale(data.agent2.isStale);
+      }
+    }).catch(() => {});
+  }, [currentProjectId, agent1ActiveTaskId]);
 
   // Fetch flows from Agent 1 active task to pre-populate progressive reveal section list
   const fetchSourceFlows = async (sourceId: string, options?: { forRun?: boolean }) => {
@@ -639,7 +686,8 @@ export const TestScenarios: React.FC = () => {
 
     // Capture previous task id before resetting state
     const previousTaskId = agent2TaskId;
-    const isPartial = doneFlows.length > 0 && selectedFlowNames.size < doneFlows.length;
+    // When stale, force full fresh run — ignore HITL controls
+    const isPartial = !isAgent2Stale && doneFlows.length > 0 && selectedFlowNames.size < doneFlows.length;
 
     setRunning(true);
     setRunError(null);
@@ -662,7 +710,7 @@ export const TestScenarios: React.FC = () => {
 
       const res = await api.generateTestcases({
         task_id: agent1ActiveTaskId,
-        ...(feedbackPrompt.trim() ? { feedback_prompt: feedbackPrompt.trim() } : {}),
+        ...(!isAgent2Stale && feedbackPrompt.trim() ? { feedback_prompt: feedbackPrompt.trim() } : {}),
         ...(isPartial && previousTaskId ? {
           selected_flow_names: [...selectedFlowNames],
           previous_task_id: previousTaskId,
@@ -724,6 +772,9 @@ export const TestScenarios: React.FC = () => {
           setAgentActiveTask('agent2', newTaskId);
           setRunning(false);
           setStatusBarText('');
+          setAgent2VersionStatus('draft'); // New run always starts as draft
+          pipelineStore.setTaskVersionStatus(newTaskId, 'draft');
+          setIsAgent2Stale(false);
           setSectionStatus(prev => {
             const next = new Map(prev);
             for (const [k, v] of next) { if (v !== 'done') next.set(k, 'done'); }
@@ -737,6 +788,7 @@ export const TestScenarios: React.FC = () => {
             }
           } catch { /* silent */ }
           await loadAgent2History();
+          useQuotaStore.getState().fetch().catch(() => {});
         },
         onError: (event) => {
           setRunning(false);
@@ -822,18 +874,38 @@ export const TestScenarios: React.FC = () => {
         {/* Control area */}
         <div className="px-4 py-3 border-b border-outline-variant/20 shrink-0 space-y-2">
           {/* Agent 1 active info */}
-          <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-2.5">
+          <div className={`rounded-xl border p-2.5 ${
+            agent1ActiveTaskId && !agent1IsCommitted
+              ? 'border-amber-300 bg-amber-50'
+              : isAgent2Stale
+                ? 'border-orange-300 bg-orange-50'
+                : 'border-outline-variant/20 bg-surface-container-low'
+          }`}>
             <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold mb-1">Input — Agent 1 đang active</p>
             {agent1ActiveTaskId ? (
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
-                <span className="text-[11px] font-mono text-on-surface truncate flex-1">
-                  {agent1ActiveTaskId.slice(0, 8)}...
-                </span>
-                <span className="text-[9px] text-primary font-bold shrink-0">
-                  {sourceFlows.length > 0 ? `${sourceFlows.length} flows` : ''}
-                </span>
-              </div>
+              <>
+                <div className="flex items-center gap-2">
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${agent1IsCommitted ? 'bg-primary' : 'bg-amber-500'}`} />
+                  <span className="text-[11px] font-mono text-on-surface truncate flex-1">
+                    {agent1ActiveTaskId.slice(0, 8)}...
+                  </span>
+                  <span className="text-[9px] text-primary font-bold shrink-0">
+                    {sourceFlows.length > 0 ? `${sourceFlows.length} flows` : ''}
+                  </span>
+                </div>
+                {!agent1IsCommitted && (
+                  <p className="text-[10px] text-amber-700 mt-1 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[12px]">pending_actions</span>
+                    Agent 1 chưa được xác nhận — cần commit ở bước 1
+                  </p>
+                )}
+                {agent1IsCommitted && isAgent2Stale && (
+                  <p className="text-[10px] text-orange-700 mt-1 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[12px]">sync_problem</span>
+                    Input Agent 1 đã thay đổi — kết quả hiện tại bị lỗi thời
+                  </p>
+                )}
+              </>
             ) : (
               <p className="text-[10px] text-warning flex items-center gap-1">
                 <span className="material-symbols-outlined text-[12px]">warning</span>
@@ -845,39 +917,51 @@ export const TestScenarios: React.FC = () => {
           {/* Feedback textarea — only when results exist */}
           {testcases.length > 0 && (
             <div className="space-y-1">
-              <label className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant flex items-center gap-1">
+              <label className={`text-[9px] font-bold uppercase tracking-widest flex items-center gap-1 ${isAgent2Stale ? 'text-on-surface-variant/40' : 'text-on-surface-variant'}`}>
                 <span className="material-symbols-outlined text-[11px]">edit_note</span>
                 Chỉnh sửa (tùy chọn)
               </label>
               <textarea
-                value={feedbackPrompt}
-                onChange={(e) => setFeedbackPrompt(e.target.value)}
-                placeholder="Ví dụ: testcase 2 đang sai precondition, phải là điều kiện A B C..."
+                value={isAgent2Stale ? '' : feedbackPrompt}
+                onChange={(e) => { if (!isAgent2Stale) setFeedbackPrompt(e.target.value); }}
+                disabled={isAgent2Stale}
+                placeholder={isAgent2Stale ? 'Chạy lại trước khi chỉnh sửa' : 'Ví dụ: testcase 2 đang sai precondition, phải là điều kiện A B C...'}
                 rows={3}
-                className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-secondary/50 transition-colors"
+                className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-secondary/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               />
             </div>
           )}
 
+          {isAgent2Stale && (
+            <div className="flex items-start gap-1.5 px-2.5 py-2 bg-orange-50 border border-orange-200 rounded-lg">
+              <span className="material-symbols-outlined text-orange-500 text-[13px] mt-0.5 shrink-0">sync_problem</span>
+              <p className="text-[10px] text-orange-700 leading-tight">
+                Agent 1 đã thay đổi. Phải chạy lại toàn bộ Agent 2 trước khi có thể chỉnh sửa.
+              </p>
+            </div>
+          )}
+
           {(() => {
-            const isPartial = doneFlows.length > 0 && selectedFlowNames.size < doneFlows.length;
+            const isPartial = !isAgent2Stale && doneFlows.length > 0 && selectedFlowNames.size < doneFlows.length;
             const noneSelected = doneFlows.length > 0 && selectedFlowNames.size === 0;
             const isRerun = testcases.length > 0;
-            const withFeedback = feedbackPrompt.trim().length > 0;
-            const btnLabel = isRerun
-              ? isPartial
-                ? `Chạy lại ${selectedFlowNames.size}/${doneFlows.length} flows`
-                : withFeedback ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 2'
-              : 'Chạy Agent 2';
-            const btnIcon = isRerun
+            const withFeedback = !isAgent2Stale && feedbackPrompt.trim().length > 0;
+            const btnLabel = isAgent2Stale
+              ? 'Chạy lại Agent 2'
+              : isRerun
+                ? isPartial
+                  ? `Chạy lại ${selectedFlowNames.size}/${doneFlows.length} flows`
+                  : withFeedback ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 2'
+                : 'Chạy Agent 2';
+            const btnIcon = isAgent2Stale ? 'refresh' : isRerun
               ? withFeedback || isPartial ? 'rate_review' : 'refresh'
               : 'smart_toy';
-            const isPrimary = !isRerun || withFeedback || isPartial;
+            const isPrimary = !isRerun || withFeedback || isPartial || isAgent2Stale;
             return (
               <button
                 onClick={handleRunAgent2}
                 disabled={!canRunAgent2 || noneSelected}
-                title={!canMutateProject ? 'Viewer chỉ có quyền xem project này' : undefined}
+                title={!canMutateProject ? 'Viewer chỉ có quyền xem project này' : !agent1IsCommitted ? 'Cần commit Agent 1 trước' : undefined}
                 className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
                   ${isPrimary
                     ? 'bg-secondary text-white shadow-lg shadow-secondary/20 hover:scale-[1.02] active:scale-[0.98]'
@@ -1184,10 +1268,10 @@ export const TestScenarios: React.FC = () => {
           {renderStatusBadge()}
         </div>
 
-        <div className="flex-1 flex gap-6 overflow-hidden min-h-0">
+        <ResizablePanels storageKey="test-scenarios" defaultLeftPercent={28} minLeftPx={220} minRightPx={360} className="flex-1 min-h-0">
 
-          {/* ── Left Panel (28%) ── */}
-          <div className="w-[28%] flex flex-col app-panel overflow-hidden shrink-0">
+          {/* ── Left Panel ── */}
+          <div className="flex flex-col app-panel overflow-hidden h-full">
             <div className="px-4 py-3 bg-surface-container-low border-b border-outline-variant/20 shrink-0">
               <span className="text-xs font-bold font-headline uppercase tracking-wide text-on-surface">
                 {running ? 'Flow Progress' : testcases.length > 0 ? 'Flows' : 'Control Panel'}
@@ -1198,8 +1282,8 @@ export const TestScenarios: React.FC = () => {
             </div>
           </div>
 
-          {/* ── Right Panel (72%) ── */}
-          <div className="w-[72%] flex flex-col app-panel overflow-hidden min-h-0">
+          {/* ── Right Panel ── */}
+          <div className="flex flex-col app-panel overflow-hidden min-h-0 h-full">
 
             {/* Panel header */}
             <div className="px-6 py-3 bg-surface-container-low border-b border-outline-variant/20 flex items-center justify-between shrink-0 gap-4">
@@ -1241,13 +1325,43 @@ export const TestScenarios: React.FC = () => {
               )}
             </div>
 
+            {/* Stage Gate Banner */}
+            {testcases.length > 0 && !running && agent2VersionStatus === 'draft' && (
+              <div className="px-6 py-3 bg-amber-50 border-b border-amber-200 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-amber-600 text-base">pending_actions</span>
+                  <div>
+                    <p className="text-xs font-bold text-amber-800">Kết quả chưa được xác nhận (draft)</p>
+                    <p className="text-[10px] text-amber-700">Xác nhận để mở khoá Agent 3. Bạn vẫn có thể chạy lại HITL trước khi xác nhận.</p>
+                  </div>
+                </div>
+                <button
+                  onClick={handleCommitAgent2}
+                  disabled={committing || !canMutateProject}
+                  className="text-xs px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {committing ? (
+                    <><span className="material-symbols-outlined text-sm animate-spin">progress_activity</span> Đang xác nhận...</>
+                  ) : (
+                    <><span className="material-symbols-outlined text-sm">check_circle</span> Xác nhận kết quả</>
+                  )}
+                </button>
+              </div>
+            )}
+            {testcases.length > 0 && !running && agent2VersionStatus === 'committed' && (
+              <div className="px-6 py-2 bg-green-50 border-b border-green-200 flex items-center gap-2 shrink-0">
+                <span className="material-symbols-outlined text-green-600 text-base">verified</span>
+                <p className="text-xs font-medium text-green-800">Kết quả đã được xác nhận — Agent 3 đã được mở khoá.</p>
+              </div>
+            )}
+
             {/* Panel content — when running, inner div manages scroll+sticky; otherwise outer scrolls */}
             <div className={`flex-1 bg-surface-container-lowest ${running ? 'overflow-hidden' : 'overflow-y-auto p-6 custom-scrollbar'}`}>
               {renderRightContent()}
             </div>
           </div>
 
-        </div>
+        </ResizablePanels>
       </div>
 
       <ConfirmDialog
