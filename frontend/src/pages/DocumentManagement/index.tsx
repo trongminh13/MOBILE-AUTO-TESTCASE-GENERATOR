@@ -8,6 +8,8 @@ import {
 } from 'react-arborist';
 import { createPortal } from 'react-dom';
 import { renderAsync } from 'docx-preview';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { useApiActions } from '@/hooks/useApiActions';
 import { useAppStore } from '@/store';
 import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
@@ -76,6 +78,12 @@ function isTextType(type: string, name?: string) {
   return ['txt', 'md', 'json', 'yaml', 'yml'].includes(ext);
 }
 
+function isMarkdownType(type: string, name?: string) {
+  if (type === 'text/markdown' || type === 'text/x-markdown') return true;
+  const ext = name?.split('.').pop()?.toLowerCase() ?? '';
+  return ['md', 'markdown'].includes(ext);
+}
+
 function isImageType(type: string, name?: string) {
   if (IMAGE_TYPES.includes(type)) return true;
   const ext = name?.split('.').pop()?.toLowerCase() ?? '';
@@ -136,6 +144,15 @@ function statusBadge(status: string) {
     </span>
   );
 }
+
+const markdownComponents: Components = {
+  a: ({ children, href, ...props }) => (
+    <a href={href} target="_blank" rel="noreferrer" {...props}>
+      {children}
+    </a>
+  ),
+  input: ({ ...props }) => <input {...props} disabled readOnly />,
+};
 
 function buildTree(
   projects: ProjectItem[],
@@ -1283,8 +1300,21 @@ export const DocumentManagement: React.FC = () => {
                       </div>
                     )}
 
+                    {isMarkdownType(selectedDoc.file_type, selectedDoc.file_name) &&
+                      previewText !== null && (
+                        <article className="markdown-preview mx-auto w-full max-w-4xl p-6 sm:p-8">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            components={markdownComponents}
+                          >
+                            {previewText}
+                          </ReactMarkdown>
+                        </article>
+                      )}
+
                     {(isTextType(selectedDoc.file_type, selectedDoc.file_name) ||
                       isJsonType(selectedDoc.file_type, selectedDoc.file_name)) &&
+                      !isMarkdownType(selectedDoc.file_type, selectedDoc.file_name) &&
                       previewText !== null && (
                         <div className="p-6">
                           <pre className="font-mono text-xs leading-relaxed text-on-surface whitespace-pre-wrap break-words">

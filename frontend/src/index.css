@@ -175,6 +175,172 @@
   .docx-preview-container .page-break {
     display: none !important;
   }
+
+  .markdown-preview {
+    color: var(--color-on-surface);
+    font-size: 0.95rem;
+    line-height: 1.75;
+  }
+
+  .markdown-preview > *:first-child {
+    margin-top: 0;
+  }
+
+  .markdown-preview > *:last-child {
+    margin-bottom: 0;
+  }
+
+  .markdown-preview h1,
+  .markdown-preview h2,
+  .markdown-preview h3,
+  .markdown-preview h4 {
+    color: var(--color-on-surface);
+    font-family: var(--font-headline);
+    letter-spacing: 0;
+    line-height: 1.25;
+    margin: 1.8rem 0 0.75rem;
+  }
+
+  .markdown-preview h1 {
+    border-bottom: 1px solid color-mix(in srgb, var(--color-outline-variant) 60%, transparent);
+    font-size: 1.8rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .markdown-preview h2 {
+    border-bottom: 1px solid color-mix(in srgb, var(--color-outline-variant) 42%, transparent);
+    font-size: 1.35rem;
+    padding-bottom: 0.45rem;
+  }
+
+  .markdown-preview h3 {
+    font-size: 1.1rem;
+  }
+
+  .markdown-preview h4 {
+    font-size: 1rem;
+  }
+
+  .markdown-preview p,
+  .markdown-preview ul,
+  .markdown-preview ol,
+  .markdown-preview blockquote,
+  .markdown-preview pre,
+  .markdown-preview table {
+    margin: 0.85rem 0;
+  }
+
+  .markdown-preview p {
+    color: color-mix(in srgb, var(--color-on-surface) 88%, var(--color-on-surface-variant));
+  }
+
+  .markdown-preview a {
+    color: var(--color-primary);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--color-primary) 35%, transparent);
+    text-underline-offset: 3px;
+  }
+
+  .markdown-preview a:hover {
+    text-decoration-color: var(--color-primary);
+  }
+
+  .markdown-preview ul,
+  .markdown-preview ol {
+    padding-left: 1.4rem;
+  }
+
+  .markdown-preview li {
+    margin: 0.35rem 0;
+    padding-left: 0.15rem;
+  }
+
+  .markdown-preview li::marker {
+    color: var(--color-primary);
+    font-weight: 700;
+  }
+
+  .markdown-preview blockquote {
+    border-left: 4px solid var(--color-tertiary);
+    background: color-mix(in srgb, var(--color-tertiary) 8%, var(--color-surface-container-lowest));
+    border-radius: 0.5rem;
+    color: var(--color-on-surface-variant);
+    padding: 0.85rem 1rem;
+  }
+
+  .markdown-preview blockquote p {
+    color: inherit;
+    margin: 0;
+  }
+
+  .markdown-preview code {
+    background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface-container-low));
+    border: 1px solid color-mix(in srgb, var(--color-outline-variant) 45%, transparent);
+    border-radius: 0.35rem;
+    color: var(--color-on-surface);
+    font-family:
+      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+      monospace;
+    font-size: 0.86em;
+    padding: 0.12rem 0.32rem;
+  }
+
+  .markdown-preview pre {
+    background: var(--color-inverse-surface);
+    border-radius: 0.65rem;
+    overflow-x: auto;
+    padding: 1rem;
+  }
+
+  .markdown-preview pre code {
+    background: transparent;
+    border: 0;
+    color: var(--color-inverse-on-surface);
+    display: block;
+    font-size: 0.82rem;
+    line-height: 1.65;
+    padding: 0;
+  }
+
+  .markdown-preview table {
+    border-collapse: separate;
+    border-spacing: 0;
+    display: block;
+    overflow-x: auto;
+    width: 100%;
+  }
+
+  .markdown-preview th,
+  .markdown-preview td {
+    border-bottom: 1px solid color-mix(in srgb, var(--color-outline-variant) 62%, transparent);
+    padding: 0.65rem 0.85rem;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .markdown-preview th {
+    background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface-container));
+    color: var(--color-on-surface);
+    font-size: 0.76rem;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .markdown-preview tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--color-surface-container-low) 48%, transparent);
+  }
+
+  .markdown-preview hr {
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, var(--color-outline-variant) 70%, transparent);
+    margin: 1.6rem 0;
+  }
+
+  .markdown-preview input[type='checkbox'] {
+    accent-color: var(--color-primary);
+    margin-right: 0.5rem;
+  }
 }
 
 @keyframes fade-up {
