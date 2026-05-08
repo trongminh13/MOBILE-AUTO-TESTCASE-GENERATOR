@@ -159,7 +159,7 @@ class WorkflowService {
    * @param {string} data.taskId - Testcase generation task ID
    * @returns {Promise<Object>} New task for automation generation
    */
-  async generateAutomation({ taskId, framework = "appium", feedbackPrompt = '', selectedScenarioIds = [], previousTaskId = '', user }) {
+  async generateAutomation({ taskId, framework = "Mobile Auto Platform", feedbackPrompt = '', selectedScenarioIds = [], previousTaskId = '', user }) {
     const sourceTask = await Task.findById(taskId);
     if (!sourceTask) {
       throw new Error("Source task not found");
