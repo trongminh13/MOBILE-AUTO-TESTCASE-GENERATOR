@@ -1,4 +1,4 @@
-const DocumentService = require('../services/DocumentService');
+const DocumentService = require("../services/DocumentService");
 
 class DocumentController {
   /**
@@ -9,17 +9,22 @@ class DocumentController {
     try {
       if (!req.file) {
         return res.status(400).json({
-          status: 'error',
-          message: 'No file uploaded',
+          status: "error",
+          message: "No file uploaded",
         });
       }
 
       const projectId = req.body.project_id;
       const folderId = req.body.folder_id || null;
-      const document = await DocumentService.uploadFile(req.file, projectId, folderId, req.user);
+      const document = await DocumentService.uploadFile(
+        req.file,
+        projectId,
+        folderId,
+        req.user,
+      );
 
       return res.status(201).json({
-        status: 'success',
+        status: "success",
         data: {
           document_id: document.id,
           project_id: document.projectId,
@@ -44,13 +49,13 @@ class DocumentController {
 
       if (!document) {
         return res.status(404).json({
-          status: 'error',
-          message: 'Document not found',
+          status: "error",
+          message: "Document not found",
         });
       }
 
       return res.json({
-        status: 'success',
+        status: "success",
         data: {
           document_id: document.id,
           project_id: document.projectId,
@@ -83,7 +88,7 @@ class DocumentController {
       });
 
       return res.json({
-        status: 'success',
+        status: "success",
         data: result.rows.map((doc) => ({
           document_id: doc.id,
           project_id: doc.projectId,
@@ -112,7 +117,7 @@ class DocumentController {
       const document = await DocumentService.getDocumentById(id, req.user);
 
       return res.json({
-        status: 'success',
+        status: "success",
         data: {
           url,
           file_type: document?.fileType,
@@ -134,14 +139,14 @@ class DocumentController {
       const document = await DocumentService.getDocumentById(id, req.user);
       if (!document) {
         return res.status(404).json({
-          status: 'error',
-          message: 'Document not found',
+          status: "error",
+          message: "Document not found",
         });
       }
 
       const content = await DocumentService.getContent(id, req.user);
       return res.json({
-        status: 'success',
+        status: "success",
         data: {
           content,
           file_type: document.fileType,
@@ -163,8 +168,8 @@ class DocumentController {
       await DocumentService.deleteDocument(id, req.user);
 
       return res.json({
-        status: 'success',
-        message: 'Document deleted successfully',
+        status: "success",
+        message: "Document deleted successfully",
       });
     } catch (error) {
       next(error);
@@ -181,7 +186,7 @@ class DocumentController {
       const { file_name: fileName } = req.body;
       const doc = await DocumentService.renameDocument(id, fileName, req.user);
       return res.json({
-        status: 'success',
+        status: "success",
         data: {
           document_id: doc.id,
           project_id: doc.projectId,
@@ -212,7 +217,7 @@ class DocumentController {
         user: req.user,
       });
       return res.json({
-        status: 'success',
+        status: "success",
         data: {
           document_id: doc.id,
           project_id: doc.projectId,
