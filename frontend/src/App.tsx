@@ -43,6 +43,14 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/projects/:projectId/settings"
+          element={
+            <ProtectedRoute>
+              <AppShell />
+            </ProtectedRoute>
+          }
+        />
       </Routes>
     </Router>
   );
