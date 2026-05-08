@@ -50,7 +50,7 @@ function InvitationsBell() {
       await load();
       setMessage(`Đã tham gia ${accepted.project_name || inv.project_name || 'project'}`);
       setOpen(false);
-      navigate('/');
+      navigate('/app');
     } catch {
       setMessage('Không thể chấp nhận lời mời');
     } finally {
