@@ -30,7 +30,7 @@ api.interceptors.response.use(
 
     if (error.response?.status === 401) {
       clearStoredAuthSession();
-      if (window.location.pathname !== '/auth') {
+      if (window.location.pathname.startsWith('/app')) {
         window.location.href = '/auth';
       }
     }
