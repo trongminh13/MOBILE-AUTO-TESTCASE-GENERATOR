@@ -16,6 +16,12 @@ jest.mock('../../src/models', () => ({
   Testcase: {
     findByTaskId: jest.fn(),
   },
+  AgentArtifact: {
+    bulkUpsert: jest.fn(),
+    findByTaskId: jest.fn(),
+    findByTaskIdAndType: jest.fn(),
+    deleteByTaskId: jest.fn(),
+  },
 }));
 
 jest.mock('../../src/services/DocumentService', () => ({
@@ -33,7 +39,7 @@ jest.mock('../../src/services/MembershipService', () => ({
 
 const WorkflowService = require('../../src/services/WorkflowService');
 const MembershipService = require('../../src/services/MembershipService');
-const { Task, Document, Testcase } = require('../../src/models');
+const { Task, Document, AgentArtifact } = require('../../src/models');
 
 
 describe('WorkflowService', () => {
@@ -60,14 +66,15 @@ describe('WorkflowService', () => {
       promptProfile: 'fixture-profile',
     });
 
-    expect(Task.create).toHaveBeenCalledWith({
+    expect(Task.create).toHaveBeenCalledWith(expect.objectContaining({
       id: 'generated-task-id',
       projectId: 'project-1',
       type: 'extract-flows',
       status: 'pending',
       promptProfile: 'fixture-profile',
-    });
-    expect(runner).toHaveBeenCalledWith(task, ['doc-1'], '');
+      versionStatus: 'draft',
+    }));
+    expect(runner).toHaveBeenCalledWith(task, ['doc-1'], '', undefined);
     expect(task.status).toBe('pending');
   });
 
@@ -77,22 +84,46 @@ describe('WorkflowService', () => {
       status: 'completed',
       type: 'generate-testcases',
     });
-    Testcase.findByTaskId.mockResolvedValue([{ id: 'tc-1' }, { id: 'tc-2' }]);
+    AgentArtifact.findByTaskId.mockResolvedValue([
+      {
+        id: 'artifact-1',
+        taskId: 'task-1',
+        projectId: 'project-1',
+        artifactType: 'scenario',
+        title: 'Scenario 1',
+        contentJson: { id: 'TC_1', name: 'Scenario 1', flow_name: 'Flow A', feature_name: 'Feature A' },
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]);
 
     const task = await WorkflowService.getTaskStatus('task-1');
 
-    expect(task.testcases).toEqual([{ id: 'tc-1' }, { id: 'tc-2' }]);
+    expect(task.artifacts).toHaveLength(1);
+    expect(task.testcases).toEqual([
+      expect.objectContaining({
+        id: 'artifact-1',
+        scenarioData: { id: 'TC_1', name: 'Scenario 1', flow_name: 'Flow A', feature_name: 'Feature A' },
+      }),
+    ]);
   });
 
   test('getTaskPartialTestcases returns only rows after the provided offset', async () => {
-    Testcase.findByTaskId.mockResolvedValue([{ id: 'tc-1' }, { id: 'tc-2' }, { id: 'tc-3' }]);
+    Task.findById.mockResolvedValue({ id: 'task-1', type: 'generate-testcases', projectId: 'project-1' });
+    AgentArtifact.findByTaskIdAndType.mockResolvedValue([
+      { id: 'a-1', taskId: 'task-1', projectId: 'project-1', artifactType: 'scenario', contentJson: { id: 'TC_1' } },
+      { id: 'a-2', taskId: 'task-1', projectId: 'project-1', artifactType: 'scenario', contentJson: { id: 'TC_2' } },
+      { id: 'a-3', taskId: 'task-1', projectId: 'project-1', artifactType: 'scenario', contentJson: { id: 'TC_3' } },
+    ]);
 
     const result = await WorkflowService.getTaskPartialTestcases('task-1', 1);
 
-    expect(result).toEqual({
-      testcases: [{ id: 'tc-2' }, { id: 'tc-3' }],
-      nextOffset: 3,
-    });
+    expect(result.artifacts).toEqual([
+      expect.objectContaining({ id: 'a-2' }),
+      expect.objectContaining({ id: 'a-3' }),
+    ]);
+    expect(result.testcases).toHaveLength(2);
+    expect(result.nextOffset).toBe(3);
   });
 
   test('generateTestcases rejects non extract-flows source tasks', async () => {
@@ -133,6 +164,6 @@ describe('WorkflowService', () => {
       'project-1',
       ['owner', 'admin', 'editor', 'viewer'],
     );
-    expect(Task.findLatestByProject).toHaveBeenCalledWith('project-1', 'extract-flows', 'completed');
+    expect(Task.findLatestByProject).toHaveBeenCalledWith('project-1', 'extract-flows', 'completed', 'committed');
   });
 });

@@ -1,6 +1,6 @@
 const { v4: uuidv4 } = require("uuid");
 const crypto = require("crypto");
-const { Task, Document, Testcase } = require("../models");
+const { Task, Document, AgentArtifact } = require("../models");
 const AgentService = require("./AgentService");
 const DocumentService = require("./DocumentService");
 const MembershipService = require("./MembershipService");
@@ -11,6 +11,105 @@ const { ApiError } = require("../middleware/errorHandler");
 function contentHash(value) {
   const json = typeof value === "string" ? value : JSON.stringify(value);
   return crypto.createHash("sha256").update(json, "utf8").digest("hex");
+}
+
+function stripYamlExtension(filename = "") {
+  return String(filename || "").replace(/\.yaml$/i, "");
+}
+
+function flowArtifactKey(flow, index) {
+  const title = flow.flowName || flow.name || "Unknown";
+  return `flow:${index}:${title}`;
+}
+
+function scenarioArtifactKey(scenario, index) {
+  return String(scenario?.id ?? `scenario:${index}`);
+}
+
+function yamlArtifactKey(file, index) {
+  return stripYamlExtension(file?.filename || `yaml:${index}`);
+}
+
+function artifactsToTestcases(artifacts = []) {
+  return artifacts
+    .filter((artifact) => artifact.artifactType === "scenario" || artifact.artifactType === "yaml")
+    .map((artifact) => {
+      if (artifact.artifactType === "scenario") {
+        const scenario = artifact.contentJson || {};
+        return {
+          id: artifact.id,
+          taskId: artifact.taskId,
+          projectId: artifact.projectId,
+          featureName: scenario.feature_name || "Unknown",
+          flowName: scenario.flow_name || scenario.name || artifact.title || "Unknown",
+          scenarioData: scenario,
+          automationYaml: null,
+          yamlFilename: null,
+          createdAt: artifact.createdAt,
+          updatedAt: artifact.updatedAt,
+        };
+      }
+
+      const meta = artifact.contentJson || {};
+      return {
+        id: artifact.id,
+        taskId: artifact.taskId,
+        projectId: artifact.projectId,
+        featureName: artifact.artifactKey,
+        flowName: "automation",
+        scenarioData: null,
+        automationYaml: artifact.contentText,
+        yamlFilename: meta.filename || artifact.title || `${artifact.artifactKey}.yaml`,
+        createdAt: artifact.createdAt,
+        updatedAt: artifact.updatedAt,
+      };
+    });
+}
+
+function flowArtifactsToFlows(artifacts = []) {
+  return artifacts
+    .filter((artifact) => artifact.artifactType === "flow")
+    .map((artifact) => artifact.contentJson)
+    .filter(Boolean);
+}
+
+function buildTaskResultForClient(task, artifacts = []) {
+  const summary = task.result || {};
+
+  if (task.type === "extract-flows") {
+    const rawMarkdownArtifact = artifacts.find((artifact) => artifact.artifactType === "raw_markdown");
+    return {
+      ...summary,
+      flows: flowArtifactsToFlows(artifacts),
+      rawMarkdown: rawMarkdownArtifact?.contentText || "",
+    };
+  }
+
+  if (task.type === "generate-testcases") {
+    const scenarios = artifacts
+      .filter((artifact) => artifact.artifactType === "scenario")
+      .map((artifact) => artifact.contentJson)
+      .filter(Boolean);
+    return {
+      ...summary,
+      scenarios,
+    };
+  }
+
+  if (task.type === "generate-automation") {
+    const yamlFiles = artifacts
+      .filter((artifact) => artifact.artifactType === "yaml")
+      .map((artifact) => ({
+        filename: artifact.contentJson?.filename || artifact.title || `${artifact.artifactKey}.yaml`,
+        content: artifact.contentText || "",
+      }));
+    return {
+      ...summary,
+      yaml_files: yamlFiles,
+    };
+  }
+
+  return summary;
 }
 // parseAgent1Output is deprecated - kept for backward compatibility only
 // const { parseAgent1Output } = require('../utils/agentParser');
@@ -203,23 +302,27 @@ class WorkflowService {
       await MembershipService.requireProjectRole(user.id, task.projectId, ['owner', 'admin', 'editor', 'viewer']);
     }
 
-    // Fetch related testcases
-    const testcases = await Testcase.findByTaskId(taskId);
-    task.testcases = testcases;
+    const artifacts = await AgentArtifact.findByTaskId(taskId);
+    task.artifacts = artifacts;
+    task.testcases = artifactsToTestcases(artifacts);
+    task.result = buildTaskResultForClient(task, artifacts);
 
     return task;
   }
 
   async getTaskPartialTestcases(taskId, offset = 0, user) {
+    const task = await Task.findById(taskId);
+    if (!task) throw new ApiError(404, 'Task not found');
     if (user) {
-      const task = await Task.findById(taskId);
-      if (!task) throw new ApiError(404, 'Task not found');
       await MembershipService.requireProjectRole(user.id, task.projectId, ['owner', 'admin', 'editor', 'viewer']);
     }
-    const allTestcases = await Testcase.findByTaskId(taskId);
+    const artifactType = task.type === 'generate-automation' ? 'yaml' : 'scenario';
+    const allArtifacts = await AgentArtifact.findByTaskIdAndType(taskId, artifactType);
+    const partialArtifacts = allArtifacts.slice(offset);
     return {
-      testcases: allTestcases.slice(offset),
-      nextOffset: allTestcases.length,
+      artifacts: partialArtifacts,
+      testcases: artifactsToTestcases(partialArtifacts),
+      nextOffset: allArtifacts.length,
     };
   }
 
@@ -232,10 +335,7 @@ class WorkflowService {
     if (!task) throw new Error('Task not found');
     if (user) await MembershipService.requireProjectRole(user.id, task.projectId, ['owner', 'admin', 'editor']);
 
-    // Delete testcases first to satisfy the FK constraint.
-    // Once migration 006 (ON DELETE CASCADE) is applied this step becomes a no-op,
-    // but keeping it here ensures the code works before and after the migration.
-    await Testcase.deleteByTaskId(taskId);
+    await AgentArtifact.deleteByTaskId(taskId);
     await Task.deleteById(taskId);
   }
 
@@ -529,10 +629,37 @@ class WorkflowService {
             }));
 
             const outputHash = contentHash(mappedFlows);
+            const flowArtifacts = mappedFlows.map((flow, index) => ({
+              id: uuidv4(),
+              taskId: task.id,
+              projectId: task.projectId,
+              agentType: "agent1",
+              artifactType: "flow",
+              artifactKey: flowArtifactKey(flow, index),
+              title: flow.flowName,
+              contentJson: flow,
+              ordinal: index,
+              contentHash: contentHash(flow),
+            }));
+            const rawMarkdown = completedData.raw_markdown || result;
+            await AgentArtifact.bulkUpsert([
+              ...flowArtifacts,
+              ...(rawMarkdown ? [{
+                id: uuidv4(),
+                taskId: task.id,
+                projectId: task.projectId,
+                agentType: "agent1",
+                artifactType: "raw_markdown",
+                artifactKey: "raw_markdown",
+                title: "Raw Markdown",
+                contentText: rawMarkdown,
+                ordinal: 999999,
+                contentHash: contentHash(rawMarkdown),
+              }] : []),
+            ]);
             await Task.update(task.id, {
               result: {
-                flows: mappedFlows,
-                rawMarkdown: completedData.raw_markdown || result,
+                flowCount: mappedFlows.length,
                 featureCount: completedData.feature_count || 0,
                 ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
               },
@@ -548,12 +675,25 @@ class WorkflowService {
             console.log(
               "[WorkflowService] No completed event, using accumulated markdown",
             );
+            await AgentArtifact.bulkUpsert([{
+              id: uuidv4(),
+              taskId: task.id,
+              projectId: task.projectId,
+              agentType: "agent1",
+              artifactType: "raw_markdown",
+              artifactKey: "raw_markdown",
+              title: "Raw Markdown",
+              contentText: result,
+              ordinal: 999999,
+              contentHash: contentHash(result),
+            }]);
             await Task.update(task.id, {
               result: {
-                flows: [],
-                rawMarkdown: result,
+                flowCount: 0,
+                featureCount: 0,
               },
               status: "completed",
+              output_content_hash: contentHash([]),
             });
           } else {
             throw new Error("Agent returned empty result");
@@ -591,7 +731,8 @@ class WorkflowService {
   async _runAgent2Generation(task, sourceTask, feedbackPrompt = '', selectedFlowNames = [], previousTaskId = '', userId = null) {
     await Task.update(task.id, { status: "processing" });
 
-    let flows = (sourceTask.result?.flows || []).map((f) => ({
+    const sourceFlowArtifacts = await AgentArtifact.findByTaskIdAndType(sourceTask.id, "flow");
+    let flows = flowArtifactsToFlows(sourceFlowArtifacts).map((f) => ({
       name: f.flowName || f.name || "Unknown",
       source: f.source || "",
       steps: f.steps || [],
@@ -602,7 +743,7 @@ class WorkflowService {
       flows = flows.filter(f => selectedFlowNames.includes(f.name));
     }
 
-    console.log(`[Agent2] Starting task=${task.id}, flows=${flows.length}/${(sourceTask.result?.flows || []).length} (partial=${selectedFlowNames.length > 0}), feedbackPrompt="${feedbackPrompt}"`);
+    console.log(`[Agent2] Starting task=${task.id}, flows=${flows.length}/${sourceFlowArtifacts.length} (partial=${selectedFlowNames.length > 0}), feedbackPrompt="${feedbackPrompt}"`);
     flows.forEach((f, i) =>
       console.log(
         `[Agent2]   flow[${i}]: "${f.name}" (${f.steps.length} steps)`,
@@ -665,18 +806,22 @@ class WorkflowService {
                   if (data.token) result += data.token;
                   // Partial save: persist scenarios for each completed flow immediately
                   if (data.new_scenarios?.length > 0) {
-                    const partialTcs = data.new_scenarios.map((s) => ({
+                    const partialArtifacts = data.new_scenarios.map((s, index) => ({
                       id: uuidv4(),
                       taskId: task.id,
                       projectId: task.projectId,
-                      featureName: s.feature_name || "Unknown",
-                      flowName: s.flow_name || "Unknown",
-                      scenarioData: s,
+                      agentType: "agent2",
+                      artifactType: "scenario",
+                      artifactKey: scenarioArtifactKey(s, index),
+                      title: s.name || s.flow_name || "Scenario",
+                      contentJson: s,
+                      ordinal: s.__ordinal ?? index,
+                      contentHash: contentHash(s),
                     }));
-                    Testcase.bulkCreate(partialTcs)
+                    AgentArtifact.bulkUpsert(partialArtifacts)
                       .then((saved) =>
                         console.log(
-                          `[Agent2] Partial save: +${saved.length} (flow="${data.new_scenarios[0]?.flow_name}")`,
+                          `[Agent2] Partial save: upserted ${saved.length} scenario artifact(s) (flow="${data.new_scenarios[0]?.flow_name}")`,
                         ),
                       )
                       .catch((err) =>
@@ -729,21 +874,21 @@ class WorkflowService {
           // Dedup: query existing rows first, only insert what's missing.
           // Handles partial saves from streaming and safe retries.
           // Also saves BEFORE marking completed to prevent race condition on frontend fetch.
-          const alreadySaved = await Testcase.findByTaskId(task.id);
-          const remainingScenarios = finalScenarios.slice(alreadySaved.length);
-          if (remainingScenarios.length > 0) {
-            const testcasesToCreate = remainingScenarios.map(scenario => ({
+          if (finalScenarios.length > 0) {
+            const scenarioArtifacts = finalScenarios.map((scenario, index) => ({
               id: uuidv4(),
               taskId: task.id,
               projectId: task.projectId,
-              featureName: scenario.feature_name || featureName,
-              flowName: scenario.flow_name || scenario.name || 'Unnamed Scenario',
-              scenarioData: scenario,
+              agentType: "agent2",
+              artifactType: "scenario",
+              artifactKey: scenarioArtifactKey(scenario, index),
+              title: scenario.name || scenario.flow_name || "Scenario",
+              contentJson: scenario,
+              ordinal: index,
+              contentHash: contentHash(scenario),
             }));
-            await Testcase.bulkCreate(testcasesToCreate);
-            console.log(`[Agent2] Saved ${remainingScenarios.length} remaining testcases (${alreadySaved.length} already saved) for task=${task.id}`);
-          } else if (alreadySaved.length > 0) {
-            console.log(`[Agent2] All ${alreadySaved.length} testcases already saved for task=${task.id}`);
+            await AgentArtifact.bulkUpsert(scenarioArtifacts);
+            console.log(`[Agent2] Upserted ${scenarioArtifacts.length} scenario artifact(s) for task=${task.id}`);
           } else {
             console.warn(
               `[Agent2] No scenarios returned — task=${task.id}, completedData keys: ${Object.keys(completedData || {}).join(", ")}`,
@@ -752,29 +897,38 @@ class WorkflowService {
 
           // Partial re-run: copy kept flows from previous task
           if (previousTaskId && selectedFlowNames.length > 0) {
-            const prevTestcases = await Testcase.findByTaskId(previousTaskId);
-            const kept = prevTestcases.filter(tc => !selectedFlowNames.includes(tc.flowName));
+            const prevArtifacts = await AgentArtifact.findByTaskIdAndType(previousTaskId, "scenario");
+            const kept = prevArtifacts.filter((artifact) => {
+              const scenario = artifact.contentJson || {};
+              return !selectedFlowNames.includes(scenario.flow_name || scenario.name || artifact.title || "");
+            });
             if (kept.length > 0) {
-              const toCreate = kept.map(tc => ({
+              const toCreate = kept.map((artifact, index) => ({
                 id: uuidv4(),
                 taskId: task.id,
                 projectId: task.projectId,
-                featureName: tc.featureName,
-                flowName: tc.flowName,
-                scenarioData: tc.scenarioData,
+                agentType: "agent2",
+                artifactType: "scenario",
+                artifactKey: artifact.artifactKey,
+                title: artifact.title,
+                contentJson: artifact.contentJson,
+                ordinal: finalScenarios.length + index,
+                sourceArtifactId: artifact.id,
+                contentHash: artifact.contentHash,
               }));
-              await Testcase.bulkCreate(toCreate);
-              console.log(`[Agent2] Merged ${kept.length} kept testcases from previousTask=${previousTaskId}`);
+              await AgentArtifact.bulkUpsert(toCreate);
+              console.log(`[Agent2] Merged ${kept.length} kept scenario artifact(s) from previousTask=${previousTaskId}`);
             }
           }
 
-          const outputHash = contentHash(finalScenarios);
+          const savedArtifacts = await AgentArtifact.findByTaskIdAndType(task.id, "scenario");
+          const outputHash = contentHash(savedArtifacts.map((artifact) => artifact.contentJson));
           // Mark completed AFTER testcases are persisted
           await Task.update(task.id, {
             result: {
-              scenarios: finalScenarios,
+              scenarioCount: savedArtifacts.length,
               feature_name: featureName,
-              markdown,
+              markdownLength: markdown.length,
               ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
             },
             status: "completed",
@@ -818,14 +972,13 @@ class WorkflowService {
    * Internal: Run Agent 3 automation code generation
    * @private
    */
-  async _runAgent3Automation(task, sourceTask, framework = "appium", feedbackPrompt = '', selectedScenarioIds = [], previousTaskId = '', userId = null) {
+  async _runAgent3Automation(task, sourceTask, framework = "Mobile Auto Platform", feedbackPrompt = '', selectedScenarioIds = [], previousTaskId = '', userId = null) {
     await Task.update(task.id, { status: "processing" });
 
-    // Read scenarios from testcases DB (more reliable than result field)
-    const savedTestcases = await Testcase.findByTaskId(sourceTask.id);
-    let scenarios = savedTestcases
-      .filter((tc) => tc.scenarioData)
-      .map((tc) => normalizeScenarioForAgent3(tc.scenarioData));
+    const sourceScenarioArtifacts = await AgentArtifact.findByTaskIdAndType(sourceTask.id, "scenario");
+    let scenarios = sourceScenarioArtifacts
+      .filter((artifact) => artifact.contentJson)
+      .map((artifact) => normalizeScenarioForAgent3(artifact.contentJson));
 
     // Partial re-run: only process selected scenarios
     if (selectedScenarioIds.length > 0) {
@@ -834,7 +987,7 @@ class WorkflowService {
 
     const featureName = sourceTask.result?.feature_name || "Unknown";
 
-    console.log(`[Agent3] Starting task=${task.id}, scenarios=${scenarios.length}/${savedTestcases.length} (partial=${selectedScenarioIds.length > 0}), framework=${framework}`);
+    console.log(`[Agent3] Starting task=${task.id}, scenarios=${scenarios.length}/${sourceScenarioArtifacts.length} (partial=${selectedScenarioIds.length > 0}), framework=${framework}`);
 
     try {
       const response = await AgentService.runAgent({
@@ -882,17 +1035,21 @@ class WorkflowService {
                   if (msg) console.log(`[Agent3] progress: ${msg}`);
                   // Partial save: persist each scenario's YAML immediately as it arrives
                   if (data.new_files?.length > 0) {
-                    const partialYamls = data.new_files.map((f) => ({
+                    const partialYamls = data.new_files.map((f, index) => ({
                       id: uuidv4(),
                       taskId: task.id,
                       projectId: task.projectId,
-                      featureName: f.filename.replace(/\.yaml$/, ""),
-                      flowName: "automation",
-                      automationYaml: f.content,
-                      yamlFilename: f.filename,
+                      agentType: "agent3",
+                      artifactType: "yaml",
+                      artifactKey: yamlArtifactKey(f, index),
+                      title: f.filename,
+                      contentJson: { filename: f.filename, framework },
+                      contentText: f.content,
+                      ordinal: index,
+                      contentHash: contentHash(f.content || ""),
                     }));
-                    Testcase.bulkCreate(partialYamls)
-                      .then((saved) => console.log(`[Agent3] Partial save: +${saved.length} YAML (${data.new_files[0]?.filename})`))
+                    AgentArtifact.bulkUpsert(partialYamls)
+                      .then((saved) => console.log(`[Agent3] Partial save: upserted ${saved.length} YAML artifact(s) (${data.new_files[0]?.filename})`))
                       .catch((err) => console.warn("[Agent3] Partial save failed:", err.message));
                   }
                 } else if (currentEvent === "completed") {
@@ -919,55 +1076,63 @@ class WorkflowService {
           const yamlFiles = completedData.yaml_files || [];
           console.log(`[Agent3] Saving ${yamlFiles.length} YAML files for task=${task.id}`);
 
-          // Dedup: partial saves may have already persisted some files
-          const alreadySaved = await Testcase.findByTaskId(task.id);
-          const savedFilenames = new Set(alreadySaved.map((tc) => tc.yamlFilename).filter(Boolean));
-          const remaining = yamlFiles.filter((f) => !savedFilenames.has(f.filename));
-          if (remaining.length > 0) {
-            const automationsToCreate = remaining.map((f) => ({
+          if (yamlFiles.length > 0) {
+            const yamlArtifacts = yamlFiles.map((f, index) => ({
               id: uuidv4(),
               taskId: task.id,
               projectId: task.projectId,
-              featureName: f.filename.replace(/\.yaml$/, ""),
-              flowName: "automation",
-              automationYaml: f.content,
-              yamlFilename: f.filename,
+              agentType: "agent3",
+              artifactType: "yaml",
+              artifactKey: yamlArtifactKey(f, index),
+              title: f.filename,
+              contentJson: { filename: f.filename, framework },
+              contentText: f.content,
+              ordinal: index,
+              contentHash: contentHash(f.content || ""),
             }));
-            await Testcase.bulkCreate(automationsToCreate);
-            console.log(`[Agent3] Final save: +${remaining.length} new (${alreadySaved.length} already partial-saved) for task=${task.id}`);
-          } else if (alreadySaved.length > 0) {
-            console.log(`[Agent3] All ${alreadySaved.length} YAML files already partial-saved for task=${task.id}`);
+            await AgentArtifact.bulkUpsert(yamlArtifacts);
+            console.log(`[Agent3] Upserted ${yamlArtifacts.length} YAML artifact(s) for task=${task.id}`);
           } else {
             console.warn(`[Agent3] No YAML files returned for task=${task.id}`);
           }
 
           // Partial re-run: copy kept scenarios' YAMLs from previous task
           if (previousTaskId && selectedScenarioIds.length > 0) {
-            const prevYamls = await Testcase.findByTaskId(previousTaskId);
-            const kept = prevYamls.filter(tc => {
-              const scenId = (tc.yamlFilename ?? '').replace(/\.yaml$/i, '');
+            const prevYamls = await AgentArtifact.findByTaskIdAndType(previousTaskId, "yaml");
+            const kept = prevYamls.filter((artifact) => {
+              const meta = artifact.contentJson || {};
+              const scenId = stripYamlExtension(meta.filename || artifact.title || artifact.artifactKey);
               return !selectedScenarioIds.includes(scenId);
             });
             if (kept.length > 0) {
-              const toCreate = kept.map(tc => ({
+              const toCreate = kept.map((artifact, index) => ({
                 id: uuidv4(),
                 taskId: task.id,
                 projectId: task.projectId,
-                featureName: tc.featureName,
-                flowName: tc.flowName,
-                automationYaml: tc.automationYaml,
-                yamlFilename: tc.yamlFilename,
+                agentType: "agent3",
+                artifactType: "yaml",
+                artifactKey: artifact.artifactKey,
+                title: artifact.title,
+                contentJson: artifact.contentJson,
+                contentText: artifact.contentText,
+                ordinal: yamlFiles.length + index,
+                sourceArtifactId: artifact.id,
+                contentHash: artifact.contentHash,
               }));
-              await Testcase.bulkCreate(toCreate);
-              console.log(`[Agent3] Merged ${kept.length} kept YAMLs from previousTask=${previousTaskId}`);
+              await AgentArtifact.bulkUpsert(toCreate);
+              console.log(`[Agent3] Merged ${kept.length} kept YAML artifact(s) from previousTask=${previousTaskId}`);
             }
           }
 
-          const outputHash = contentHash(yamlFiles);
+          const savedArtifacts = await AgentArtifact.findByTaskIdAndType(task.id, "yaml");
+          const outputHash = contentHash(savedArtifacts.map((artifact) => ({
+            filename: artifact.contentJson?.filename || artifact.title,
+            content: artifact.contentText,
+          })));
           // Mark completed AFTER files are persisted
           await Task.update(task.id, {
             result: {
-              yaml_files: yamlFiles,
+              yamlCount: savedArtifacts.length,
               summary: completedData.summary || "",
               framework,
               ...(feedbackPrompt ? { feedback_prompt: feedbackPrompt } : {}),
