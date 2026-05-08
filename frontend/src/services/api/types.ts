@@ -130,6 +130,10 @@ export interface TaskItem {
     fileType: string;
   };
   testcases?: TestcaseItem[];
+  version_status?: 'draft' | 'committed';
+  input_content_hash?: string | null;
+  output_content_hash?: string | null;
+  source_run_id?: string | null;
 }
 
 export interface WorkflowTaskSummary {
