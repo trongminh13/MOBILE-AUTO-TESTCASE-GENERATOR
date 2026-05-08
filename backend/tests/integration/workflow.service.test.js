@@ -37,15 +37,26 @@ jest.mock('../../src/services/MembershipService', () => ({
   requireProjectRole: jest.fn(),
 }));
 
+const { EventEmitter } = require('events');
 const WorkflowService = require('../../src/services/WorkflowService');
+const AgentService = require('../../src/services/AgentService');
 const MembershipService = require('../../src/services/MembershipService');
 const { Task, Document, AgentArtifact } = require('../../src/models');
 
+
+const emitCompletedStream = (stream, data) => {
+  stream.emit('data', Buffer.from(`event: completed\ndata: ${JSON.stringify(data)}\n\n`));
+  stream.emit('end');
+};
+
+const waitForAsyncListeners = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('WorkflowService', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
+    Task.update.mockResolvedValue({});
+    AgentArtifact.bulkUpsert.mockResolvedValue([]);
   });
 
   test('extractFlows creates a pending task and schedules agent 1 execution', async () => {
@@ -165,5 +176,93 @@ describe('WorkflowService', () => {
       ['owner', 'admin', 'editor', 'viewer'],
     );
     expect(Task.findLatestByProject).toHaveBeenCalledWith('project-1', 'extract-flows', 'completed', 'committed');
+  });
+
+  test('agent 2 preserves scenarios when agent returns duplicate scenario IDs', async () => {
+    const stream = new EventEmitter();
+    AgentService.runAgent.mockResolvedValue({ data: stream });
+    AgentArtifact.findByTaskIdAndType
+      .mockResolvedValueOnce([
+        {
+          id: 'flow-artifact-1',
+          artifactType: 'flow',
+          contentJson: { flowName: 'Login', source: 'Auth', steps: ['Open login'] },
+        },
+        {
+          id: 'flow-artifact-2',
+          artifactType: 'flow',
+          contentJson: { flowName: 'Register', source: 'Auth', steps: ['Open register'] },
+        },
+      ])
+      .mockResolvedValueOnce([
+        { id: 'scenario-artifact-1', artifactType: 'scenario', contentJson: { id: 'TC_001', flow_name: 'Login' } },
+        { id: 'scenario-artifact-2', artifactType: 'scenario', contentJson: { id: 'TC_001', flow_name: 'Register' } },
+      ]);
+
+    await WorkflowService._runAgent2Generation(
+      { id: 'task-agent-2', projectId: 'project-1' },
+      { id: 'source-task-1', result: { feature_name: 'Auth' } },
+    );
+
+    emitCompletedStream(stream, {
+      feature_name: 'Auth',
+      scenarios: [
+        { id: 'TC_001', name: 'Login works', flow_name: 'Login', feature_name: 'Auth' },
+        { id: 'TC_001', name: 'Register works', flow_name: 'Register', feature_name: 'Auth' },
+      ],
+      markdown: 'two scenarios',
+    });
+    await waitForAsyncListeners();
+
+    const scenarioRecords = AgentArtifact.bulkUpsert.mock.calls
+      .map(([records]) => records)
+      .find((records) => records?.every((record) => record.artifactType === 'scenario'));
+    expect(scenarioRecords).toHaveLength(2);
+    expect(scenarioRecords.map((record) => record.contentJson.flow_name)).toEqual(['Login', 'Register']);
+    expect(new Set(scenarioRecords.map((record) => record.artifactKey)).size).toBe(2);
+  });
+
+  test('agent 3 preserves YAML files when agent returns duplicate filenames', async () => {
+    const stream = new EventEmitter();
+    AgentService.runAgent.mockResolvedValue({ data: stream });
+    AgentArtifact.findByTaskIdAndType
+      .mockResolvedValueOnce([
+        {
+          id: 'scenario-artifact-1',
+          artifactType: 'scenario',
+          contentJson: { id: 'TC_001', name: 'Login works', flow_name: 'Login', steps: [] },
+        },
+        {
+          id: 'scenario-artifact-2',
+          artifactType: 'scenario',
+          contentJson: { id: 'TC_002', name: 'Register works', flow_name: 'Register', steps: [] },
+        },
+      ])
+      .mockResolvedValueOnce([
+        { id: 'yaml-artifact-1', artifactType: 'yaml', contentJson: { filename: 'TC_001.yaml' }, contentText: 'name: login' },
+        { id: 'yaml-artifact-2', artifactType: 'yaml', contentJson: { filename: 'TC_001.yaml' }, contentText: 'name: register' },
+      ]);
+
+    await WorkflowService._runAgent3Automation(
+      { id: 'task-agent-3', projectId: 'project-1' },
+      { id: 'source-task-2', result: { feature_name: 'Auth' } },
+      'Mobile Auto Platform',
+    );
+
+    emitCompletedStream(stream, {
+      yaml_files: [
+        { filename: 'TC_001.yaml', content: 'name: login' },
+        { filename: 'TC_001.yaml', content: 'name: register' },
+      ],
+      summary: 'two files',
+    });
+    await waitForAsyncListeners();
+
+    const yamlRecords = AgentArtifact.bulkUpsert.mock.calls
+      .map(([records]) => records)
+      .find((records) => records?.every((record) => record.artifactType === 'yaml'));
+    expect(yamlRecords).toHaveLength(2);
+    expect(yamlRecords.map((record) => record.contentText)).toEqual(['name: login', 'name: register']);
+    expect(new Set(yamlRecords.map((record) => record.artifactKey)).size).toBe(2);
   });
 });

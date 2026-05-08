@@ -105,7 +105,7 @@ SELECT
   COALESCE(tc.project_id, t.project_id),
   'agent2',
   'scenario',
-  COALESCE(tc.scenario_data ->> 'id', tc.id::text),
+  CONCAT('scenario:', ROW_NUMBER() OVER (PARTITION BY tc.task_id ORDER BY tc.created_at, tc.id) - 1, ':', COALESCE(tc.scenario_data ->> 'id', tc.id::text)),
   COALESCE(tc.scenario_data ->> 'name', tc.flow_name, 'Scenario'),
   tc.scenario_data,
   ROW_NUMBER() OVER (PARTITION BY tc.task_id ORDER BY tc.created_at, tc.id) - 1,
@@ -135,7 +135,7 @@ SELECT
   COALESCE(tc.project_id, t.project_id),
   'agent3',
   'yaml',
-  regexp_replace(COALESCE(tc.yaml_filename, tc.feature_name || '.yaml'), '\.yaml$', '', 'i'),
+  CONCAT('yaml:', ROW_NUMBER() OVER (PARTITION BY tc.task_id ORDER BY tc.created_at, tc.id) - 1, ':', regexp_replace(COALESCE(tc.yaml_filename, tc.feature_name || '.yaml'), '\.yaml$', '', 'i')),
   COALESCE(tc.yaml_filename, tc.feature_name || '.yaml'),
   jsonb_build_object(
     'filename', COALESCE(tc.yaml_filename, tc.feature_name || '.yaml'),

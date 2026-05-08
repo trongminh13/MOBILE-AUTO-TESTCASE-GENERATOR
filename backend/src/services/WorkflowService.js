@@ -23,11 +23,11 @@ function flowArtifactKey(flow, index) {
 }
 
 function scenarioArtifactKey(scenario, index) {
-  return String(scenario?.id ?? `scenario:${index}`);
+  return `scenario:${index}:${scenario?.id ?? "unknown"}`;
 }
 
 function yamlArtifactKey(file, index) {
-  return stripYamlExtension(file?.filename || `yaml:${index}`);
+  return `yaml:${index}:${stripYamlExtension(file?.filename || "unknown")}`;
 }
 
 function artifactsToTestcases(artifacts = []) {
