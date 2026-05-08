@@ -55,6 +55,14 @@ export default function App() {
           }
         />
         <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <AppShell />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/projects/:projectId/settings"
           element={
             <ProtectedRoute>
