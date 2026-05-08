@@ -176,6 +176,8 @@ async def stream_agent_1(
 
     all_flows = []
     all_markdown_parts = []
+    total_input_tokens = 0
+    total_output_tokens = 0
 
     for feature_idx, (feature_name, feature_content) in enumerate(features):
         prompt_text = _build_prompt_for_feature(
@@ -192,17 +194,25 @@ async def stream_agent_1(
         ]
 
         feature_markdown = ""
-        async for chunk in llm.astream(messages):
-            if chunk.content:
-                feature_markdown += chunk.content
-                yield {
-                    "event": "progress",
-                    "data": {
-                        "step": "agent_1",
-                        "token": chunk.content,
-                        "feature": f"{feature_idx + 1}/{len(features)}: {feature_name}",
-                    },
-                }
+        feature_tag = f"{feature_idx + 1}/{len(features)}: {feature_name}"
+        async for event in llm.astream_events(messages, version="v2"):
+            kind = event["event"]
+            if kind == "on_chat_model_stream":
+                chunk = event["data"]["chunk"]
+                if chunk.content:
+                    feature_markdown += chunk.content
+                    yield {
+                        "event": "progress",
+                        "data": {"step": "agent_1", "token": chunk.content, "feature": feature_tag},
+                    }
+            elif kind == "on_chat_model_end":
+                output = event["data"].get("output")
+                usage = getattr(output, "usage_metadata", None)
+                if usage:
+                    import logging as _log
+                    _log.getLogger(__name__).info(f"[Agent1 usage_metadata full] {usage}")
+                    total_input_tokens += usage.get("input_tokens", 0)
+                    total_output_tokens += usage.get("output_tokens", 0)
 
         # Parse flows from this feature
         feature_flows = _parse_flows_from_markdown(feature_markdown)
@@ -222,5 +232,6 @@ async def stream_agent_1(
             "markdown": combined_markdown,
             "raw_markdown": combined_markdown,
             "feature_count": len(features),
+            "token_usage": {"input": total_input_tokens, "output": total_output_tokens},
         },
     }

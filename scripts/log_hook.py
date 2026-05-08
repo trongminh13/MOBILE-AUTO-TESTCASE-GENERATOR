@@ -10,6 +10,7 @@ import subprocess
 import argparse
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from typing import Optional
 
 VN_TZ = timezone(timedelta(hours=7))
 
@@ -45,7 +46,7 @@ def detect_tool(data: dict, arg_tool: str = None) -> str:
     return "unknown"
 
 
-def normalize(data: dict, tool: str) -> dict | None:
+def normalize(data: dict, tool: str) -> Optional[dict]:
     """Normalize tool-specific payload to common log entry."""
     event = data.get("hook_event_name") or data.get("event", "")
     ts = datetime.now(VN_TZ).isoformat()

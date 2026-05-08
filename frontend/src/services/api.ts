@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { useQuotaStore } from '@/store/useQuotaStore';
 
 // =============================================================================
 // Base config
@@ -118,6 +119,8 @@ export type TaskType = 'extract-flows' | 'generate-testcases' | 'generate-automa
 
 export type TaskStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
+export type VersionStatus = 'draft' | 'committed';
+
 export interface TaskItem {
   task_id: string;
   type: TaskType;
@@ -132,6 +135,27 @@ export interface TaskItem {
     fileType: string;
   };
   testcases?: TestcaseItem[];
+  version_status?: VersionStatus;
+  input_content_hash?: string | null;
+  output_content_hash?: string | null;
+  source_run_id?: string | null;
+}
+
+// --- Pipeline Versioning ---
+
+export interface StalenessAgentInfo {
+  taskId: string;
+  versionStatus: VersionStatus;
+  outputContentHash: string | null;
+  isDraft: boolean;
+  isStale?: boolean;
+  upstreamHash?: string | null;
+}
+
+export interface StalenessResult {
+  agent1: StalenessAgentInfo | null;
+  agent2: (StalenessAgentInfo & { isStale: boolean; upstreamHash: string | null }) | null;
+  agent3: (StalenessAgentInfo & { isStale: boolean; upstreamHash: string | null }) | null;
 }
 
 export interface WorkflowTaskSummary {
@@ -263,6 +287,22 @@ export interface ProfilePayload {
   address?: string | null;
   phone?: string | null;
   bio?: string | null;
+}
+
+// --- Quota ---
+
+export interface QuotaSummary {
+  planId: string;
+  status: 'active' | 'quota_exceeded' | 'expired' | 'suspended';
+  creditsUsed: number;
+  creditsTotal: number;
+  creditsRemaining: number;
+  periodStart: string;
+  periodEnd: string | null;
+  usage30d: {
+    tokenTotal: number;
+    creditsCharged: number;
+  };
 }
 
 // --- SSE Events (parsed from event-stream) ---
@@ -802,6 +842,29 @@ export async function getLatestTask(documentId: string): Promise<TaskItem | null
 }
 
 /**
+ * Commit a draft task — signals user acceptance and unlocks the next agent stage.
+ * POST /api/v1/workflows/tasks/:taskId/commit
+ */
+export async function commitTask(taskId: string): Promise<{ task_id: string; version_status: VersionStatus }> {
+  const { data } = await api.post<{ status: string; data: { task_id: string; type: string; version_status: VersionStatus } }>(
+    `/workflows/tasks/${taskId}/commit`,
+  );
+  return data.data;
+}
+
+/**
+ * Check staleness for all pipeline stages in a project.
+ * GET /api/v1/workflows/staleness?project_id=xxx
+ */
+export async function checkStaleness(projectId: string): Promise<StalenessResult> {
+  const { data } = await api.get<{ status: string; data: StalenessResult }>(
+    '/workflows/staleness',
+    { params: { project_id: projectId } },
+  );
+  return data.data;
+}
+
+/**
  * Subscribe to task status via Server-Sent Events (SSE).
  * GET /api/v1/workflows/status/:task_id
  *
@@ -1006,6 +1069,13 @@ api.interceptors.response.use(
       }
     }
 
+    if (error.response?.status === 402) {
+      // Refresh quota state so QuotaWarningBanner shows the blocked state.
+      // Avoid hard redirect — the banner + disabled buttons give the user a
+      // contextual upgrade prompt without losing their current page.
+      useQuotaStore.getState().fetch().catch(() => {});
+    }
+
     return Promise.reject(error);
   },
 );
@@ -1078,4 +1148,11 @@ export async function getSessionState(
  */
 export async function deleteSessionState(page: string, projectId?: string | null): Promise<void> {
   await api.delete(`/sessions/${page}`, { params: { project_id: projectId || undefined } });
+}
+
+// --- Quota ---
+
+export async function getQuotaSummary(): Promise<QuotaSummary> {
+  const { data } = await api.get<{ status: string; data: QuotaSummary }>('/quota');
+  return data.data;
 }

@@ -2,10 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tree, type NodeRendererProps } from 'react-arborist';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ResizablePanels } from '@/components/ui/ResizablePanels';
 import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
 import { useApiActions } from '@/hooks/useApiActions';
 import { useAppStore } from '@/store';
-import type { DocumentItem, FolderItem, ProjectItem } from '@/services/api';
+import { useQuotaStore } from '@/store/useQuotaStore';
+import { usePipelineStore } from '@/store/usePipelineStore';
+import type { DocumentItem, FolderItem, ProjectItem, VersionStatus } from '@/services/api';
 
 // =============================================================================
 // Types
@@ -241,6 +244,12 @@ export const FlowAnalysis: React.FC = () => {
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const [treeHeight, setTreeHeight] = useState(460);
 
+  // Stage Gate: version status of the active Agent 1 task
+  const [taskVersionStatus, setTaskVersionStatus] = useState<VersionStatus | null>(null);
+  const [committing, setCommitting] = useState(false);
+  const pipelineCommit = usePipelineStore((s) => s.commit);
+  const pipelineSetVersion = usePipelineStore((s) => s.setTaskVersionStatus);
+
   // HITL feedback
   const [feedbackPrompt, setFeedbackPrompt] = useState('');
 
@@ -262,7 +271,8 @@ export const FlowAnalysis: React.FC = () => {
     [folders, currentProjectId]
   );
   const currentProjectRole = projects.find((p) => p.project_id === currentProjectId)?.role;
-  const canRunWorkflow = currentProjectRole !== 'viewer';
+  const quotaBlocked = useQuotaStore((s) => s.isBlocked);
+  const canRunWorkflow = currentProjectRole !== 'viewer' && !quotaBlocked;
   const treeData = useMemo(
     () => buildTree(scopedProjects, scopedFolders, scopedDocuments),
     [scopedProjects, scopedFolders, scopedDocuments]
@@ -322,6 +332,7 @@ export const FlowAnalysis: React.FC = () => {
           taskId,
           currentProjectId ?? '',
         );
+        setTaskVersionStatus((task.version_status as VersionStatus) ?? 'committed');
         await api.saveSessionState('flow_analysis', {
           selectedDocIds,
           taskId,
@@ -378,6 +389,7 @@ export const FlowAnalysis: React.FC = () => {
                 task.task_id,
                 projectId ?? '',
               );
+              setTaskVersionStatus((task.version_status as VersionStatus) ?? 'committed');
             }
           }).catch(() => {});
         }
@@ -397,10 +409,17 @@ export const FlowAnalysis: React.FC = () => {
     loadHistory(null);
   }, [currentProjectId]);
 
-  // Reload history when a new Agent 1 run completes
+  // Reload history when a new Agent 1 run completes; fetch version status
   useEffect(() => {
     if (taskStatus === 'completed' && !sseActive && agent1ActiveTaskId) {
       loadHistory(agent1ActiveTaskId);
+      useQuotaStore.getState().fetch().catch(() => {});
+      // Fetch the fresh task to read its version_status (always 'draft' on new runs)
+      api.getTaskStatus(agent1ActiveTaskId).then((t) => {
+        const vs = (t?.version_status as VersionStatus) ?? 'draft';
+        setTaskVersionStatus(vs);
+        pipelineSetVersion(agent1ActiveTaskId, vs);
+      }).catch(() => {});
     }
   }, [taskStatus, sseActive, agent1ActiveTaskId]);
 
@@ -493,6 +512,18 @@ export const FlowAnalysis: React.FC = () => {
     } finally {
       setRunning(false);
     }
+  };
+
+  // ---- Commit Agent 1 result ----
+
+  const handleCommit = async () => {
+    if (!agent1ActiveTaskId) return;
+    setCommitting(true);
+    try {
+      await pipelineCommit(agent1ActiveTaskId);
+      setTaskVersionStatus('committed');
+    } catch { /* silent — keep draft */ }
+    finally { setCommitting(false); }
   };
 
   // ---- Toggle doc selection ----
@@ -612,9 +643,9 @@ export const FlowAnalysis: React.FC = () => {
           )}
         </div>
 
-        <div className="flex-1 flex gap-6 overflow-hidden">
+        <ResizablePanels storageKey="flow-analysis" defaultLeftPercent={28} minLeftPx={220} minRightPx={360} className="flex-1">
           {/* Left Panel: Doc Selector + Feature Tree */}
-          <div className="w-[28%] flex flex-col gap-4 app-panel overflow-hidden shrink-0">
+          <div className="flex flex-col gap-4 app-panel overflow-hidden h-full">
             {/* Doc Selector */}
             <div className="px-4 py-3 bg-surface-container-low border-b border-outline-variant/20">
               <span className="text-xs font-bold font-headline uppercase tracking-wide text-on-surface">
@@ -777,7 +808,7 @@ export const FlowAnalysis: React.FC = () => {
           </div>
 
           {/* Right Panel: Flow Cards */}
-          <div className="w-[72%] flex flex-col app-panel overflow-hidden min-h-0">
+          <div className="flex flex-col app-panel overflow-hidden min-h-0 h-full">
             {/* Header */}
             <div className="px-6 py-4 bg-surface-container-low border-b border-outline-variant/20 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
@@ -792,6 +823,36 @@ export const FlowAnalysis: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* Stage Gate Banner */}
+            {taskStatus === 'completed' && !sseActive && taskVersionStatus === 'draft' && (
+              <div className="px-6 py-3 bg-amber-50 border-b border-amber-200 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-amber-600 text-base">pending_actions</span>
+                  <div>
+                    <p className="text-xs font-bold text-amber-800">Kết quả chưa được xác nhận (draft)</p>
+                    <p className="text-[10px] text-amber-700">Xác nhận để mở khoá Agent 2. Bạn vẫn có thể chạy lại HITL trước khi xác nhận.</p>
+                  </div>
+                </div>
+                <Button
+                  onClick={handleCommit}
+                  disabled={committing || !canRunWorkflow}
+                  className="text-xs px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white border-none shrink-0"
+                >
+                  {committing ? (
+                    <><span className="material-symbols-outlined text-sm animate-spin">progress_activity</span> Đang xác nhận...</>
+                  ) : (
+                    <><span className="material-symbols-outlined text-sm">check_circle</span> Xác nhận kết quả</>
+                  )}
+                </Button>
+              </div>
+            )}
+            {taskStatus === 'completed' && !sseActive && taskVersionStatus === 'committed' && (
+              <div className="px-6 py-2 bg-green-50 border-b border-green-200 flex items-center gap-2 shrink-0">
+                <span className="material-symbols-outlined text-green-600 text-base">verified</span>
+                <p className="text-xs font-medium text-green-800">Kết quả đã được xác nhận — Agent 2 đã được mở khoá.</p>
+              </div>
+            )}
 
             {/* Content */}
             <div className="flex-1 overflow-y-auto p-6 bg-surface-container-lowest custom-scrollbar">
@@ -937,7 +998,7 @@ export const FlowAnalysis: React.FC = () => {
               )}
             </div>
           </div>
-        </div>
+        </ResizablePanels>
       </div>
 
       <ConfirmDialog

@@ -60,6 +60,16 @@ class ProjectInvitationModel {
     return (data || []).map(this._map);
   }
 
+  static async countPendingByProject(projectId) {
+    const { count, error } = await supabase
+      .from('project_invitations')
+      .select('*', { count: 'exact', head: true })
+      .eq('project_id', projectId)
+      .eq('status', 'pending');
+    if (error) throw error;
+    return count || 0;
+  }
+
   static async listPendingByEmail(email) {
     const { data, error } = await supabase
       .from('project_invitations')

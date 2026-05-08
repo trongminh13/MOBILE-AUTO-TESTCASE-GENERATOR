@@ -6,6 +6,10 @@ const Testcase = require('./Testcase');
 const Profile = require('./Profile');
 const ProjectMember = require('./ProjectMember');
 const ProjectInvitation = require('./ProjectInvitation');
+const Plan = require('./Plan');
+const UserSubscription = require('./UserSubscription');
+const UsageLog = require('./UsageLog');
+const AdminUser = require('./AdminUser');
 
 module.exports = {
   Document,
@@ -16,4 +20,8 @@ module.exports = {
   Profile,
   ProjectMember,
   ProjectInvitation,
+  Plan,
+  UserSubscription,
+  UsageLog,
+  AdminUser,
 };
