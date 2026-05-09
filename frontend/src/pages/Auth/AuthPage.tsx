@@ -338,9 +338,7 @@ export function AuthPage() {
             transition={{ duration: 0.5 }}
           >
             <div className="flex items-center gap-2 mb-8">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-xl">A</span>
-              </div>
+              <img src="/favicon.svg" alt="logo" className="w-8 h-8" />
               <span className="text-xl font-bold text-white">Enterprise App</span>
             </div>
 
