@@ -212,11 +212,7 @@ function AppTopBar() {
   return (
     <header className="h-14 shrink-0 z-40 border-b border-outline-variant/20 bg-surface/80 backdrop-blur-xl flex items-center justify-between px-6">
       <div className="flex items-center gap-3">
-        <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center">
-          <span className="material-symbols-outlined text-[16px] text-on-primary">
-            auto_awesome
-          </span>
-        </div>
+        <img src="/favicon.svg" alt="logo" className="w-7 h-7" />
         <span className="font-headline font-bold text-sm text-on-surface">
           Mobile Test Generation
         </span>
