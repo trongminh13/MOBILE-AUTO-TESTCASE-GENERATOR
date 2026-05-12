@@ -7,6 +7,7 @@
     "subtitleEnd": "— in seconds.",
     "startBtn": "Start Generating Tests",
     "howItWorksBtn": "See How It Works",
+    "badgeAI": "Multi-Agent AI · PRD → Testcase → YAML",
     "stats": {
       "agents": "AI Agents",
       "time": "Per test case",
@@ -14,8 +15,11 @@
       "effort": "Manual effort"
     },
     "pipeline": {
+      "tag": "The Pipeline",
       "title": "How It Works",
       "subtitle": "Three specialized agents work in sequence — each with a single, clearly defined responsibility.",
+      "flowInput": "Input: PRD + User Flow + UI Description",
+      "flowOutput": "Output: AutoMobile YAML Test Files",
       "agent1": {
         "title": "Flow Normalization",
         "desc": "Reads PRD + User Flow documents. Extracts and normalizes all flows into clear, machine-readable structure."
@@ -30,6 +34,7 @@
       }
     },
     "documents": {
+      "tag": "What You Bring",
       "title": "3 Documents. That’s it.",
       "subtitle": "No code. No config. Just upload your existing project documents and let the agents do the rest.",
       "prd": {
@@ -46,16 +51,33 @@
       }
     },
     "demo": {
+      "tag": "Live Example",
       "title": "See the transformation",
-      "subtitle": "From human-readable spec ↔ executable YAML — automatically."
+      "subtitle": "From human-readable spec ↔ executable YAML — automatically.",
+      "terminal": "mobile-testgen / pipeline demo",
+      "inputTag": "INPUT",
+      "outputTag": "OUTPUT",
+      "aiGenerated": "AI Generated"
     },
     "enterprise": {
+      "tag": "Why Teams Choose Us",
       "title": "Enterprise-grade traceability,\nwithout the overhead.",
       "feature1": "End-to-end pipeline: PRD → Normalized Flow → Test Scenario → YAML",
       "feature2": "Human-in-the-loop review gates at every agent handoff",
       "feature3": "Cascade invalidation — re-run Agent 1 and downstream auto-updates",
       "feature4": "Full traceability: any YAML step traces back to its source requirement",
-      "feature5": "Supports Happy path, Negative, Edge, Validation & Business rule cases"
+      "feature5": "Supports Happy path, Negative, Edge, Validation & Business rule cases",
+      "miniPipeline": {
+        "step1": "PRD + User Flow",
+        "step2": "Agent 1 → Normalized Flows",
+        "step3": "Agent 2 → Test Scenarios",
+        "step4": "Agent 3 → AutoMobile YAML",
+        "tags": {
+          "input": "Input",
+          "processing": "Processing",
+          "output": "Output"
+        }
+      }
     },
     "cta": {
       "ready": "READY?",
@@ -64,7 +86,10 @@
       "startBtn": "Start for Free"
     },
     "footer": {
-      "copyright": "© 2026 Mobile Auto Testcase Generator. Built for QA Engineers."
+      "copyright": "© 2026 Mobile Auto Testcase Generator. Built for QA Engineers.",
+      "docs": "Docs",
+      "architecture": "Architecture",
+      "signIn": "Sign In"
     }
   },
   "nav": {
