@@ -46,7 +46,10 @@ class TaskModel {
   static async update(id, data) {
     const { data: record, error } = await supabase
       .from('tasks')
-      .update(data)
+      .update({
+        ...data,
+        updated_at: data.updated_at || new Date().toISOString(),
+      })
       .eq('id', id)
       .select()
       .single();

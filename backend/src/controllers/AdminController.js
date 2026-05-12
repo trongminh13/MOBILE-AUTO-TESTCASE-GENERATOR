@@ -28,7 +28,7 @@ class AdminController {
 
   async getStats(req, res, next) {
     try {
-      const snapshots = await AdminService.getStats();
+      const snapshots = await AdminService.getStats(req.query.window);
       res.json(snapshots);
     } catch (err) { next(err); }
   }

@@ -7,9 +7,12 @@ no-op values so agent execution keeps the same behavior.
 from __future__ import annotations
 
 import os
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 def _now_iso() -> str:
@@ -57,6 +60,8 @@ class TraceContext:
     started_at: str = field(default_factory=_now_iso)
     enabled: bool = False
     handler: Any = None
+    langfuse_client: Any = None
+    trace_id: str | None = None
 
     def langchain_config(self, observation_name: str) -> dict[str, Any]:
         tags = ["agent-pipeline", self.node_target]
@@ -67,6 +72,7 @@ class TraceContext:
             "source_run_id": self.source_run_id,
             "node_target": self.node_target,
             "trace_name": self.trace_name,
+            "trace_id": self.trace_id,
             "langfuse_session_id": self.session_id,
             "langfuse_tags": tags,
         }
@@ -84,14 +90,14 @@ class TraceContext:
         return config
 
     def trace_url(self) -> str | None:
-        if not self.enabled or self.handler is None:
+        if not self.enabled or self.langfuse_client is None or not self.trace_id:
             return None
         try:
-            trace_url = self.handler.get_trace_url()
+            trace_url = self.langfuse_client.get_trace_url(trace_id=self.trace_id)
             if trace_url:
                 return trace_url
-        except Exception:
-            return None
+        except Exception as exc:
+            logger.warning("Unable to resolve Langfuse trace URL: %s", exc)
         return None
 
     def complete(self) -> dict[str, Any]:
@@ -106,6 +112,7 @@ class TraceContext:
         return {
             "provider": "langfuse" if self.enabled else None,
             "session_id": self.session_id,
+            "trace_id": self.trace_id,
             "trace_url": self.trace_url(),
             "model": _model_name(),
             "started_at": self.started_at,
@@ -131,15 +138,25 @@ def create_trace_context(
     _normalize_langfuse_host_env()
     enabled = _enabled() and _has_credentials()
     handler = None
+    langfuse_client = None
+    trace_id = None
 
     if enabled:
         try:
+            from langfuse import Langfuse
             from langfuse.langchain import CallbackHandler
 
-            handler = CallbackHandler()
-        except Exception:
+            langfuse_client = Langfuse()
+            trace_id = Langfuse.create_trace_id(seed=session_id)
+            handler = CallbackHandler(
+                trace_context={"trace_id": trace_id},
+            )
+        except Exception as exc:
+            logger.warning("Langfuse tracing disabled: %s", exc)
             enabled = False
             handler = None
+            langfuse_client = None
+            trace_id = None
 
     trace_name = f"{node_target}.{session_id}"
     return TraceContext(
@@ -151,6 +168,8 @@ def create_trace_context(
         trace_name=trace_name,
         enabled=enabled,
         handler=handler,
+        langfuse_client=langfuse_client,
+        trace_id=trace_id,
     )
 
 

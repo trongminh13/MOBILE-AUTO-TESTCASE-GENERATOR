@@ -17,9 +17,9 @@ export async function adminLogin(email: string, password: string) {
 
 // ─── Stats ────────────────────────────────────────────────────────────────
 
-export async function getAdminStats() {
-  const { data } = await adminHttp.get('/stats');
-  return data as Record<string, DashboardSnapshot>;
+export async function getAdminStats(window: AdminStatsWindow = '7d') {
+  const { data } = await adminHttp.get('/stats', { params: { window } });
+  return data as AdminStatsResponse;
 }
 
 // ─── Users ────────────────────────────────────────────────────────────────
@@ -95,6 +95,79 @@ export interface DashboardSnapshot {
   time_window: string;
   data: SnapshotData;
 }
+
+export type AdminStatsWindow = '1d' | '7d' | '30d';
+
+export interface AgentRunStats {
+  agentType: string;
+  label: string;
+  total: number;
+  success: number;
+  failed: number;
+  failureRate: number;
+  successRate: number;
+}
+
+export interface AgentLatencyStats {
+  agentType: string;
+  label: string;
+  avg: number | null;
+  p95: number | null;
+  max: number | null;
+  sampleCount: number;
+}
+
+export interface LiveAdminStats {
+  window: AdminStatsWindow;
+  updatedAt: string;
+  runsByAgent: Record<string, AgentRunStats>;
+  latencyByAgent: Record<string, AgentLatencyStats>;
+  tokens: {
+    input: number;
+    output: number;
+    total: number;
+  };
+  credits: number;
+  activeProjects: number;
+  activeUsers: number;
+}
+
+export interface RecentFailureRow {
+  taskId: string;
+  projectId: string | null;
+  type: string;
+  label: string;
+  status: string;
+  error: string | null;
+  failedAt: string;
+  latencyMs: number | null;
+  model: string | null;
+  traceUrl: string | null;
+  sourceRunId: string | null;
+}
+
+export interface RecentTraceRow {
+  taskId: string;
+  projectId: string | null;
+  type: string;
+  label: string;
+  status: string;
+  completedAt: string | null;
+  failedAt: string | null;
+  latencyMs: number | null;
+  model: string | null;
+  traceUrl: string | null;
+}
+
+export type AdminStatsResponse = Record<string, DashboardSnapshot | unknown> & {
+  '1d'?: DashboardSnapshot;
+  '7d'?: DashboardSnapshot;
+  '30d'?: DashboardSnapshot;
+  live: LiveAdminStats;
+  recentFailures: RecentFailureRow[];
+  recentTraces: RecentTraceRow[];
+  selectedWindow: AdminStatsWindow;
+};
 
 export interface AdminUserRow {
   userId: string;

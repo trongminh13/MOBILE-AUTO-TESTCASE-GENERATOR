@@ -8,6 +8,73 @@ const DashboardService = require('./DashboardService');
 const { ADMIN_JWT_SECRET, ADMIN_JWT_EXPIRES_IN } = require('../config/environment');
 const { ApiError } = require('../middleware/errorHandler');
 
+const ADMIN_STATS_WINDOWS = new Set(['1d', '7d', '30d']);
+const AGENT_LABELS = {
+  agent_1: 'Agent 1',
+  agent_2: 'Agent 2',
+  agent_3: 'Agent 3',
+  'extract-flows': 'Agent 1',
+  'generate-testcases': 'Agent 2',
+  'generate-automation': 'Agent 3',
+};
+
+function normalizeStatsWindow(window) {
+  return ADMIN_STATS_WINDOWS.has(window) ? window : '7d';
+}
+
+function windowToSince(window) {
+  const days = parseInt(window, 10);
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function pct(numerator, denominator) {
+  if (!denominator) return 0;
+  return Math.round((numerator / denominator) * 1000) / 10;
+}
+
+function percentile(values, p) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = Math.ceil((p / 100) * sorted.length) - 1;
+  return sorted[Math.max(0, Math.min(index, sorted.length - 1))];
+}
+
+function avg(values) {
+  if (!values.length) return null;
+  return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+}
+
+function toNumber(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function getObservability(row) {
+  return row?.observability && typeof row.observability === 'object' ? row.observability : {};
+}
+
+function taskTypeToAgentType(type) {
+  if (type === 'extract-flows') return 'agent_1';
+  if (type === 'generate-testcases') return 'agent_2';
+  if (type === 'generate-automation') return 'agent_3';
+  return type;
+}
+
+function taskTimestamp(row) {
+  return row.status === 'failed' ? row.updated_at : row.updated_at || row.created_at;
+}
+
+function latestUsageByTask(usageRows) {
+  return usageRows.reduce((acc, row) => {
+    if (!row.task_id) return acc;
+    const current = acc[row.task_id];
+    if (!current || new Date(row.executed_at) > new Date(current.executed_at)) {
+      acc[row.task_id] = row;
+    }
+    return acc;
+  }, {});
+}
+
 class AdminService {
   // ─── Auth ────────────────────────────────────────────────────────────────
 
@@ -38,8 +105,20 @@ class AdminService {
 
   // ─── Stats ───────────────────────────────────────────────────────────────
 
-  async getStats() {
-    return DashboardService.getLatestSnapshots();
+  async getStats(window = '7d') {
+    const selectedWindow = normalizeStatsWindow(window);
+    const [snapshots, liveStats] = await Promise.all([
+      DashboardService.getLatestSnapshots(),
+      this._getLiveStats(selectedWindow),
+    ]);
+
+    return {
+      ...snapshots,
+      live: liveStats.live,
+      recentFailures: liveStats.recentFailures,
+      recentTraces: liveStats.recentTraces,
+      selectedWindow,
+    };
   }
 
   // ─── Users ───────────────────────────────────────────────────────────────
@@ -190,6 +269,171 @@ class AdminService {
       target_id: targetId,
       payload,
     }]);
+  }
+
+  async _getLiveStats(window) {
+    const since = windowToSince(window);
+    const usageResult = await supabase
+      .from('usage_logs')
+      .select('user_id, project_id, task_id, agent_type, status, token_input, token_output, token_total, credits_charged, executed_at')
+      .gte('executed_at', since);
+
+    if (usageResult.error) throw usageResult.error;
+
+    const usageRows = usageResult.data || [];
+    const usageByTask = latestUsageByTask(usageRows);
+    const taskIds = Object.keys(usageByTask);
+    let taskRows = [];
+
+    if (taskIds.length > 0) {
+      const taskResult = await supabase
+        .from('tasks')
+        .select('id, project_id, type, status, error, updated_at, created_at, observability, source_run_id')
+        .in('id', taskIds)
+        .in('status', ['completed', 'failed'])
+        .limit(200);
+
+      if (taskResult.error) throw taskResult.error;
+      taskRows = taskResult.data || [];
+    }
+
+    taskRows.sort((a, b) => {
+      const aUsage = usageByTask[a.id]?.executed_at || taskTimestamp(a);
+      const bUsage = usageByTask[b.id]?.executed_at || taskTimestamp(b);
+      return new Date(bUsage) - new Date(aUsage);
+    });
+
+    const failedTaskRows = taskRows.filter((task) => task.status === 'failed').slice(0, 20);
+    const agentKeys = ['agent_1', 'agent_2', 'agent_3'];
+
+    const runsByAgent = agentKeys.reduce((acc, agentType) => {
+      acc[agentType] = {
+        agentType,
+        label: AGENT_LABELS[agentType],
+        total: 0,
+        success: 0,
+        failed: 0,
+        failureRate: 0,
+        successRate: 0,
+      };
+      return acc;
+    }, {});
+
+    const tokens = { input: 0, output: 0, total: 0 };
+    const activeProjects = new Set();
+    const activeUsers = new Set();
+    let credits = 0;
+
+    for (const row of usageRows) {
+      if (!runsByAgent[row.agent_type]) {
+        runsByAgent[row.agent_type] = {
+          agentType: row.agent_type,
+          label: AGENT_LABELS[row.agent_type] || row.agent_type,
+          total: 0,
+          success: 0,
+          failed: 0,
+          failureRate: 0,
+          successRate: 0,
+        };
+      }
+
+      runsByAgent[row.agent_type].total += 1;
+      if (row.status === 'completed') runsByAgent[row.agent_type].success += 1;
+      if (row.status === 'failed') runsByAgent[row.agent_type].failed += 1;
+
+      tokens.input += row.token_input || 0;
+      tokens.output += row.token_output || 0;
+      tokens.total += row.token_total || 0;
+      credits += row.credits_charged || 0;
+      if (row.project_id) activeProjects.add(row.project_id);
+      if (row.user_id) activeUsers.add(row.user_id);
+    }
+
+    Object.values(runsByAgent).forEach((agent) => {
+      agent.failureRate = pct(agent.failed, agent.total);
+      agent.successRate = pct(agent.success, agent.total);
+    });
+
+    const latencyBuckets = agentKeys.reduce((acc, agentType) => {
+      acc[agentType] = [];
+      return acc;
+    }, {});
+
+    for (const task of taskRows) {
+      const latency = toNumber(getObservability(task).latency_ms);
+      const normalizedAgent = taskTypeToAgentType(task.type);
+
+      if (latency === null) continue;
+      if (!latencyBuckets[normalizedAgent]) latencyBuckets[normalizedAgent] = [];
+      latencyBuckets[normalizedAgent].push(latency);
+    }
+
+    const latencyByAgent = Object.entries(latencyBuckets).reduce((acc, [agentType, values]) => {
+      acc[agentType] = {
+        agentType,
+        label: AGENT_LABELS[agentType] || agentType,
+        avg: avg(values),
+        p95: percentile(values, 95),
+        max: values.length ? Math.max(...values) : null,
+        sampleCount: values.length,
+      };
+      return acc;
+    }, {});
+
+    const recentFailures = failedTaskRows.map((task) => {
+      const observability = getObservability(task);
+      return {
+        taskId: task.id,
+        projectId: task.project_id,
+        type: task.type,
+        label: AGENT_LABELS[task.type] || task.type,
+        status: task.status,
+        error: task.error || observability.error || null,
+        failedAt: observability.failed_at || usageByTask[task.id]?.executed_at || task.updated_at || task.created_at,
+        latencyMs: toNumber(observability.latency_ms),
+        model: observability.model || null,
+        traceUrl: observability.trace_url || null,
+        sourceRunId: task.source_run_id || observability.source_run_id || null,
+      };
+    });
+
+    const recentTraces = taskRows
+      .filter((task) => getObservability(task).trace_url)
+      .slice(0, 20)
+      .map((task) => {
+        const observability = getObservability(task);
+        return {
+          taskId: task.id,
+          projectId: task.project_id,
+          type: task.type,
+          label: AGENT_LABELS[task.type] || task.type,
+          status: task.status,
+          completedAt: task.status === 'completed'
+            ? observability.completed_at || usageByTask[task.id]?.executed_at || taskTimestamp(task)
+            : null,
+          failedAt: task.status === 'failed'
+            ? observability.failed_at || usageByTask[task.id]?.executed_at || taskTimestamp(task)
+            : null,
+          latencyMs: toNumber(observability.latency_ms),
+          model: observability.model || null,
+          traceUrl: observability.trace_url || null,
+        };
+      });
+
+    return {
+      live: {
+        window,
+        updatedAt: new Date().toISOString(),
+        runsByAgent,
+        latencyByAgent,
+        tokens,
+        credits,
+        activeProjects: activeProjects.size,
+        activeUsers: activeUsers.size,
+      },
+      recentFailures,
+      recentTraces,
+    };
   }
 }
 
