@@ -10,9 +10,11 @@ import {
   type RecentFailureRow,
   type RecentTraceRow,
 } from '@/services/adminApi';
+import { PaginationBar } from './PaginationBar';
 
 const WINDOWS: AdminStatsWindow[] = ['1d', '7d', '30d'];
 const AGENT_ORDER = ['agent_1', 'agent_2', 'agent_3'];
+const TABLE_LIMIT = 10;
 
 function StatCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
@@ -156,13 +158,21 @@ function TracesTable({ rows }: { rows: RecentTraceRow[] }) {
 export function AdminDashboard() {
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [window, setWindow] = useState<AdminStatsWindow>('7d');
+  const [failuresOffset, setFailuresOffset] = useState(0);
+  const [tracesOffset, setTracesOffset] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    getAdminStats(window)
+    setLoading(true);
+    getAdminStats(window, {
+      failuresLimit: TABLE_LIMIT,
+      failuresOffset,
+      tracesLimit: TABLE_LIMIT,
+      tracesOffset,
+    })
       .then(setStats)
       .finally(() => setLoading(false));
-  }, [window]);
+  }, [window, failuresOffset, tracesOffset]);
 
   const snap = stats?.[window] as DashboardSnapshot | undefined;
   const d = snap?.data;
@@ -178,7 +188,8 @@ export function AdminDashboard() {
             <button
               key={w}
               onClick={() => {
-                setLoading(true);
+                setFailuresOffset(0);
+                setTracesOffset(0);
                 setWindow(w);
               }}
               className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
@@ -269,12 +280,32 @@ export function AdminDashboard() {
 
           <div>
             <SectionTitle>Recent Issues</SectionTitle>
-            <FailuresTable rows={stats?.recentFailures || []} />
+            <FailuresTable rows={stats?.recentFailures.rows || []} />
+            {stats?.recentFailures && stats.recentFailures.count > stats.recentFailures.limit && (
+              <PaginationBar
+                className="mt-2"
+                count={stats.recentFailures.count}
+                limit={stats.recentFailures.limit}
+                offset={stats.recentFailures.offset}
+                onPrev={() => setFailuresOffset((o) => Math.max(0, o - TABLE_LIMIT))}
+                onNext={() => setFailuresOffset((o) => o + TABLE_LIMIT)}
+              />
+            )}
           </div>
 
           <div>
             <SectionTitle>Recent Traces</SectionTitle>
-            <TracesTable rows={stats?.recentTraces || []} />
+            <TracesTable rows={stats?.recentTraces.rows || []} />
+            {stats?.recentTraces && stats.recentTraces.count > stats.recentTraces.limit && (
+              <PaginationBar
+                className="mt-2"
+                count={stats.recentTraces.count}
+                limit={stats.recentTraces.limit}
+                offset={stats.recentTraces.offset}
+                onPrev={() => setTracesOffset((o) => Math.max(0, o - TABLE_LIMIT))}
+                onNext={() => setTracesOffset((o) => o + TABLE_LIMIT)}
+              />
+            )}
           </div>
 
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">

@@ -17,8 +17,8 @@ export async function adminLogin(email: string, password: string) {
 
 // ─── Stats ────────────────────────────────────────────────────────────────
 
-export async function getAdminStats(window: AdminStatsWindow = '7d') {
-  const { data } = await adminHttp.get('/stats', { params: { window } });
+export async function getAdminStats(window: AdminStatsWindow = '7d', params?: AdminStatsPaginationParams) {
+  const { data } = await adminHttp.get('/stats', { params: { window, ...params } });
   return data as AdminStatsResponse;
 }
 
@@ -35,8 +35,8 @@ export async function listAdminUsers(params: {
   return data as { rows: AdminUserRow[]; count: number };
 }
 
-export async function getAdminUserDetail(userId: string) {
-  const { data } = await adminHttp.get(`/users/${userId}`);
+export async function getAdminUserDetail(userId: string, params?: { usageLimit?: number; usageOffset?: number }) {
+  const { data } = await adminHttp.get(`/users/${userId}`, { params });
   return data as AdminUserDetail;
 }
 
@@ -97,6 +97,13 @@ export interface DashboardSnapshot {
 }
 
 export type AdminStatsWindow = '1d' | '7d' | '30d';
+
+export interface AdminStatsPaginationParams {
+  failuresLimit?: number;
+  failuresOffset?: number;
+  tracesLimit?: number;
+  tracesOffset?: number;
+}
 
 export interface AgentRunStats {
   agentType: string;
@@ -159,13 +166,20 @@ export interface RecentTraceRow {
   traceUrl: string | null;
 }
 
+export interface PaginatedResponse<T> {
+  rows: T[];
+  count: number;
+  limit: number;
+  offset: number;
+}
+
 export type AdminStatsResponse = Record<string, DashboardSnapshot | unknown> & {
   '1d'?: DashboardSnapshot;
   '7d'?: DashboardSnapshot;
   '30d'?: DashboardSnapshot;
   live: LiveAdminStats;
-  recentFailures: RecentFailureRow[];
-  recentTraces: RecentTraceRow[];
+  recentFailures: PaginatedResponse<RecentFailureRow>;
+  recentTraces: PaginatedResponse<RecentTraceRow>;
   selectedWindow: AdminStatsWindow;
 };
 
@@ -196,7 +210,7 @@ export interface AdminUserDetail {
     periodStart: string;
     periodEnd: string | null;
   };
-  recentUsage: UsageLogRow[];
+  recentUsage: PaginatedResponse<UsageLogRow>;
 }
 
 export interface UsageLogRow {

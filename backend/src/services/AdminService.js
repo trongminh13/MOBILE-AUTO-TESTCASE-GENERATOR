@@ -22,6 +22,16 @@ function normalizeStatsWindow(window) {
   return ADMIN_STATS_WINDOWS.has(window) ? window : '7d';
 }
 
+function clampPagination({ limit, offset } = {}, defaultLimit = 10, maxLimit = 50) {
+  const parsedLimit = Number.parseInt(limit, 10);
+  const parsedOffset = Number.parseInt(offset, 10);
+
+  return {
+    limit: Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), maxLimit) : defaultLimit,
+    offset: Number.isFinite(parsedOffset) ? Math.max(parsedOffset, 0) : 0,
+  };
+}
+
 function windowToSince(window) {
   const days = parseInt(window, 10);
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
@@ -105,11 +115,21 @@ class AdminService {
 
   // ─── Stats ───────────────────────────────────────────────────────────────
 
-  async getStats(window = '7d') {
+  async getStats(window = '7d', pagination = {}) {
     const selectedWindow = normalizeStatsWindow(window);
+    const failuresPagination = clampPagination(
+      { limit: pagination.failuresLimit, offset: pagination.failuresOffset },
+      10,
+      50,
+    );
+    const tracesPagination = clampPagination(
+      { limit: pagination.tracesLimit, offset: pagination.tracesOffset },
+      10,
+      50,
+    );
     const [snapshots, liveStats] = await Promise.all([
       DashboardService.getLatestSnapshots(),
-      this._getLiveStats(selectedWindow),
+      this._getLiveStats(selectedWindow, { failures: failuresPagination, traces: tracesPagination }),
     ]);
 
     return {
@@ -168,12 +188,17 @@ class AdminService {
     return { rows: filtered, count: count || 0 };
   }
 
-  async getUserDetail(userId) {
+  async getUserDetail(userId, pagination = {}) {
     const sub = await UserSubscription.findByUserId(userId);
     if (!sub) throw new ApiError(404, 'User subscription not found');
 
     const profile = await this._getProfile(userId);
-    const recentUsage = await UsageLog.listByUser(userId, { limit: 20 });
+    const usagePagination = clampPagination(
+      { limit: pagination.usageLimit, offset: pagination.usageOffset },
+      10,
+      50,
+    );
+    const recentUsage = await UsageLog.listByUserPaginated(userId, usagePagination);
 
     return {
       userId,
@@ -271,8 +296,10 @@ class AdminService {
     }]);
   }
 
-  async _getLiveStats(window) {
+  async _getLiveStats(window, pagination) {
     const since = windowToSince(window);
+    const failuresPagination = pagination.failures || clampPagination();
+    const tracesPagination = pagination.traces || clampPagination();
     const usageResult = await supabase
       .from('usage_logs')
       .select('user_id, project_id, task_id, agent_type, status, token_input, token_output, token_total, credits_charged, executed_at')
@@ -303,7 +330,7 @@ class AdminService {
       return new Date(bUsage) - new Date(aUsage);
     });
 
-    const failedTaskRows = taskRows.filter((task) => task.status === 'failed').slice(0, 20);
+    const failedTaskRows = taskRows.filter((task) => task.status === 'failed');
     const agentKeys = ['agent_1', 'agent_2', 'agent_3'];
 
     const runsByAgent = agentKeys.reduce((acc, agentType) => {
@@ -380,7 +407,7 @@ class AdminService {
       return acc;
     }, {});
 
-    const recentFailures = failedTaskRows.map((task) => {
+    const allRecentFailures = failedTaskRows.map((task) => {
       const observability = getObservability(task);
       return {
         taskId: task.id,
@@ -397,9 +424,8 @@ class AdminService {
       };
     });
 
-    const recentTraces = taskRows
+    const allRecentTraces = taskRows
       .filter((task) => getObservability(task).trace_url)
-      .slice(0, 20)
       .map((task) => {
         const observability = getObservability(task);
         return {
@@ -419,6 +445,26 @@ class AdminService {
           traceUrl: observability.trace_url || null,
         };
       });
+
+    const recentFailures = {
+      rows: allRecentFailures.slice(
+        failuresPagination.offset,
+        failuresPagination.offset + failuresPagination.limit,
+      ),
+      count: allRecentFailures.length,
+      limit: failuresPagination.limit,
+      offset: failuresPagination.offset,
+    };
+
+    const recentTraces = {
+      rows: allRecentTraces.slice(
+        tracesPagination.offset,
+        tracesPagination.offset + tracesPagination.limit,
+      ),
+      count: allRecentTraces.length,
+      limit: tracesPagination.limit,
+      offset: tracesPagination.offset,
+    };
 
     return {
       live: {

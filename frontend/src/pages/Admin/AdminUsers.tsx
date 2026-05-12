@@ -9,6 +9,7 @@ import {
   type AdminUserRow,
   type AdminUserDetail,
 } from '@/services/adminApi';
+import { PaginationBar } from './PaginationBar';
 
 const STATUS_COLORS: Record<string, string> = {
   active: 'bg-green-100 text-green-700',
@@ -18,6 +19,8 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const PLANS = ['free', 'pro'];
+const USER_LIMIT = 20;
+const USAGE_LIMIT = 10;
 
 function UserDrawer({
   userId,
@@ -30,16 +33,27 @@ function UserDrawer({
 }) {
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
   const [busy, setBusy] = useState(false);
+  const [usageOffset, setUsageOffset] = useState(0);
 
-  const load = useCallback(() => {
-    getAdminUserDetail(userId).then(setDetail);
-  }, [userId]);
+  const load = useCallback(async () => {
+    const result = await getAdminUserDetail(userId, {
+      usageLimit: USAGE_LIMIT,
+      usageOffset,
+    });
+
+    if (result.recentUsage.rows.length === 0 && result.recentUsage.count > 0 && usageOffset > 0) {
+      setUsageOffset((offset) => Math.max(0, offset - USAGE_LIMIT));
+      return;
+    }
+
+    setDetail(result);
+  }, [usageOffset, userId]);
 
   useEffect(() => { load(); }, [load]);
 
   const act = async (fn: () => Promise<void>) => {
     setBusy(true);
-    try { await fn(); load(); onRefresh(); } finally { setBusy(false); }
+    try { await fn(); await load(); onRefresh(); } finally { setBusy(false); }
   };
 
   if (!detail) {
@@ -140,11 +154,11 @@ function UserDrawer({
           {/* Recent usage */}
           <div>
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Recent Usage</p>
-            {detail.recentUsage.length === 0 ? (
+            {detail.recentUsage.rows.length === 0 ? (
               <p className="text-xs text-slate-400">No usage yet.</p>
             ) : (
               <div className="space-y-1">
-                {detail.recentUsage.map((u) => (
+                {detail.recentUsage.rows.map((u) => (
                   <div key={u.id} className="flex justify-between text-xs text-slate-600 py-1 border-b border-slate-50">
                     <span>{u.agentType}</span>
                     <span className={u.status === 'completed' ? 'text-green-600' : 'text-red-500'}>{u.status}</span>
@@ -153,6 +167,16 @@ function UserDrawer({
                   </div>
                 ))}
               </div>
+            )}
+            {detail.recentUsage.count > detail.recentUsage.limit && (
+              <PaginationBar
+                className="mt-3"
+                count={detail.recentUsage.count}
+                limit={detail.recentUsage.limit}
+                offset={detail.recentUsage.offset}
+                onPrev={() => setUsageOffset((offset) => Math.max(0, offset - USAGE_LIMIT))}
+                onNext={() => setUsageOffset((offset) => offset + USAGE_LIMIT)}
+              />
             )}
           </div>
         </div>
@@ -170,7 +194,7 @@ export function AdminUsers() {
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const limit = 20;
+  const limit = USER_LIMIT;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -274,26 +298,13 @@ export function AdminUsers() {
         </table>
       </div>
 
-      {/* Pagination */}
-      <div className="flex items-center justify-between text-xs text-slate-500">
-        <span>{offset + 1}–{Math.min(offset + limit, count)} of {count}</span>
-        <div className="flex gap-2">
-          <button
-            disabled={offset === 0}
-            onClick={() => setOffset((o) => Math.max(0, o - limit))}
-            className="px-3 py-1 rounded border border-slate-200 disabled:opacity-40 hover:bg-slate-50"
-          >
-            Prev
-          </button>
-          <button
-            disabled={offset + limit >= count}
-            onClick={() => setOffset((o) => o + limit)}
-            className="px-3 py-1 rounded border border-slate-200 disabled:opacity-40 hover:bg-slate-50"
-          >
-            Next
-          </button>
-        </div>
-      </div>
+      <PaginationBar
+        count={count}
+        limit={limit}
+        offset={offset}
+        onPrev={() => setOffset((o) => Math.max(0, o - limit))}
+        onNext={() => setOffset((o) => o + limit)}
+      />
 
       {selectedUserId && (
         <UserDrawer

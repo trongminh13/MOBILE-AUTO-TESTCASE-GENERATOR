@@ -136,7 +136,12 @@ describe('AdminService stats', () => {
       max: 300,
       sampleCount: 2,
     });
-    expect(result.recentFailures).toEqual([
+    expect(result.recentFailures).toMatchObject({
+      count: 1,
+      limit: 10,
+      offset: 0,
+    });
+    expect(result.recentFailures.rows).toEqual([
       expect.objectContaining({
         taskId: 'task-slow',
         projectId: 'project-2',
@@ -149,6 +154,100 @@ describe('AdminService stats', () => {
         sourceRunId: 'run-1',
       }),
     ]);
-    expect(result.recentTraces).toHaveLength(3);
+    expect(result.recentTraces).toMatchObject({
+      count: 3,
+      limit: 10,
+      offset: 0,
+    });
+    expect(result.recentTraces.rows).toHaveLength(3);
+  });
+
+  test('paginates recent failures and traces with clamped params', async () => {
+    mockFrom
+      .mockReturnValueOnce(queryResult([
+        {
+          user_id: 'user-1',
+          project_id: 'project-1',
+          task_id: 'task-a',
+          agent_type: 'agent_1',
+          status: 'failed',
+          token_input: 1,
+          token_output: 0,
+          token_total: 1,
+          credits_charged: 0,
+          executed_at: '2026-05-12T01:00:00.000Z',
+        },
+        {
+          user_id: 'user-2',
+          project_id: 'project-2',
+          task_id: 'task-b',
+          agent_type: 'agent_2',
+          status: 'failed',
+          token_input: 1,
+          token_output: 0,
+          token_total: 1,
+          credits_charged: 0,
+          executed_at: '2026-05-12T02:00:00.000Z',
+        },
+        {
+          user_id: 'user-3',
+          project_id: 'project-3',
+          task_id: 'task-c',
+          agent_type: 'agent_3',
+          status: 'failed',
+          token_input: 1,
+          token_output: 0,
+          token_total: 1,
+          credits_charged: 0,
+          executed_at: '2026-05-12T03:00:00.000Z',
+        },
+      ]))
+      .mockReturnValueOnce(queryResult([
+        {
+          id: 'task-a',
+          project_id: 'project-1',
+          type: 'extract-flows',
+          status: 'failed',
+          error: 'A failed',
+          updated_at: '2026-05-12T01:00:00.000Z',
+          created_at: '2026-05-12T00:59:00.000Z',
+          observability: { trace_url: 'https://trace.test/a' },
+          source_run_id: null,
+        },
+        {
+          id: 'task-b',
+          project_id: 'project-2',
+          type: 'generate-testcases',
+          status: 'failed',
+          error: 'B failed',
+          updated_at: '2026-05-12T02:00:00.000Z',
+          created_at: '2026-05-12T01:59:00.000Z',
+          observability: { trace_url: 'https://trace.test/b' },
+          source_run_id: null,
+        },
+        {
+          id: 'task-c',
+          project_id: 'project-3',
+          type: 'generate-automation',
+          status: 'failed',
+          error: 'C failed',
+          updated_at: '2026-05-12T03:00:00.000Z',
+          created_at: '2026-05-12T02:59:00.000Z',
+          observability: { trace_url: 'https://trace.test/c' },
+          source_run_id: null,
+        },
+      ]));
+
+    const result = await AdminService.getStats('7d', {
+      failuresLimit: '2',
+      failuresOffset: '1',
+      tracesLimit: '-10',
+      tracesOffset: '-5',
+    });
+
+    expect(result.recentFailures).toMatchObject({ count: 3, limit: 2, offset: 1 });
+    expect(result.recentFailures.rows.map((row) => row.taskId)).toEqual(['task-b', 'task-a']);
+    expect(result.recentTraces).toMatchObject({ count: 3, limit: 1, offset: 0 });
+    expect(result.recentTraces.rows.map((row) => row.taskId)).toEqual(['task-c']);
   });
 });

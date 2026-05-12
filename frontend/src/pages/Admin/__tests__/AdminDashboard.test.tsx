@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminDashboard } from '../AdminDashboard';
 import { getAdminStats } from '@/services/adminApi';
@@ -54,8 +54,8 @@ const stats = {
     activeProjects: 3,
     activeUsers: 6,
   },
-  recentFailures: [],
-  recentTraces: [],
+  recentFailures: { rows: [], count: 0, limit: 10, offset: 0 },
+  recentTraces: { rows: [], count: 0, limit: 10, offset: 0 },
   selectedWindow: '7d',
 };
 
@@ -68,7 +68,12 @@ describe('AdminDashboard', () => {
   it('renders snapshot cards, live agent health, and empty states', async () => {
     render(<AdminDashboard />);
 
-    await waitFor(() => expect(getAdminStats).toHaveBeenCalledWith('7d'));
+    await waitFor(() => expect(getAdminStats).toHaveBeenCalledWith('7d', {
+      failuresLimit: 10,
+      failuresOffset: 0,
+      tracesLimit: 10,
+      tracesOffset: 0,
+    }));
 
     expect(screen.getByText('Total users')).toBeInTheDocument();
     expect(screen.getByText('12')).toBeInTheDocument();
@@ -82,35 +87,45 @@ describe('AdminDashboard', () => {
   it('renders trace links only when a trace URL exists', async () => {
     vi.mocked(getAdminStats).mockResolvedValue({
       ...stats,
-      recentFailures: [
-        {
-          taskId: 'failed-task',
-          projectId: 'project-1',
-          type: 'extract-flows',
-          label: 'Agent 1',
-          status: 'failed',
-          error: 'Failed',
-          failedAt: '2026-05-12T01:00:00.000Z',
-          latencyMs: 300,
-          model: 'model-a',
-          traceUrl: 'https://trace.test/failed',
-          sourceRunId: 'run-1',
-        },
-      ],
-      recentTraces: [
-        {
-          taskId: 'trace-task',
-          projectId: 'project-1',
-          type: 'extract-flows',
-          label: 'Agent 1',
-          status: 'completed',
-          completedAt: '2026-05-12T01:00:00.000Z',
-          failedAt: null,
-          latencyMs: 300,
-          model: 'model-a',
-          traceUrl: null,
-        },
-      ],
+      recentFailures: {
+        rows: [
+          {
+            taskId: 'failed-task',
+            projectId: 'project-1',
+            type: 'extract-flows',
+            label: 'Agent 1',
+            status: 'failed',
+            error: 'Failed',
+            failedAt: '2026-05-12T01:00:00.000Z',
+            latencyMs: 300,
+            model: 'model-a',
+            traceUrl: 'https://trace.test/failed',
+            sourceRunId: 'run-1',
+          },
+        ],
+        count: 1,
+        limit: 10,
+        offset: 0,
+      },
+      recentTraces: {
+        rows: [
+          {
+            taskId: 'trace-task',
+            projectId: 'project-1',
+            type: 'extract-flows',
+            label: 'Agent 1',
+            status: 'completed',
+            completedAt: '2026-05-12T01:00:00.000Z',
+            failedAt: null,
+            latencyMs: 300,
+            model: 'model-a',
+            traceUrl: null,
+          },
+        ],
+        count: 1,
+        limit: 10,
+        offset: 0,
+      },
     } as never);
 
     render(<AdminDashboard />);
@@ -120,5 +135,34 @@ describe('AdminDashboard', () => {
     const enabledTrace = screen.getAllByRole('link', { name: /trace/i })[0];
     expect(enabledTrace).toHaveAttribute('href', 'https://trace.test/failed');
     expect(screen.getByRole('button', { name: /trace/i })).toBeDisabled();
+  });
+
+  it('paginates recent issues and resets offsets when the window changes', async () => {
+    vi.mocked(getAdminStats).mockResolvedValue({
+      ...stats,
+      recentFailures: { rows: [], count: 12, limit: 10, offset: 0 },
+    } as never);
+
+    render(<AdminDashboard />);
+
+    await waitFor(() => expect(screen.getByText('1-10 of 12')).toBeInTheDocument());
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Next' })[0]);
+
+    await waitFor(() => expect(getAdminStats).toHaveBeenLastCalledWith('7d', {
+      failuresLimit: 10,
+      failuresOffset: 10,
+      tracesLimit: 10,
+      tracesOffset: 0,
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: '1d' }));
+
+    await waitFor(() => expect(getAdminStats).toHaveBeenLastCalledWith('1d', {
+      failuresLimit: 10,
+      failuresOffset: 0,
+      tracesLimit: 10,
+      tracesOffset: 0,
+    }));
   });
 });
