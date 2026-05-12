@@ -129,11 +129,29 @@ export interface TaskItem {
     fileName: string;
     fileType: string;
   };
+  artifacts?: AgentArtifactItem[];
   testcases?: TestcaseItem[];
   version_status?: 'draft' | 'committed';
   input_content_hash?: string | null;
   output_content_hash?: string | null;
   source_run_id?: string | null;
+}
+
+export interface AgentArtifactItem {
+  id: string;
+  taskId: string;
+  projectId: string;
+  agentType: 'agent1' | 'agent2' | 'agent3';
+  artifactType: 'flow' | 'raw_markdown' | 'scenario' | 'yaml';
+  artifactKey: string;
+  title: string | null;
+  contentJson: Record<string, unknown> | null;
+  contentText: string | null;
+  ordinal: number;
+  sourceArtifactId: string | null;
+  contentHash: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface WorkflowTaskSummary {
@@ -286,6 +304,7 @@ export interface SSECompletedEvent {
 export interface SSEPartialEvent {
   event: 'partial';
   data: {
+    artifacts?: AgentArtifactItem[];
     testcases: TestcaseItem[];
   };
 }

@@ -128,7 +128,7 @@ async def node_agent_3_automation(state: PipelineState) -> dict:
             feature_name=feature_name,
             scenarios=typed_scenarios,
             ui_description=ctx.get("ui_description", ""),
-            framework=ctx.get("framework", "appium"),
+            framework=ctx.get("framework", "Mobile Auto Platform"),
         )
         result = await run_agent_3(input_data)
         return {"agent_3_result": result.model_dump(), "agent_3_error": None}

@@ -1,246 +1,161 @@
-# Mobile Test Generation System
+# Mobile Auto Testcase Generator
 
-## 📖 Giới thiệu
+Hệ thống multi-agent hỗ trợ chuyển đổi tài liệu sản phẩm thành test scenario và automation YAML cho mobile testing.
 
-Dự án này xây dựng một hệ thống **multi-agent** nhằm tự động sinh test case cho ứng dụng mobile.
-Hệ thống sử dụng 3 agent chính để chuyển đổi từ tài liệu sản phẩm → test automation script.
+Pipeline hiện tại gồm 3 stage:
 
----
-
-## 🎯 Mục tiêu hệ thống
-
-- Tự động hóa quá trình viết test case
-- Chuẩn hóa từ **product spec → test scenario → automation**
-- Giảm effort manual QA
-- Tăng độ coverage và consistency
-
----
-
-## 📂 Nguồn dữ liệu đầu vào
-
-Hệ thống sử dụng 3 loại tài liệu chính:
-
-1. **PRD (Product Requirement Document)**
-   - Mô tả feature, logic xử lý, input/output
-
-2. **User Flow**
-   - Mô tả hành vi người dùng theo từng bước
-
-3. **UI Description**
-   - Mô tả chi tiết UI và component trên từng màn hình
-
----
-
-## 🧠 Kiến trúc hệ thống Multi-Agent
-
-Hệ thống gồm 3 agent xử lý tuần tự:
-
-```
-    PRD + USER_FLOW
-           ↓
-        Agent 1  (Flow Normalization)
-           ↓
-        Agent 2  (Test Scenario Design)
-           ↓
-        Agent 3  (AutoMobile YAML Generation)
-  ↑ UI_Description + YAML spec          ↑
-           ↓
-    Automation YAML
+```mermaid
+flowchart LR
+  D["PRD / User Flow documents"] --> A1["Agent 1: Flow Extraction"]
+  A1 --> A2["Agent 2: Test Scenario Generation"]
+  A2 --> A3["Agent 3: Mobile Auto Platform YAML"]
 ```
 
----
+## Mục Tiêu
 
-## 🧠 Agent 1 – Flow Normalization
+- Tự động hóa quá trình phân tích tài liệu và sinh test case.
+- Chuẩn hóa flow nghiệp vụ thành dữ liệu machine-readable.
+- Sinh QA test scenarios ở mức logic.
+- Chuyển từng scenario thành YAML automation script cho Mobile Auto Platform.
+- Lưu vết từng lần chạy agent để có thể xem lịch sử, commit version, kiểm tra stale downstream và partial rerun.
 
-### 🎯 Vai trò
+## Kiến Trúc Tổng Quan
 
-**Chuẩn hóa (normalize) các flow từ tài liệu nguồn** — mapping 1-1 từ flow gốc sang flow chuẩn hóa để làm input cho Agent 2.
+Repo gồm 3 phần chính:
 
-Agent 1 không làm test design.
+- `backend`: Express API, workflow orchestration, Supabase persistence.
+- `frontend`: Vite React UI cho document management, flow analysis, test scenarios và YAML export.
+- `agents`: FastAPI/LangGraph-style agent service chạy Agent 1/2/3.
 
-### 📥 Input
+Backend là orchestrator chính. Frontend gọi backend, backend tạo `tasks`, gọi agents service qua SSE, rồi lưu output chi tiết vào `agent_artifacts`.
 
-- PRD
-- USER_FLOW
+## Agents Pipeline
 
-### 📤 Output
+![Flow V1](docs/flow/flow_v1.png)
 
-- Tập flow đã được chuẩn hóa — rõ ràng, nhất quán, machine-readable
-- Mô tả theo **user behavior / system behavior**
+## Agent 1: Flow Extraction
 
-### 📌 Đặc điểm
+Agent 1 đọc nội dung tài liệu đã upload và chuẩn hóa thành UX flows.
 
-- Được phép:
-  - Đổi format, chuẩn hóa cấu trúc
-  - Nhóm lại thông tin liên quan đến cùng một flow
+Input runtime:
 
-- Không được:
-  - Sinh test case
-  - Thêm happy path / negative case / edge case
-  - Thêm expected result
-  - Thêm validation ngoài tài liệu
-  - Thêm UI action chi tiết (touch, input, swipe…)
+- `project_id`
+- `document_ids`
+- optional `prompt_profile`
+- optional `feedback_prompt`
 
----
+Backend đọc nội dung document qua `DocumentService.getContent`, nối nội dung theo thứ tự người dùng chọn, rồi gửi sang agents service:
 
-## ⚙️ Agent 2 – Test Scenario Design
-
-### 🎯 Vai trò
-
-**Sáng tạo / thiết kế các test case ở mức logic QA** từ mỗi flow nhận được từ Agent 1.
-
-Đây là agent chịu trách nhiệm **thinking nhiều nhất** trong pipeline.
-
-### 📥 Input
-
-- Output của Agent 1
-
-### 📤 Output
-
-- Danh sách test case (manual test scenario) gồm:
-  - Testcase ID / name
-  - Mục tiêu kiểm thử
-  - Steps (mức logic)
-  - Expected result
-
-### 📌 Đặc điểm
-
-- Viết dưới dạng manual test scenario
-- Được phép suy luận và thiết kế:
-  - Happy path
-  - Negative case
-  - Edge case
-  - Validation case
-  - Business rule case
-
-- Không chứa:
-  - UI action cụ thể (touch, input, swipe…)
-  - Selector kỹ thuật (text_contains, resource_id, xpath…)
-
----
-
-## 🤖 Agent 3 – AutoMobile YAML Generation
-
-### 🎯 Vai trò
-
-**Chuyển (translate) từng test case của Agent 2 thành YAML testcase hoàn chỉnh**, có thể chạy trực tiếp trên AutoMobile tool.
-
-Agent 3 không thiết kế thêm logic test mới.
-
-### 📥 Input
-
-- Output của Agent 2
-- UI_Description
-- AutoMobile YAML spec / writing rules
-
-### 📤 Output
-
-- File YAML test case theo đúng spec AutoMobile
-
-### 📌 Đặc điểm
-
-- Mỗi step là **UI action cụ thể**
-- Được phép sử dụng: action, selector, assertion, setup, metadata — theo đúng rule AutoMobile
-- Phải bám vào: logic test từ Agent 2, UI thực tế từ UI_Description, rule YAML từ tài liệu hướng dẫn
-- Không tự ý tạo thêm test logic ngoài scope test case đầu vào
-
----
-
-## 🔄 Pipeline xử lý
-
-| Bước | Agent   | Vai trò chính                   | Input                                             | Output          |
-| ---- | ------- | ------------------------------- | ------------------------------------------------- | --------------- |
-| 1    | Agent 1 | Chuẩn hóa flow từ tài liệu      | PRD + USER_FLOW                                   | Flow normalized |
-| 2    | Agent 2 | Thiết kế test case từ từng flow | Agent 1 output                                    | Test scenarios  |
-| 3    | Agent 3 | Chuyển test case thành YAML     | Agent 2 output + UI_Description + AutoMobile spec | AutoMobile YAML |
-
----
-
-## 🧪 Ví dụ luồng xử lý (Add Transaction)
-
-### Từ User Flow
-
-- User mở app → tap "+" → nhập thông tin → save
-
-### → Agent 1
-
-- Chuẩn hóa thành flow logic
-
-### → Agent 2
-
-- Sinh test:
-  - Valid input → success
-  - Amount = 0 → error
-
-### → Agent 3
-
-- Convert thành:
-
-```yaml
-- tap: "+"
-- input: amount
-- select: category
-- tap: save
-- assert: transaction displayed
+```json
+{
+  "raw_text": "...",
+  "prompt_profile": "...",
+  "feedback_prompt": "..."
+}
 ```
 
----
+Output chính:
 
-## ⚡ Non-functional
+- `flow` artifacts: mỗi flow là một row trong `agent_artifacts`
+- `raw_markdown` artifact: markdown thô từ Agent 1
 
-- Performance: < 2s với 1000 records
-- Offline support
-- Data consistency
+Agent 1 không sinh test case và không thêm expected result.
 
----
+## Agent 2: Test Scenario Generation
 
-## 🚀 Giá trị của hệ thống
+Agent 2 đọc output của Agent 1 và sinh manual QA test scenarios.
 
-- Tự động hóa end-to-end test generation
-- Tách biệt rõ:
-  - Business logic
-  - QA logic
-  - UI automation
+Input runtime:
 
-- Dễ mở rộng sang các app mobile khác
+- Agent 1 `flow` artifacts
+- optional `feedback_prompt`
+- optional `selected_flow_names` khi partial rerun
+- optional `previous_task_id` khi merge lại các flow không rerun
 
----
+Output chính:
 
-## 📌 Kết luận
+- `scenario` artifacts: mỗi scenario là một row trong `agent_artifacts`
 
-Hệ thống multi-agent này đóng vai trò như một **pipeline chuyển đổi thông minh**:
+Scenario thường có:
 
-> Product Docs → QA Thinking → Automation Script
+- `id`
+- `name`
+- `priority`
+- `type`
+- `preconditions`
+- `steps`
+- `test_data`
+- `expected_outcome`
+- `flow_name`
+- `feature_name`
 
-Giúp rút ngắn đáng kể thời gian từ **requirement → test execution** và nâng cao chất lượng kiểm thử.
+Agent 2 thiết kế logic test, nhưng không viết UI selector hoặc automation action cụ thể.
 
----
+## Agent 3: TestScript Generation
 
-## Weekly Journal
+Agent 3 đọc scenario artifacts từ Agent 2 và sinh YAML automation scripts.
 
-Update **[JOURNAL.md](./JOURNAL.md)** at the end of every week to document your product-building journey:
+Default framework/type hiện tại là:
 
-- Features shipped
-- AI tools used and how they helped
-- Hardest problem of the week and how you solved it
-- What you'd do differently
-- Plan for next week
+[`Mobile Auto Platform`](https://mobile-auto-fe.vercel.app/)
 
-> JOURNAL.md **must be updated** before each PR. It is your learning record for the course.
+Input runtime:
 
-## Worklog
+- Agent 2 `scenario` artifacts
+- `framework`, mặc định `Mobile Auto Platform`
+- optional `feedback_prompt`
+- optional `selected_scenario_ids` khi partial rerun
+- optional `previous_task_id` khi merge lại YAML không rerun
 
-Update **[WORKLOG.md](./WORKLOG.md)** whenever your team makes a technical decision or changes direction:
+Output chính:
 
-- **Technical decisions** — why did you choose this approach over alternatives?
-- **Task assignments** — who does what, by when
-- **Brainstorming** — options considered, pros/cons, conclusion
-- **Important bugs** — root cause and fix
+- `yaml` artifacts: mỗi YAML file là một row trong `agent_artifacts`
+- YAML content nằm trong `content_text`
+- filename/framework metadata nằm trong `content_json`
 
-See each file for the format and examples.
+Agent 3 chỉ translate scenario thành executable YAML, không thiết kế thêm test logic mới.
 
-## AI Logging
+## Workflow API Chính
 
-Prompts and tool calls are **automatically logged** when you use any supported AI tool (Claude Code, Cursor, Codex, Gemini, Copilot). No manual steps needed after running `setup_hooks.sh`.
+Base path backend:
 
-See [AGENTS.md](./AGENTS.md) for details.
+```txt
+/api/v1
+```
+
+Các endpoint workflow:
+
+| Method | Path                               | Mục đích                                       |
+| ------ | ---------------------------------- | ---------------------------------------------- |
+| `POST` | `/workflows/extract-flows`         | Chạy Agent 1                                   |
+| `POST` | `/workflows/generate-testcases`    | Chạy Agent 2                                   |
+| `POST` | `/workflows/generate-automation`   | Chạy Agent 3                                   |
+| `GET`  | `/workflows/status/:task_id`       | Subscribe SSE progress                         |
+| `GET`  | `/workflows/tasks/:task_id`        | Lấy task, artifacts và compatibility testcases |
+| `POST` | `/workflows/tasks/:task_id/commit` | Commit một draft task                          |
+| `GET`  | `/workflows/staleness`             | Kiểm tra stale state                           |
+
+## Local Development
+
+Chạy bằng Docker Compose:
+
+```bash
+docker compose up --build
+```
+
+Ports mặc định:
+
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:3000`
+- Agents: `http://localhost:8000`
+
+Các lệnh kiểm tra thường dùng:
+
+```bash
+cd backend
+npm test -- --runInBand
+
+cd ../frontend
+npm run typecheck
+npm run build
+```

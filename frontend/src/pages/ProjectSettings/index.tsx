@@ -149,7 +149,7 @@ export const ProjectSettings: React.FC = () => {
       await api.deleteProject(projectId);
       removeProject(projectId);
       setCurrentProject(null);
-      navigate('/');
+      navigate('/app');
     } catch (err: any) {
       setError(err?.response?.data?.message ?? err?.message ?? 'Lỗi xóa project');
     }

@@ -7,6 +7,7 @@ import { ResizablePanels } from '@/components/ui/ResizablePanels';
 import { useAppStore } from '@/store';
 import { useQuotaStore } from '@/store/useQuotaStore';
 import { usePipelineStore } from '@/store/usePipelineStore';
+import { scenarioTestcasesFromArtifacts } from '@/lib/artifactHelpers';
 
 // =============================================================================
 // Types
@@ -496,9 +497,11 @@ export const TestScenarios: React.FC = () => {
       const task = await api.getTaskStatus(taskId);
       if (task?.status === 'completed') {
         restoreAgent2Session(taskId, currentProjectId ?? '');
-        if (task.testcases?.length) {
-          setTestcases(task.testcases);
-          setSelectedFlowNames(new Set(task.testcases.map((tc) => tc.flowName || '').filter(Boolean)));
+        const artifactTestcases = scenarioTestcasesFromArtifacts(task.artifacts);
+        const nextTestcases = artifactTestcases.length ? artifactTestcases : (task.testcases ?? []);
+        if (nextTestcases.length) {
+          setTestcases(nextTestcases);
+          setSelectedFlowNames(new Set(nextTestcases.map((tc) => tc.flowName || '').filter(Boolean)));
         }
         setAgent2TaskId(taskId);
         setAgent2VersionStatus((task.version_status as VersionStatus) ?? 'committed');
@@ -555,7 +558,9 @@ export const TestScenarios: React.FC = () => {
           const task = await api.getTaskStatus(s2.taskId);
           if (task?.status === 'completed') {
             restoreAgent2Session(s2.taskId, currentProjectId ?? '');
-            if (task.testcases?.length) setTestcases(task.testcases);
+            const artifactTestcases = scenarioTestcasesFromArtifacts(task.artifacts);
+            const nextTestcases = artifactTestcases.length ? artifactTestcases : (task.testcases ?? []);
+            if (nextTestcases.length) setTestcases(nextTestcases);
           }
         }
       } catch { /* no session */ }
@@ -740,7 +745,8 @@ export const TestScenarios: React.FC = () => {
           }
         },
         onPartial: (event) => {
-          const incoming = event.data.testcases ?? [];
+          const artifactIncoming = scenarioTestcasesFromArtifacts(event.data.artifacts);
+          const incoming = artifactIncoming.length ? artifactIncoming : (event.data.testcases ?? []);
           if (incoming.length === 0) return;
 
           // Append new testcases to state
@@ -782,9 +788,11 @@ export const TestScenarios: React.FC = () => {
           });
           try {
             const task = await api.getTaskStatus(newTaskId);
-            if (task?.testcases?.length) {
-              setTestcases(task.testcases);
-              setSelectedFlowNames(new Set(task.testcases.map((tc) => tc.flowName || '').filter(Boolean)));
+            const artifactTestcases = scenarioTestcasesFromArtifacts(task?.artifacts);
+            const nextTestcases = artifactTestcases.length ? artifactTestcases : (task?.testcases ?? []);
+            if (nextTestcases.length) {
+              setTestcases(nextTestcases);
+              setSelectedFlowNames(new Set(nextTestcases.map((tc) => tc.flowName || '').filter(Boolean)));
             }
           } catch { /* silent */ }
           await loadAgent2History();
