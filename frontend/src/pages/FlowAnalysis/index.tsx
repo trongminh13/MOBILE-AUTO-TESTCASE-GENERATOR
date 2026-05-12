@@ -211,7 +211,10 @@ function FlowDocTreeNode({
 // Component
 // =============================================================================
 
+import { useTranslation } from 'react-i18next';
+
 export const FlowAnalysis: React.FC = () => {
+  const { t } = useTranslation();
   const api = useApiActions();
   const {
     documents,
@@ -724,7 +727,7 @@ export const FlowAnalysis: React.FC = () => {
                 <span className="material-symbols-outlined text-base">
                   {sseActive ? 'hourglass_top' : parsedFlows.length > 0 && feedbackPrompt.trim() ? 'rate_review' : 'smart_toy'}
                 </span>
-                {sseActive ? 'Đang chạy Agent...' : parsedFlows.length > 0 ? feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 1' : 'Chạy Agent 1'}
+                {sseActive ? t('agent.running') : parsedFlows.length > 0 ? feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 1' : t('agent.runAnalysis')}
               </Button>
               {currentProjectRole === 'viewer' && (
                 <p className="text-[10px] text-on-surface-variant mt-1 text-center">

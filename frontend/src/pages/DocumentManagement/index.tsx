@@ -403,7 +403,10 @@ function NameInputModal({
   );
 }
 
+import { useTranslation } from 'react-i18next';
+
 export const DocumentManagement: React.FC = () => {
+  const { t } = useTranslation();
   const api = useApiActions();
   const {
     documents,
@@ -1092,10 +1095,10 @@ export const DocumentManagement: React.FC = () => {
         <div className="flex items-center justify-between shrink-0">
           <div>
             <h2 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight">
-              Quản lý tài liệu
+              {t('upload.title')}
             </h2>
             <p className="text-sm text-on-surface-variant mt-1">
-              Project-based File/Folder CRUD để tách dữ liệu cho từng flow agent.
+              {t('upload.subtitle')}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1140,17 +1143,17 @@ export const DocumentManagement: React.FC = () => {
               </span>
               <p className="text-xs font-bold">
                 {uploading
-                  ? 'Đang tải lên...'
+                  ? t('upload.uploading')
                   : canUpload
-                    ? 'Kéo thả hoặc bấm để tải nhiều file'
+                    ? t('upload.dragDrop')
                     : currentProjectRole === 'viewer'
-                      ? 'Bạn chỉ có quyền xem project này'
-                    : 'Chọn dự án ở panel trái để bật tải file'}
+                      ? t('upload.viewerOnly')
+                    : t('upload.selectProject')}
               </p>
               <p className="text-[11px] text-on-surface-variant mt-1">
                 {uploadTarget
-                  ? `Đích tải lên: ${uploadTarget.projectName}${uploadTarget.folderName ? ` / ${uploadTarget.folderName}` : ' / Root'}`
-                  : 'Chưa có đích tải lên'}
+                  ? `${t('upload.target')}: ${uploadTarget.projectName}${uploadTarget.folderName ? ` / ${uploadTarget.folderName}` : ' / Root'}`
+                  : t('upload.noTarget')}
               </p>
               <button
                 type="button"
@@ -1163,7 +1166,7 @@ export const DocumentManagement: React.FC = () => {
                 className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary text-white disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-sm">upload_file</span>
-                Chọn file
+                {t('upload.chooseFile')}
               </button>
               {uploadError && (
                 <p className="text-[10px] text-error font-bold mt-2">{uploadError}</p>
