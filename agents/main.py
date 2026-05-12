@@ -99,7 +99,7 @@ def _parse_agent_input(node_target: str, context: dict):
             scenarios=[TestScenario(**s) if isinstance(s, dict) else s for s in context.get("scenarios", [])],
             test_scenarios_text=raw_text,
             ui_description=context.get("ui_description", ""),
-            framework=context.get("framework", "appium"),
+            framework=context.get("framework", "Mobile Auto Platform"),
             feedback_prompt=context.get("feedback_prompt", ""),
         )
     else:

@@ -3,6 +3,7 @@ const Project = require('./Project');
 const Folder = require('./Folder');
 const Task = require('./Task');
 const Testcase = require('./Testcase');
+const AgentArtifact = require('./AgentArtifact');
 const Profile = require('./Profile');
 const ProjectMember = require('./ProjectMember');
 const ProjectInvitation = require('./ProjectInvitation');
@@ -17,6 +18,7 @@ module.exports = {
   Folder,
   Task,
   Testcase,
+  AgentArtifact,
   Profile,
   ProjectMember,
   ProjectInvitation,

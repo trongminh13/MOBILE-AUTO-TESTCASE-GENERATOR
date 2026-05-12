@@ -8,6 +8,7 @@ import { ResizablePanels } from '@/components/ui/ResizablePanels';
 import { useAppStore } from '@/store';
 import { useQuotaStore } from '@/store/useQuotaStore';
 import { usePipelineStore } from '@/store/usePipelineStore';
+import { scenarioTestcasesFromArtifacts, yamlTestcasesFromArtifacts } from '@/lib/artifactHelpers';
 
 // =============================================================================
 // Types
@@ -45,6 +46,7 @@ interface FeatureGroup {
 // =============================================================================
 
 const FRAMEWORKS = [
+  { value: 'Mobile Auto Platform', label: 'Mobile Auto Platform' },
   { value: 'appium', label: 'Appium' },
   { value: 'playwright', label: 'Playwright' },
   { value: 'detox', label: 'Detox' },
@@ -119,13 +121,13 @@ function getFilename(tc: TestcaseItem): string {
 
 function YamlLine({ line }: { line: string }) {
   if (line.trim().startsWith('#')) {
-    return <div className="text-[#6A9955]">{line || '\u00A0'}</div>;
+    return <div className="whitespace-pre text-[#6A9955]">{line || '\u00A0'}</div>;
   }
   const match = line.match(/^(\s*)([\w.-]+)(:)(\s*)(.*)/);
   if (match) {
     const [, indent, key, colon, space, value] = match;
     return (
-      <div>
+      <div className="whitespace-pre">
         <span>{indent}</span>
         <span className="text-primary">{key}</span>
         <span className="text-on-surface">{colon}</span>
@@ -134,8 +136,10 @@ function YamlLine({ line }: { line: string }) {
       </div>
     );
   }
-  if (line.trim().startsWith('-')) return <div className="text-secondary">{line || '\u00A0'}</div>;
-  return <div className="text-on-surface-variant">{line || '\u00A0'}</div>;
+  if (line.trim().startsWith('-')) {
+    return <div className="whitespace-pre text-secondary">{line || '\u00A0'}</div>;
+  }
+  return <div className="whitespace-pre text-on-surface-variant">{line || '\u00A0'}</div>;
 }
 
 // =============================================================================
@@ -190,7 +194,7 @@ export const YamlExport: React.FC = () => {
   const agent2IsCommitted = agent2VersionStatus === 'committed' || agent2VersionStatus === null; // null = legacy row
 
   const [feedbackPrompt, setFeedbackPrompt] = useState('');
-  const [framework, setFramework] = useState('appium');
+  const [framework, setFramework] = useState('Mobile Auto Platform');
 
   // Partial re-run: which scenario IDs to re-run
   const [selectedScenarioIds, setSelectedScenarioIds] = useState<Set<string>>(new Set());
@@ -246,7 +250,10 @@ export const YamlExport: React.FC = () => {
       const task = await api.getTaskStatus(taskId);
       if (task?.status !== 'completed') return;
 
-      const files = (task.testcases ?? []).filter((tc) => !!tc.automationYaml);
+      const artifactFiles = yamlTestcasesFromArtifacts(task.artifacts);
+      const files = artifactFiles.length
+        ? artifactFiles
+        : (task.testcases ?? []).filter((tc) => !!tc.automationYaml);
       setYamlFiles(files);
       setAgent3TaskId(taskId);
       setAgent3VersionStatus((task.version_status as VersionStatus) ?? 'committed');
@@ -263,10 +270,11 @@ export const YamlExport: React.FC = () => {
       if (sourceId) {
         try {
           const t2 = await api.getTaskStatus(sourceId);
+          const artifactScenarios = scenarioTestcasesFromArtifacts(t2?.artifacts);
           setAgent2Testcases(
-            t2?.testcases?.length
-              ? t2.testcases.filter((tc) => !!tc.scenarioData)
-              : [],
+            artifactScenarios.length
+              ? artifactScenarios
+              : (t2?.testcases ?? []).filter((tc) => !!tc.scenarioData),
           );
         } catch {
           setAgent2Testcases([]);
@@ -314,7 +322,10 @@ export const YamlExport: React.FC = () => {
         if (s3?.taskId) {
           setAgent3TaskId(s3.taskId);
           const t3 = await api.getTaskStatus(s3.taskId);
-          const files = (t3?.testcases ?? []).filter((tc) => !!tc.automationYaml);
+          const artifactFiles = yamlTestcasesFromArtifacts(t3?.artifacts);
+          const files = artifactFiles.length
+            ? artifactFiles
+            : (t3?.testcases ?? []).filter((tc) => !!tc.automationYaml);
           setYamlFiles(files);
           if (t3?.status === 'completed') restoreAgent3Session(s3.taskId, currentProjectId ?? '');
         }
@@ -366,7 +377,10 @@ export const YamlExport: React.FC = () => {
     if (!agent2ActiveTaskId) { setAgent2Testcases([]); return; }
     api.getTaskStatus(agent2ActiveTaskId)
       .then((task) => {
-        const tcs = (task?.testcases ?? []).filter((tc) => !!tc.scenarioData);
+        const artifactScenarios = scenarioTestcasesFromArtifacts(task?.artifacts);
+        const tcs = artifactScenarios.length
+          ? artifactScenarios
+          : (task?.testcases ?? []).filter((tc) => !!tc.scenarioData);
         setAgent2Testcases(tcs);
         const feats = new Set<string>();
         const flows = new Set<string>();
@@ -464,7 +478,9 @@ export const YamlExport: React.FC = () => {
           }
         },
         onPartial: (event) => {
-          const incoming = (event.data.testcases ?? []).filter((tc: TestcaseItem) => !!tc.automationYaml);
+          const artifactIncoming = yamlTestcasesFromArtifacts(event.data.artifacts);
+          const incoming = (artifactIncoming.length ? artifactIncoming : (event.data.testcases ?? []))
+            .filter((tc: TestcaseItem) => !!tc.automationYaml);
           if (!incoming.length) return;
           setYamlFiles((prev) => [...prev, ...incoming]);
           // Flash newly arrived
@@ -499,7 +515,10 @@ export const YamlExport: React.FC = () => {
           });
           try {
             const task = await api.getTaskStatus(newTaskId);
-            const files = (task?.testcases ?? []).filter((tc) => !!tc.automationYaml);
+            const artifactFiles = yamlTestcasesFromArtifacts(task?.artifacts);
+            const files = artifactFiles.length
+              ? artifactFiles
+              : (task?.testcases ?? []).filter((tc) => !!tc.automationYaml);
             setYamlFiles(files);
           } catch { /* silent */ }
           await loadAgent3History();
