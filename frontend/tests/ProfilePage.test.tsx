@@ -126,6 +126,6 @@ describe('ProfilePage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /về trang chính/i }));
 
-    expect(mockNavigate).toHaveBeenCalledWith('/');
+    expect(mockNavigate).toHaveBeenCalledWith('/app');
   });
 });
