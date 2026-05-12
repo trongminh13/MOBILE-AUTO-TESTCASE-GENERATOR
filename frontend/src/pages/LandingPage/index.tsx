@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -28,6 +30,7 @@ const fadeUp = {
 
 function Navbar({ onCta, session }: { onCta: () => void; session: boolean }) {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 py-4 max-w-7xl mx-auto">
       {/* glass pill */}
@@ -38,14 +41,15 @@ function Navbar({ onCta, session }: { onCta: () => void; session: boolean }) {
         <span className="hidden sm:block text-[10px] font-mono text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full">AI-Powered</span>
       </div>
       <div className="flex items-center gap-3">
+        <LanguageSwitcher />
         <button onClick={() => navigate('/auth')} className="text-sm font-medium text-slate-400 hover:text-white transition-colors">
-          Sign In
+          {t('nav.signIn')}
         </button>
         <button
           onClick={onCta}
           className="text-sm font-semibold bg-white text-black px-4 py-2 rounded-full hover:bg-slate-100 transition-all hover:shadow-lg hover:shadow-white/10 flex items-center gap-1"
         >
-          {session ? 'Go to App' : 'Get Started'}
+          {session ? t('nav.goToApp') : t('nav.getStarted')}
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
@@ -114,6 +118,7 @@ function InputDocCard({ icon: Icon, title, desc, accent }: { icon: React.Element
 export function LandingPage() {
   const navigate = useNavigate();
   const { session } = useAuthStore();
+  const { t } = useTranslation();
 
   const handleCta = () => navigate(session ? '/app' : '/auth');
 
@@ -172,10 +177,10 @@ Expected: Transaction appears in list`;
           animate="visible"
           className="text-5xl md:text-7xl lg:text-8xl font-headline font-extrabold tracking-tight leading-[1.05] mb-8"
         >
-          Stop writing tests
+          {t('landing.titleMain')}
           <br />
           <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-400 to-violet-400">
-            manually.
+            {t('landing.titleHighlight')}
           </span>
         </motion.h1>
 
@@ -186,8 +191,9 @@ Expected: Transaction appears in list`;
           animate="visible"
           className="text-lg md:text-xl text-slate-400 mb-12 max-w-2xl mx-auto font-light leading-relaxed"
         >
-          Upload your PRD and User Flow documents. Our AI pipeline of 3 specialized agents reads, designs, and generates{' '}
-          <span className="text-white font-medium">production-ready AutoMobile YAML test scripts</span> — in seconds.
+          {t('landing.subtitleMain')}{' '}
+          <span className="text-white font-medium">{t('landing.subtitleHighlight')}</span>
+          {' '}{t('landing.subtitleEnd')}
         </motion.p>
 
         <motion.div variants={fadeUp} initial="hidden" animate="visible" className="flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -195,14 +201,14 @@ Expected: Transaction appears in list`;
             onClick={handleCta}
             className="group px-8 py-4 bg-white text-black rounded-full font-bold text-base hover:bg-slate-100 transition-all hover:shadow-2xl hover:shadow-white/10 flex items-center gap-2"
           >
-            Start Generating Tests
+            {t('landing.startBtn')}
             <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </button>
           <a
             href="#how-it-works"
             className="px-8 py-4 bg-white/5 text-white border border-white/10 rounded-full font-semibold hover:bg-white/10 transition-colors"
           >
-            See How It Works ↓
+            {t('landing.howItWorksBtn')} ↓
           </a>
         </motion.div>
 
@@ -214,10 +220,10 @@ Expected: Transaction appears in list`;
           animate="visible"
           className="mt-20 inline-flex items-center bg-white/[0.03] border border-white/8 rounded-2xl overflow-hidden"
         >
-          <StatItem value="3" label="AI Agents" />
-          <StatItem value="< 30s" label="Per test case" />
-          <StatItem value="100%" label="AutoMobile spec" />
-          <StatItem value="0" label="Manual effort" />
+          <StatItem value="3" label={t('landing.stats.agents')} />
+          <StatItem value="< 30s" label={t('landing.stats.time')} />
+          <StatItem value="100%" label={t('landing.stats.spec')} />
+          <StatItem value="0" label={t('landing.stats.effort')} />
         </motion.div>
       </section>
 
@@ -231,9 +237,9 @@ Expected: Transaction appears in list`;
           className="text-center mb-20"
         >
           <p className="text-sm font-semibold text-blue-400 uppercase tracking-widest mb-3">The Pipeline</p>
-          <h2 className="text-4xl md:text-5xl font-headline font-bold text-white">How It Works</h2>
+          <h2 className="text-4xl md:text-5xl font-headline font-bold text-white">{t('landing.pipeline.title')}</h2>
           <p className="text-slate-400 mt-4 max-w-xl mx-auto">
-            Three specialized agents work in sequence — each with a single, clearly defined responsibility.
+            {t('landing.pipeline.subtitle')}
           </p>
         </motion.div>
 
@@ -247,8 +253,8 @@ Expected: Transaction appears in list`;
               <PipelineStep
                 step="Agent 01"
                 icon={FileText}
-                title="Flow Normalization"
-                desc="Reads PRD + User Flow documents. Extracts and normalizes all flows into clear, machine-readable structure."
+                title={t('landing.pipeline.agent1.title')}
+                desc={t('landing.pipeline.agent1.desc')}
                 color="bg-gradient-to-br from-blue-500 to-blue-700 shadow-blue-500/30"
                 isLast={false}
               />
@@ -263,8 +269,8 @@ Expected: Transaction appears in list`;
               <PipelineStep
                 step="Agent 02"
                 icon={Bot}
-                title="Scenario Design"
-                desc="Acts as your Senior QA. Designs Happy path, Negative, Edge, and Validation cases from each normalized flow."
+                title={t('landing.pipeline.agent2.title')}
+                desc={t('landing.pipeline.agent2.desc')}
                 color="bg-gradient-to-br from-indigo-500 to-indigo-700 shadow-indigo-500/30"
                 isLast={false}
               />
@@ -279,8 +285,8 @@ Expected: Transaction appears in list`;
               <PipelineStep
                 step="Agent 03"
                 icon={Code2}
-                title="YAML Generation"
-                desc="Translates every test scenario into a complete, ready-to-run AutoMobile YAML file with real UI selectors."
+                title={t('landing.pipeline.agent3.title')}
+                desc={t('landing.pipeline.agent3.desc')}
                 color="bg-gradient-to-br from-violet-500 to-violet-700 shadow-violet-500/30"
                 isLast={true}
               />
@@ -310,33 +316,33 @@ Expected: Transaction appears in list`;
       <section className="relative z-10 py-28 px-6 max-w-7xl mx-auto">
         <motion.div variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true }} className="text-center mb-16">
           <p className="text-sm font-semibold text-indigo-400 uppercase tracking-widest mb-3">What You Bring</p>
-          <h2 className="text-4xl md:text-5xl font-headline font-bold">3 Documents. That's it.</h2>
+          <h2 className="text-4xl md:text-5xl font-headline font-bold">{t('landing.documents.title')}</h2>
           <p className="text-slate-400 mt-4 max-w-xl mx-auto">
-            No code. No config. Just upload your existing project documents and let the agents do the rest.
+            {t('landing.documents.subtitle')}
           </p>
         </motion.div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           <motion.div variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true }}>
             <InputDocCard
               icon={FileText}
-              title="PRD — Product Requirements"
-              desc="Describes features, business logic, input/output rules. The source of truth for what the app should do."
+              title={t('landing.documents.prd.title')}
+              desc={t('landing.documents.prd.desc')}
               accent="bg-gradient-to-br from-blue-500 to-cyan-500"
             />
           </motion.div>
           <motion.div variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true }}>
             <InputDocCard
               icon={Layers}
-              title="User Flow Document"
-              desc="Step-by-step user behavior sequences. Describes how users interact with each screen and feature."
+              title={t('landing.documents.flow.title')}
+              desc={t('landing.documents.flow.desc')}
               accent="bg-gradient-to-br from-indigo-500 to-purple-500"
             />
           </motion.div>
           <motion.div variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true }}>
             <InputDocCard
               icon={Bot}
-              title="UI Description"
-              desc="Details every UI component on each screen — element IDs, labels, states. Agent 3 uses this to map selectors."
+              title={t('landing.documents.ui.title')}
+              desc={t('landing.documents.ui.desc')}
               accent="bg-gradient-to-br from-violet-500 to-pink-500"
             />
           </motion.div>
@@ -457,18 +463,18 @@ Expected: Transaction appears in list`;
         >
           {/* glow */}
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-blue-600/20 blur-[80px] rounded-full pointer-events-none" />
-          <p className="text-sm font-semibold text-blue-400 uppercase tracking-widest mb-4 relative z-10">Ready?</p>
+          <p className="text-sm font-semibold text-blue-400 uppercase tracking-widest mb-4 relative z-10">{t('landing.cta.ready')}</p>
           <h2 className="text-4xl md:text-5xl font-headline font-bold mb-5 relative z-10">
-            Automate your QA pipeline today.
+            {t('landing.cta.title')}
           </h2>
           <p className="text-lg text-slate-400 mb-10 max-w-xl mx-auto relative z-10">
-            Stop spending weeks writing test scripts by hand. Let 3 AI agents do it in seconds — consistently, every time.
+            {t('landing.cta.subtitle')}
           </p>
           <button
             onClick={() => useAuthStore.getState().session ? window.location.assign('/app') : window.location.assign('/auth')}
             className="relative z-10 group px-10 py-4 bg-white text-black rounded-full font-bold text-base hover:bg-slate-100 transition-all hover:shadow-2xl hover:shadow-white/10 flex items-center gap-2 mx-auto"
           >
-            Start for Free
+            {t('landing.cta.startBtn')}
             <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </button>
         </motion.div>

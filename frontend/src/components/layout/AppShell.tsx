@@ -15,6 +15,7 @@ import { ProfilePage } from '@/pages/Profile';
 import { ProjectSettings } from '@/pages/ProjectSettings';
 import { getProfile, listMyInvitations, acceptInvitation, type Profile, type ProjectInvitationItem } from '@/services/api';
 import { useQuotaStore } from '@/store/useQuotaStore';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 
 // ---------------------------------------------------------------------------
 // Invitations bell
@@ -235,6 +236,7 @@ function AppTopBar() {
       </div>
 
       <div className="flex items-center gap-3">
+        <LanguageSwitcher />
         <QuotaBadge />
         <button
           onClick={toggleMode}
