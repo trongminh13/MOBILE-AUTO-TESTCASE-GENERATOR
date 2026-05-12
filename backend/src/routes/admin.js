@@ -20,5 +20,6 @@ router.post('/users/:userId/unsuspend', AdminController.unsuspendUser.bind(Admin
 router.post('/users/:userId/reset-credits', AdminController.resetCredits.bind(AdminController));
 router.get('/usage', AdminController.getRecentUsage.bind(AdminController));
 router.get('/audit', AdminController.getAuditLog.bind(AdminController));
+router.get('/analytics/funnel', AdminController.getFunnel.bind(AdminController));
 
 module.exports = router;

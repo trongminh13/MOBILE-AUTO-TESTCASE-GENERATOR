@@ -249,6 +249,36 @@ class AdminService {
     await this._writeAudit(actingAdminId, 'reset_credits', 'user', userId, {});
   }
 
+  // ─── Analytics ───────────────────────────────────────────────────────────
+
+  async getFunnelData({ windowDays = 30 } = {}) {
+    const since = new Date(Date.now() - windowDays * 86400_000).toISOString();
+
+    const [r1, r2, r3] = await Promise.all([
+      supabase.from('tasks').select('project_id').eq('type', 'extract-flows').eq('status', 'completed').gte('created_at', since),
+      supabase.from('tasks').select('project_id').eq('type', 'generate-testcases').eq('status', 'completed').gte('created_at', since),
+      supabase.from('tasks').select('project_id').eq('type', 'generate-automation').eq('status', 'completed').gte('created_at', since),
+    ]);
+
+    const a1 = new Set((r1.data || []).map(r => r.project_id));
+    const a2 = new Set((r2.data || []).map(r => r.project_id));
+    const a3 = new Set((r3.data || []).map(r => r.project_id));
+
+    const n1 = a1.size;
+    const n2 = [...a1].filter(id => a2.has(id)).length;
+    const n3 = [...a1].filter(id => a2.has(id) && a3.has(id)).length;
+
+    return {
+      window_days: windowDays,
+      steps: [
+        { agent: 'extract-flows',       label: 'Agent 1 – Extract Flows',   count: n1, rate: 100 },
+        { agent: 'generate-testcases',  label: 'Agent 2 – Generate Tests',  count: n2, rate: n1 ? +(n2 / n1 * 100).toFixed(1) : 0 },
+        { agent: 'generate-automation', label: 'Agent 3 – Generate YAML',   count: n3, rate: n2 ? +(n3 / n2 * 100).toFixed(1) : 0 },
+      ],
+      overall_rate: n1 ? +(n3 / n1 * 100).toFixed(1) : 0,
+    };
+  }
+
   // ─── Usage & Audit ───────────────────────────────────────────────────────
 
   async getRecentUsage({ limit = 100, offset = 0 } = {}) {

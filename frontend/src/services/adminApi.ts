@@ -68,6 +68,12 @@ export async function getAuditLog(params?: { limit?: number; offset?: number }) 
   return data as { rows: AuditLogRow[]; count: number };
 }
 
+export async function getAdminFunnel(windowDays: number = 30) {
+  const { data } = await adminHttp.get('/analytics/funnel', { params: { window_days: windowDays } });
+  return (data as { status: string; data: FunnelData }).data;
+}
+
+
 // ─── Types ────────────────────────────────────────────────────────────────
 
 export interface AdminProfile {
@@ -226,6 +232,20 @@ export interface UsageLogRow {
   creditsCharged: number;
   executedAt: string;
 }
+
+export interface FunnelStep {
+  agent: string;
+  label: string;
+  count: number;
+  rate: number;
+}
+
+export interface FunnelData {
+  window_days: number;
+  steps: FunnelStep[];
+  overall_rate: number;
+}
+
 
 export interface AuditLogRow {
   id: string;

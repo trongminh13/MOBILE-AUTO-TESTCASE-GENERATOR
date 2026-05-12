@@ -104,6 +104,14 @@ class AdminController {
     } catch (err) { next(err); }
   }
 
+  async getFunnel(req, res, next) {
+    try {
+      const windowDays = parseInt(req.query.window_days, 10) || 30;
+      const data = await AdminService.getFunnelData({ windowDays });
+      res.json({ status: 'success', data });
+    } catch (err) { next(err); }
+  }
+
   async getAuditLog(req, res, next) {
     try {
       const { limit = 100, offset = 0 } = req.query;

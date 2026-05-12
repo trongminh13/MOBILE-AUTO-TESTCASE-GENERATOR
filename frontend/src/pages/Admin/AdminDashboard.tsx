@@ -11,6 +11,7 @@ import {
   type RecentTraceRow,
 } from '@/services/adminApi';
 import { PaginationBar } from './PaginationBar';
+import { AdminFunnel } from './AdminFunnel';
 
 const WINDOWS: AdminStatsWindow[] = ['1d', '7d', '30d'];
 const AGENT_ORDER = ['agent_1', 'agent_2', 'agent_3'];
@@ -314,6 +315,8 @@ export function AdminDashboard() {
           </div>
         </>
       )}
+
+      <AdminFunnel />
     </div>
   );
 }
