@@ -16,6 +16,7 @@ class TaskModel {
         output_content_hash: data.outputContentHash || null,
         source_run_id: data.sourceRunId || null,
         version_status: data.versionStatus || 'draft',
+        observability: data.observability || {},
       }])
       .select()
       .single();
@@ -137,6 +138,7 @@ class TaskModel {
       outputContentHash: row.output_content_hash || null,
       sourceRunId: row.source_run_id || null,
       versionStatus: row.version_status || 'committed',
+      observability: row.observability || {},
     };
   }
 }

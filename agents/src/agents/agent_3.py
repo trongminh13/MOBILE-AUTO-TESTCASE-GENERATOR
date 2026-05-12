@@ -66,7 +66,11 @@ def _get_llm(model: str | None = None) -> ChatOpenAI:
     )
 
 
-async def run_agent_3(input_data: Agent3Input, model: str | None = None) -> Agent3Output:
+async def run_agent_3(
+    input_data: Agent3Input,
+    model: str | None = None,
+    trace_context: Any | None = None,
+) -> Agent3Output:
     """
     Run Agent 3: Generate Automation YAMLs from QA Scenarios.
     Processes scenarios one by one to ensure accuracy and prevent overflow.
@@ -91,7 +95,8 @@ async def run_agent_3(input_data: Agent3Input, model: str | None = None) -> Agen
             ]
 
             try:
-                response = await llm.ainvoke(messages)
+                config = trace_context.langchain_config(f"agent3.scenario.{scenario.id}") if trace_context else None
+                response = await llm.ainvoke(messages, config=config)
                 text = _extract_text(response.content)
                 chunk_data = _parse_json(text)
                 for f in chunk_data.get("yaml_files", []):
@@ -109,7 +114,8 @@ async def run_agent_3(input_data: Agent3Input, model: str | None = None) -> Agen
                 f"Test Scenarios Text: {input_data.test_scenarios_text}"
             ))
         ]
-        response = await llm.ainvoke(messages)
+        config = trace_context.langchain_config("agent3.scenario.raw") if trace_context else None
+        response = await llm.ainvoke(messages, config=config)
         text = _extract_text(response.content)
         chunk_data = _parse_json(text)
         for f in chunk_data.get("yaml_files", []):
@@ -124,6 +130,7 @@ async def run_agent_3(input_data: Agent3Input, model: str | None = None) -> Agen
 async def stream_agent_3(
     input_data: Agent3Input,
     model: str | None = None,
+    trace_context: Any | None = None,
 ) -> AsyncGenerator[dict[str, Any], None]:
     """
     Stream Agent 3 progress scenario-by-scenario.
@@ -135,7 +142,8 @@ async def stream_agent_3(
             SystemMessage(content=AGENT_3_AUTOMATION),
             HumanMessage(content=f"Scenarios: {input_data.test_scenarios_text}")
         ]
-        async for chunk in llm.astream(messages):
+        config = trace_context.langchain_config("agent3.scenario.raw") if trace_context else None
+        async for chunk in llm.astream(messages, config=config):
             yield {"event": "progress", "data": {"token": _extract_text(chunk.content)}}
         return
 
@@ -169,7 +177,8 @@ async def stream_agent_3(
 
         response = None
         try:
-            response = await llm.ainvoke(messages)
+            config = trace_context.langchain_config(f"agent3.scenario.{scenario.id}") if trace_context else None
+            response = await llm.ainvoke(messages, config=config)
             if getattr(response, "usage_metadata", None):
                 total_input_tokens += response.usage_metadata.get("input_tokens", 0)
                 total_output_tokens += response.usage_metadata.get("output_tokens", 0)

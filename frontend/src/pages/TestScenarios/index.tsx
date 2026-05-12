@@ -486,6 +486,8 @@ export const TestScenarios: React.FC = () => {
         outputUnit: 'scenarios',
         sourceTaskId: (t.result as Record<string, unknown> | null)?.sourceTaskId as string | undefined,
         feedbackPrompt: (t.result as Record<string, unknown> | null)?.feedback_prompt as string | undefined,
+        traceUrl: t.observability?.trace_url ?? null,
+        latencyMs: t.observability?.latency_ms ?? null,
       })));
     } finally {
       setHistoryLoading(false);

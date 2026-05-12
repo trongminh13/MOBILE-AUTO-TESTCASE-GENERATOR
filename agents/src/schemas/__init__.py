@@ -114,6 +114,9 @@ class Agent3Input(BaseModel):
 class RunAgentRequest(BaseModel):
     """Request body cho POST /v1/agent/run."""
     session_id: str = Field(..., description="Session / task ID")
+    user_id: str | None = Field(default=None, description="User ID for trace correlation")
+    project_id: str | None = Field(default=None, description="Project ID for trace correlation")
+    source_run_id: str | None = Field(default=None, description="Upstream task ID for trace correlation")
     node_target: str = Field(
         ...,
         description="Target node: 'agent_1_extraction' | 'agent_2_scenarios' | 'agent_3_automation'"

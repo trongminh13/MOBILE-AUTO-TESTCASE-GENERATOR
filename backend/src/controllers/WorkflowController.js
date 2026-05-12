@@ -1,5 +1,10 @@
 const WorkflowService = require('../services/WorkflowService');
 
+function observabilityPayload(task) {
+  const observability = task?.observability || {};
+  return Object.keys(observability).length > 0 ? { observability } : {};
+}
+
 class WorkflowController {
   /**
    * Start flow extraction (Agent 1)
@@ -268,6 +273,7 @@ class WorkflowController {
           input_content_hash: task.inputContentHash,
           output_content_hash: task.outputContentHash,
           source_run_id: task.sourceRunId,
+          ...observabilityPayload(task),
         },
       });
     } catch (error) {
@@ -339,6 +345,7 @@ class WorkflowController {
           error: task.error,
           created_at: task.createdAt,
           updated_at: task.updatedAt,
+          ...observabilityPayload(task),
         })),
       });
     } catch (error) {
@@ -388,6 +395,7 @@ class WorkflowController {
           input_content_hash: enrichedTask.inputContentHash,
           output_content_hash: enrichedTask.outputContentHash,
           source_run_id: enrichedTask.sourceRunId,
+          ...observabilityPayload(enrichedTask),
         },
       });
     } catch (error) {

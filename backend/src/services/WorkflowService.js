@@ -30,6 +30,20 @@ function yamlArtifactKey(file, index) {
   return `yaml:${index}:${stripYamlExtension(file?.filename || "unknown")}`;
 }
 
+function observabilityFromFailure(source, error) {
+  const base = source || {};
+  return {
+    provider: base.provider || 'langfuse',
+    session_id: base.session_id || null,
+    trace_url: base.trace_url || null,
+    failed_at: base.failed_at || new Date().toISOString(),
+    error: error?.message || String(error || 'Unknown error'),
+    ...(base.model ? { model: base.model } : {}),
+    ...(base.started_at ? { started_at: base.started_at } : {}),
+    ...(base.latency_ms ? { latency_ms: base.latency_ms } : {}),
+  };
+}
+
 function artifactsToTestcases(artifacts = []) {
   return artifacts
     .filter((artifact) => artifact.artifactType === "scenario" || artifact.artifactType === "yaml")
@@ -526,6 +540,8 @@ class WorkflowService {
       const response = await AgentService.runAgent({
         sessionId: task.id,
         nodeTarget: "agent_1_extraction",
+        userId,
+        projectId: task.projectId,
         context: {
           raw_text: rawText,
           prompt_profile: task.promptProfile || "",
@@ -538,6 +554,7 @@ class WorkflowService {
       let buffer = "";
       let completedData = null;
       let agentError = null;
+      let errorObservability = null;
 
       response.data.on("data", (chunk) => {
         buffer += chunk.toString();
@@ -558,7 +575,9 @@ class WorkflowService {
               // Handle error event outside try-catch so it's not swallowed
               let errorMsg = "Agent execution error";
               try {
-                errorMsg = JSON.parse(line.slice(6)).message || errorMsg;
+                const parsedError = JSON.parse(line.slice(6));
+                errorMsg = parsedError.message || errorMsg;
+                errorObservability = parsedError.observability || null;
               } catch (_) {}
               console.error(
                 "[WorkflowService] Agent returned error:",
@@ -606,6 +625,7 @@ class WorkflowService {
 
           if (agentError) {
             if (userId) QuotaService.recordFailedUsage({ userId, projectId: task.projectId, taskId: task.id, agentType: 'agent_1' }).catch(() => {});
+            completedData = completedData || { observability: errorObservability };
             throw new Error(`Agent error: ${agentError}`);
           }
 
@@ -665,6 +685,7 @@ class WorkflowService {
               },
               status: "completed",
               output_content_hash: outputHash,
+              observability: completedData.observability || {},
             });
             const t1In = completedData.token_usage?.input || 0;
             const t1Out = completedData.token_usage?.output || 0;
@@ -694,6 +715,7 @@ class WorkflowService {
               },
               status: "completed",
               output_content_hash: contentHash([]),
+              observability: completedData?.observability || {},
             });
           } else {
             throw new Error("Agent returned empty result");
@@ -706,6 +728,7 @@ class WorkflowService {
           await Task.update(task.id, {
             error: `Failed to save agent response: ${parseError.message}`,
             status: "failed",
+            observability: observabilityFromFailure(completedData?.observability, parseError),
           });
         }
       });
@@ -714,12 +737,14 @@ class WorkflowService {
         await Task.update(task.id, {
           status: "failed",
           error: `Stream error: ${error.message}`,
+          observability: observabilityFromFailure(null, error),
         });
       });
     } catch (error) {
       await Task.update(task.id, {
         status: "failed",
         error: error.message,
+        observability: observabilityFromFailure(null, error),
       });
     }
   }
@@ -754,6 +779,9 @@ class WorkflowService {
       const response = await AgentService.runAgent({
         sessionId: task.id,
         nodeTarget: "agent_2_scenarios",
+        userId,
+        projectId: task.projectId,
+        sourceRunId: sourceTask.id,
         context: {
           flows,
           feature_name: sourceTask.result?.feature_name || "Extracted Feature",
@@ -768,6 +796,7 @@ class WorkflowService {
       let buffer = "";
       let completedData = null;
       let agentError = null;
+      let errorObservability = null;
 
       let chunkCount = 0;
       response.data.on("data", (chunk) => {
@@ -791,7 +820,9 @@ class WorkflowService {
             if (currentEvent === "error") {
               let errorMsg = "Agent 2 execution error";
               try {
-                errorMsg = JSON.parse(line.slice(6)).message || errorMsg;
+                const parsedError = JSON.parse(line.slice(6));
+                errorMsg = parsedError.message || errorMsg;
+                errorObservability = parsedError.observability || null;
               } catch (_) {}
               console.error(`[Agent2] ERROR from agent: ${errorMsg}`);
               agentError = errorMsg;
@@ -854,6 +885,7 @@ class WorkflowService {
         try {
           if (agentError) {
             if (userId) QuotaService.recordFailedUsage({ userId, projectId: task.projectId, taskId: task.id, agentType: 'agent_2' }).catch(() => {});
+            completedData = completedData || { observability: errorObservability };
             throw new Error(`Agent error: ${agentError}`);
           }
           if (!completedData && (!result || result.trim().length === 0)) {
@@ -933,6 +965,7 @@ class WorkflowService {
             },
             status: "completed",
             output_content_hash: outputHash,
+            observability: completedData?.observability || {},
           });
           const t2In = completedData?.token_usage?.input || 0;
           const t2Out = completedData?.token_usage?.output || 0;
@@ -946,6 +979,7 @@ class WorkflowService {
           await Task.update(task.id, {
             error: `Failed to save agent response: ${parseError.message}`,
             status: "failed",
+            observability: observabilityFromFailure(completedData?.observability, parseError),
           });
         }
       });
@@ -958,12 +992,14 @@ class WorkflowService {
         await Task.update(task.id, {
           status: "failed",
           error: `Stream error: ${error.message}`,
+          observability: observabilityFromFailure(null, error),
         });
       });
     } catch (error) {
       await Task.update(task.id, {
         status: "failed",
         error: error.message,
+        observability: observabilityFromFailure(null, error),
       });
     }
   }
@@ -993,6 +1029,9 @@ class WorkflowService {
       const response = await AgentService.runAgent({
         sessionId: task.id,
         nodeTarget: "agent_3_automation",
+        userId,
+        projectId: task.projectId,
+        sourceRunId: sourceTask.id,
         context: {
           feature_name: featureName,
           scenarios,
@@ -1005,6 +1044,7 @@ class WorkflowService {
       let buffer = "";
       let completedData = null;
       let agentError = null;
+      let errorObservability = null;
       let chunkCount = 0;
       let currentEvent = null;
 
@@ -1024,7 +1064,11 @@ class WorkflowService {
           } else if (line.startsWith("data: ") && currentEvent) {
             if (currentEvent === "error") {
               let errorMsg = "Agent 3 execution error";
-              try { errorMsg = JSON.parse(line.slice(6)).message || errorMsg; } catch (_) {}
+              try {
+                const parsedError = JSON.parse(line.slice(6));
+                errorMsg = parsedError.message || errorMsg;
+                errorObservability = parsedError.observability || null;
+              } catch (_) {}
               console.error(`[Agent3] ERROR: ${errorMsg}`);
               agentError = errorMsg;
             } else {
@@ -1069,6 +1113,7 @@ class WorkflowService {
         try {
           if (agentError) {
             if (userId) QuotaService.recordFailedUsage({ userId, projectId: task.projectId, taskId: task.id, agentType: 'agent_3' }).catch(() => {});
+            completedData = completedData || { observability: errorObservability };
             throw new Error(`Agent error: ${agentError}`);
           }
           if (!completedData) throw new Error("Agent returned empty result");
@@ -1139,6 +1184,7 @@ class WorkflowService {
             },
             status: "completed",
             output_content_hash: outputHash,
+            observability: completedData.observability || {},
           });
           const t3In = completedData.token_usage?.input || 0;
           const t3Out = completedData.token_usage?.output || 0;
@@ -1150,16 +1196,17 @@ class WorkflowService {
           await Task.update(task.id, {
             error: `Failed to save agent response: ${err.message}`,
             status: "failed",
+            observability: observabilityFromFailure(completedData?.observability, err),
           });
         }
       });
 
       response.data.on("error", async (error) => {
         console.error(`[Agent3] Stream error for task=${task.id}:`, error.message);
-        await Task.update(task.id, { status: "failed", error: `Stream error: ${error.message}` });
+        await Task.update(task.id, { status: "failed", error: `Stream error: ${error.message}`, observability: observabilityFromFailure(null, error) });
       });
     } catch (error) {
-      await Task.update(task.id, { status: "failed", error: error.message });
+      await Task.update(task.id, { status: "failed", error: error.message, observability: observabilityFromFailure(null, error) });
     }
   }
 

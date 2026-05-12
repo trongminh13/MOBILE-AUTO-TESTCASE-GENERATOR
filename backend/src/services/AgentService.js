@@ -12,9 +12,12 @@ class AgentService {
    * @param {string} params.sessionId - Task/session ID
    * @param {string} params.nodeTarget - Target agent node (e.g., 'agent_1_extraction')
    * @param {Object} params.context - Context data for the agent
+   * @param {string=} params.userId - User ID for trace correlation
+   * @param {string=} params.projectId - Project ID for trace correlation
+   * @param {string=} params.sourceRunId - Upstream task ID for trace correlation
    * @returns {Promise<Object>} Agent response
    */
-  async runAgent({ sessionId, nodeTarget, context }) {
+  async runAgent({ sessionId, nodeTarget, context, userId = null, projectId = null, sourceRunId = null }) {
     try {
       // Log what we're sending for debugging
       console.log('[AgentService] Sending to agent server:', {
@@ -28,6 +31,9 @@ class AgentService {
         getAgentUrl('/v1/agent/run'),
         {
           session_id: sessionId,
+          user_id: userId,
+          project_id: projectId,
+          source_run_id: sourceRunId,
           node_target: nodeTarget,
           context,
         },

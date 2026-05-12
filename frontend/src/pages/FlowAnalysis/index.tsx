@@ -309,6 +309,8 @@ export const FlowAnalysis: React.FC = () => {
           outputCount: (result?.flows as unknown[] | undefined)?.length ?? 0,
           outputUnit: 'flows',
           feedbackPrompt: result?.feedback_prompt as string | undefined,
+          traceUrl: t.observability?.trace_url ?? null,
+          latencyMs: t.observability?.latency_ms ?? null,
         };
       });
       setHistoryEntries(entries);

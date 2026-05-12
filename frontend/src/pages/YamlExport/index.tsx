@@ -238,6 +238,8 @@ export const YamlExport: React.FC = () => {
           outputUnit: 'scripts',
           sourceTaskId: result?.sourceTaskId as string | undefined,
           feedbackPrompt: result?.feedback_prompt as string | undefined,
+          traceUrl: t.observability?.trace_url ?? null,
+          latencyMs: t.observability?.latency_ms ?? null,
         };
       }));
     } finally {

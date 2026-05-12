@@ -27,6 +27,7 @@ from src.schemas import (
     Agent3Input,
     RunAgentRequest,
 )
+from src.observability import create_trace_context, flush_observability
 from src.workflows.main_pipeline import get_graph
 
 load_dotenv(override=True)
@@ -49,6 +50,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("⚠️  LangGraph init warning: %s", e)
     yield
+    flush_observability()
     logger.info("👋 AI Agents server shutting down")
 
 
@@ -106,28 +108,28 @@ def _parse_agent_input(node_target: str, context: dict):
         raise ValueError(f"Unknown node_target: {node_target}")
 
 
-async def _run_agent(node_target: str, input_data):
+async def _run_agent(node_target: str, input_data, trace_context=None):
     """Run the appropriate agent with the parsed input. Returns markdown string."""
     if node_target == "agent_1_extraction":
-        return await run_agent_1(input_data)
+        return await run_agent_1(input_data, trace_context=trace_context)
     elif node_target == "agent_2_scenarios":
-        return await run_agent_2(input_data)
+        return await run_agent_2(input_data, trace_context=trace_context)
     elif node_target == "agent_3_automation":
-        return await run_agent_3(input_data)
+        return await run_agent_3(input_data, trace_context=trace_context)
     else:
         raise ValueError(f"Unknown node_target: {node_target}")
 
 
-async def _stream_agent(node_target: str, input_data) -> AsyncGenerator[dict, None]:
+async def _stream_agent(node_target: str, input_data, trace_context=None) -> AsyncGenerator[dict, None]:
     """Stream the appropriate agent with the parsed input."""
     if node_target == "agent_1_extraction":
-        async for chunk in stream_agent_1(input_data):
+        async for chunk in stream_agent_1(input_data, trace_context=trace_context):
             yield chunk
     elif node_target == "agent_2_scenarios":
-        async for chunk in stream_agent_2(input_data):
+        async for chunk in stream_agent_2(input_data, trace_context=trace_context):
             yield chunk
     elif node_target == "agent_3_automation":
-        async for chunk in stream_agent_3(input_data):
+        async for chunk in stream_agent_3(input_data, trace_context=trace_context):
             yield chunk
     else:
         yield {"event": "error", "data": {"message": f"Unknown node_target: {node_target}"}}
@@ -157,11 +159,21 @@ async def run_agent(request: RunAgentRequest):
     except (ValueError, ValidationError) as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+    trace_context = create_trace_context(
+        session_id=request.session_id,
+        node_target=request.node_target,
+        user_id=request.user_id,
+        project_id=request.project_id,
+        source_run_id=request.source_run_id,
+    )
+
     async def event_stream() -> AsyncGenerator[str, None]:
         try:
-            async for chunk in _stream_agent(request.node_target, input_data):
+            async for chunk in _stream_agent(request.node_target, input_data, trace_context):
                 # Debug logging
                 if chunk.get("event") == "completed":
+                    chunk.setdefault("data", {})
+                    chunk["data"]["observability"] = trace_context.complete()
                     logger.info(f"Agent completed with: {chunk.get('data', {}).keys()}")
                     if "flows" in chunk.get("data", {}):
                         logger.info(f"Flows count: {len(chunk['data']['flows'])}")
@@ -177,9 +189,11 @@ async def run_agent(request: RunAgentRequest):
             logger.error(f"Agent streaming error: {e}", exc_info=True)
             error_line = (
                 f"event: error\n"
-                f"data: {json.dumps({'message': str(e)}, ensure_ascii=False)}\n\n"
+                f"data: {json.dumps({'message': str(e), 'observability': trace_context.fail(str(e))}, ensure_ascii=False)}\n\n"
             )
             yield error_line
+        finally:
+            flush_observability()
 
     return StreamingResponse(
         event_stream(),
@@ -204,14 +218,25 @@ async def run_agent_sync(request: RunAgentRequest):
         raise HTTPException(status_code=400, detail=str(e))
 
     try:
-        result = await _run_agent(request.node_target, input_data)
+        trace_context = create_trace_context(
+            session_id=request.session_id,
+            node_target=request.node_target,
+            user_id=request.user_id,
+            project_id=request.project_id,
+            source_run_id=request.source_run_id,
+        )
+        result = await _run_agent(request.node_target, input_data, trace_context)
         return {
             "session_id": request.session_id,
             "node_target": request.node_target,
             "result": result,
+            "observability": trace_context.complete(),
         }
     except Exception as e:
+        flush_observability()
         raise HTTPException(status_code=500, detail=f"Agent execution failed: {str(e)}")
+    finally:
+        flush_observability()
 
 
 @app.get("/v1/agent/stream/{session_id}")
