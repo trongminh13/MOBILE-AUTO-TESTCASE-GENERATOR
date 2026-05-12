@@ -216,6 +216,41 @@ Giúp rút ngắn đáng kể thời gian từ **requirement → test execution*
 
 ---
 
+## 🔐 Tạo tài khoản Admin (lần đầu)
+
+Admin đầu tiên phải được tạo thủ công vào database vì API tạo admin yêu cầu JWT của admin đã tồn tại.
+
+**Bước 1** — Tạo bcrypt hash cho password (salt=12):
+
+```bash
+cd backend
+node -e "require('bcryptjs').hash('YOUR_PASSWORD', 12).then(h => console.log(h))"
+```
+
+**Bước 2** — Chạy SQL trong Supabase Dashboard → SQL Editor:
+
+```sql
+INSERT INTO admin_users (email, password_hash, full_name, is_active)
+VALUES (
+  'admin@example.com',
+  '$2a$12$...hash_tu_buoc_1...',
+  'Super Admin',
+  true
+);
+```
+
+**Bước 3** — Đăng nhập để lấy JWT:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/admin/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@example.com","password":"YOUR_PASSWORD"}'
+```
+
+Các admin tiếp theo tạo qua `POST /api/v1/admin/admins` với JWT ở trên.
+
+---
+
 ## Weekly Journal
 
 Update **[JOURNAL.md](./JOURNAL.md)** at the end of every week to document your product-building journey:
