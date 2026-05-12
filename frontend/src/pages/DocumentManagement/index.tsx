@@ -128,12 +128,12 @@ function fileColor(type: string, name?: string) {
   return 'text-on-surface-variant';
 }
 
-function statusBadge(status: string) {
+function statusBadge(status: string, t: any) {
   const map: Record<string, { bg: string; text: string; label: string }> = {
-    uploaded: { bg: 'bg-primary/10', text: 'text-primary', label: 'Uploaded' },
-    processing: { bg: 'bg-tertiary-fixed/20', text: 'text-tertiary', label: 'Processing' },
-    processed: { bg: 'bg-primary/10', text: 'text-primary', label: 'Ready' },
-    failed: { bg: 'bg-error/10', text: 'text-error', label: 'Failed' },
+    uploaded: { bg: 'bg-primary/10', text: 'text-primary', label: t('doc.status.uploaded', 'Uploaded') },
+    processing: { bg: 'bg-tertiary-fixed/20', text: 'text-tertiary', label: t('doc.status.processing', 'Processing') },
+    processed: { bg: 'bg-primary/10', text: 'text-primary', label: t('doc.status.ready', 'Ready') },
+    failed: { bg: 'bg-error/10', text: 'text-error', label: t('doc.status.failed', 'Failed') },
   };
   const s = map[status] ?? map.uploaded;
   return (
@@ -254,6 +254,7 @@ function TreeNode({
   togglingNodeId: string | null;
   onToggleNode: (nodeId: string) => void;
 }) {
+  const { t } = useTranslation();
   const data = node.data;
   const isFile = data.type === 'file';
   const isProcessing = processingNodeId === data.id;
@@ -321,7 +322,7 @@ function TreeNode({
             progress_activity
           </span>
         )}
-        {data.type === 'file' && data.document && statusBadge(data.document.status)}
+        {data.type === 'file' && data.document && statusBadge(data.document.status, t)}
       </span>
     </div>
   );

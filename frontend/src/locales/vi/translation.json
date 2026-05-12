@@ -7,6 +7,7 @@
     "subtitleEnd": "— chỉ trong vài giây.",
     "startBtn": "Bắt Đầu Tạo Test",
     "howItWorksBtn": "Xem Cách Hoạt Động",
+    "badgeAI": "AI Đa Tác Vụ · PRD → Kịch bản Test → YAML",
     "stats": {
       "agents": "AI Agents",
       "time": "Mỗi test case",
@@ -14,8 +15,11 @@
       "effort": "Thao tác thủ công"
     },
     "pipeline": {
+      "tag": "ĐƯỜNG ỐNG XỬ LÝ",
       "title": "Cách Hoạt Động",
       "subtitle": "Ba Agent chuyên biệt làm việc nối tiếp nhau — mỗi Agent có một nhiệm vụ duy nhất và rõ ràng.",
+      "flowInput": "Đầu vào: PRD + User Flow + Mô Tả UI",
+      "flowOutput": "Đầu ra: Mã AutoMobile YAML",
       "agent1": {
         "title": "Chuẩn Hóa Luồng (Flow)",
         "desc": "Đọc tài liệu PRD + User Flow. Trích xuất và chuẩn hóa tất cả các luồng thành cấu trúc rõ ràng cho máy đọc hiểu."
@@ -30,6 +34,7 @@
       }
     },
     "documents": {
+      "tag": "TÀI LIỆU CỦA BẠN",
       "title": "Chỉ Cần 3 Tài Liệu.",
       "subtitle": "Không cần code. Không cần cấu hình. Chỉ cần tải lên các tài liệu dự án sẵn có của bạn và để các Agent làm phần còn lại.",
       "prd": {
@@ -46,16 +51,33 @@
       }
     },
     "demo": {
+      "tag": "Ví dụ thực tế",
       "title": "Xem sự biến đổi",
-      "subtitle": "Từ mô tả tiếng người ↔ mã YAML thực thi — hoàn toàn tự động."
+      "subtitle": "Từ mô tả tiếng người ↔ mã YAML thực thi — hoàn toàn tự động.",
+      "terminal": "mobile-testgen / pipeline demo",
+      "inputTag": "ĐẦU VÀO",
+      "outputTag": "ĐẦU RA",
+      "aiGenerated": "AI Tạo Ra"
     },
     "enterprise": {
+      "tag": "TẠI SAO CÁC NHÓM CHỌN CHÚNG TÔI",
       "title": "Khả năng truy xuất nguồn gốc cấp doanh nghiệp,\nmà không bị quá tải.",
       "feature1": "Đường ống toàn trình: PRD → Luồng chuẩn hóa → Kịch bản Test → YAML",
       "feature2": "Có sự kiểm duyệt của con người tại mỗi bước chuyển giao giữa các Agent",
       "feature3": "Vô hiệu hóa theo tầng — chạy lại Agent 1 và tự động cập nhật phần sau",
       "feature4": "Truy xuất nguồn gốc đầy đủ: bất kỳ bước YAML nào cũng có thể truy ngược về yêu cầu gốc",
-      "feature5": "Hỗ trợ các trường hợp Happy path, Negative, Edge, Validation & Quy tắc kinh doanh"
+      "feature5": "Hỗ trợ các trường hợp Happy path, Negative, Edge, Validation & Quy tắc kinh doanh",
+      "miniPipeline": {
+        "step1": "PRD + User Flow",
+        "step2": "Agent 1 → Luồng chuẩn hóa",
+        "step3": "Agent 2 → Kịch bản Test",
+        "step4": "Agent 3 → Mã AutoMobile YAML",
+        "tags": {
+          "input": "Đầu vào",
+          "processing": "Đang xử lý",
+          "output": "Đầu ra"
+        }
+      }
     },
     "cta": {
       "ready": "SẴN SÀNG?",
@@ -64,7 +86,10 @@
       "startBtn": "Bắt Đầu Miễn Phí"
     },
     "footer": {
-      "copyright": "© 2026 Mobile Auto Testcase Generator. Được xây dựng dành cho QA Engineers."
+      "copyright": "© 2026 Mobile Auto Testcase Generator. Được xây dựng dành cho QA Engineers.",
+      "docs": "Tài liệu",
+      "architecture": "Kiến trúc",
+      "signIn": "Đăng nhập"
     }
   },
   "nav": {

@@ -166,7 +166,7 @@ Expected: Transaction appears in list`;
         <motion.div variants={fadeUp} initial="hidden" animate="visible">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-sm text-blue-300 mb-8">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Multi-Agent AI · PRD → Testcase → YAML</span>
+            <span>{t('landing.badgeAI')}</span>
           </div>
         </motion.div>
 
@@ -236,7 +236,7 @@ Expected: Transaction appears in list`;
           viewport={{ once: true, margin: '-80px' }}
           className="text-center mb-20"
         >
-          <p className="text-sm font-semibold text-blue-400 uppercase tracking-widest mb-3">The Pipeline</p>
+          <p className="text-sm font-semibold text-blue-400 uppercase tracking-widest mb-3">{t('landing.pipeline.tag')}</p>
           <h2 className="text-4xl md:text-5xl font-headline font-bold text-white">{t('landing.pipeline.title')}</h2>
           <p className="text-slate-400 mt-4 max-w-xl mx-auto">
             {t('landing.pipeline.subtitle')}
@@ -303,11 +303,11 @@ Expected: Transaction appears in list`;
           className="mt-16 flex flex-col md:flex-row items-center justify-center gap-4 text-sm"
         >
           <div className="flex items-center gap-2 px-4 py-2 bg-blue-500/10 border border-blue-500/20 rounded-full text-blue-300">
-            <Upload className="w-4 h-4" /> Input: PRD + User Flow + UI Description
+            <Upload className="w-4 h-4" /> {t('landing.pipeline.flowInput')}
           </div>
           <ChevronRight className="w-5 h-5 text-slate-600 hidden md:block" />
           <div className="flex items-center gap-2 px-4 py-2 bg-violet-500/10 border border-violet-500/20 rounded-full text-violet-300">
-            <Download className="w-4 h-4" /> Output: AutoMobile YAML Test Files
+            <Download className="w-4 h-4" /> {t('landing.pipeline.flowOutput')}
           </div>
         </motion.div>
       </section>
@@ -315,7 +315,7 @@ Expected: Transaction appears in list`;
       {/* ━━━━━━━━━━━━ INPUT DOCUMENTS ━━━━━━━━━━━━ */}
       <section className="relative z-10 py-28 px-6 max-w-7xl mx-auto">
         <motion.div variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true }} className="text-center mb-16">
-          <p className="text-sm font-semibold text-indigo-400 uppercase tracking-widest mb-3">What You Bring</p>
+          <p className="text-sm font-semibold text-indigo-400 uppercase tracking-widest mb-3">{t('landing.documents.tag')}</p>
           <h2 className="text-4xl md:text-5xl font-headline font-bold">{t('landing.documents.title')}</h2>
           <p className="text-slate-400 mt-4 max-w-xl mx-auto">
             {t('landing.documents.subtitle')}
@@ -352,9 +352,9 @@ Expected: Transaction appears in list`;
       {/* ━━━━━━━━━━━━ CODE DEMO ━━━━━━━━━━━━ */}
       <section className="relative z-10 py-28 px-6 max-w-7xl mx-auto">
         <motion.div variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true }} className="text-center mb-16">
-          <p className="text-sm font-semibold text-violet-400 uppercase tracking-widest mb-3">Live Example</p>
-          <h2 className="text-4xl md:text-5xl font-headline font-bold">See the transformation</h2>
-          <p className="text-slate-400 mt-4">From human-readable spec → executable YAML — automatically.</p>
+          <p className="text-sm font-semibold text-violet-400 uppercase tracking-widest mb-3">{t('landing.demo.tag')}</p>
+          <h2 className="text-4xl md:text-5xl font-headline font-bold">{t('landing.demo.title')}</h2>
+          <p className="text-slate-400 mt-4">{t('landing.demo.subtitle')}</p>
         </motion.div>
 
         <motion.div
@@ -369,7 +369,7 @@ Expected: Transaction appears in list`;
             <div className="w-3 h-3 rounded-full bg-red-500/70" />
             <div className="w-3 h-3 rounded-full bg-yellow-500/70" />
             <div className="w-3 h-3 rounded-full bg-green-500/70" />
-            <span className="ml-3 text-xs font-mono text-slate-500">mobile-testgen / pipeline demo</span>
+            <span className="ml-3 text-xs font-mono text-slate-500">{t('landing.demo.terminal')}</span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/5">
@@ -378,7 +378,7 @@ Expected: Transaction appears in list`;
               <div className="flex items-center gap-2 px-5 py-3 bg-[#111] border-b border-white/5">
                 <FileText className="w-3.5 h-3.5 text-slate-500" />
                 <span className="text-xs font-mono text-slate-500">user_flow.prd</span>
-                <span className="ml-auto text-[10px] text-slate-600 bg-slate-800 px-2 py-0.5 rounded">INPUT</span>
+                <span className="ml-auto text-[10px] text-slate-600 bg-slate-800 px-2 py-0.5 rounded">{t('landing.demo.inputTag')}</span>
               </div>
               <pre className="p-6 text-sm text-slate-300 font-mono leading-relaxed overflow-x-auto whitespace-pre-wrap">{PRD_MOCK}</pre>
             </div>
@@ -388,12 +388,12 @@ Expected: Transaction appears in list`;
               <div className="flex items-center gap-2 px-5 py-3 bg-[#111] border-b border-white/5">
                 <Code2 className="w-3.5 h-3.5 text-blue-400" />
                 <span className="text-xs font-mono text-blue-400">TC_ADD_001.yaml</span>
-                <span className="ml-auto text-[10px] text-green-400 bg-green-500/10 px-2 py-0.5 rounded border border-green-500/20">OUTPUT</span>
+                <span className="ml-auto text-[10px] text-green-400 bg-green-500/10 px-2 py-0.5 rounded border border-green-500/20">{t('landing.demo.outputTag')}</span>
               </div>
               {/* Generated badge */}
               <div className="absolute top-12 right-4 flex items-center gap-1 text-[10px] text-green-400 bg-green-500/10 border border-green-500/20 px-2 py-1 rounded-full">
                 <div className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" />
-                AI Generated
+                {t('landing.demo.aiGenerated')}
               </div>
               <pre className="p-6 text-sm text-blue-200 font-mono leading-relaxed overflow-x-auto whitespace-pre-wrap">{YAML_MOCK}</pre>
             </div>
@@ -405,18 +405,17 @@ Expected: Transaction appears in list`;
       <section className="relative z-10 py-28 px-6 max-w-7xl mx-auto">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-16 items-center">
           <motion.div variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true }}>
-            <p className="text-sm font-semibold text-blue-400 uppercase tracking-widest mb-3">Why Teams Choose Us</p>
-            <h2 className="text-4xl font-headline font-bold mb-8 leading-tight">
-              Enterprise-grade traceability,<br />
-              <span className="text-slate-400">without the overhead.</span>
+            <p className="text-sm font-semibold text-blue-400 uppercase tracking-widest mb-3">{t('landing.enterprise.tag')}</p>
+            <h2 className="text-4xl font-headline font-bold mb-8 leading-tight whitespace-pre-line">
+              {t('landing.enterprise.title')}
             </h2>
             <div className="space-y-5">
               {[
-                { icon: Zap, text: 'End-to-end pipeline: PRD → Normalized Flow → Test Scenario → YAML', color: 'text-yellow-400' },
-                { icon: Shield, text: 'Human-in-the-loop review gates at every agent handoff', color: 'text-green-400' },
-                { icon: CheckCircle2, text: 'Cascade invalidation — re-run Agent 1 and downstream auto-updates', color: 'text-blue-400' },
-                { icon: Clock, text: 'Full traceability: any YAML step traces back to its source requirement', color: 'text-violet-400' },
-                { icon: Layers, text: 'Supports Happy path, Negative, Edge, Validation & Business rule cases', color: 'text-pink-400' },
+                { icon: Zap, text: t('landing.enterprise.feature1'), color: 'text-yellow-400' },
+                { icon: Shield, text: t('landing.enterprise.feature2'), color: 'text-green-400' },
+                { icon: CheckCircle2, text: t('landing.enterprise.feature3'), color: 'text-blue-400' },
+                { icon: Clock, text: t('landing.enterprise.feature4'), color: 'text-violet-400' },
+                { icon: Layers, text: t('landing.enterprise.feature5'), color: 'text-pink-400' },
               ].map(({ icon: Icon, text, color }) => (
                 <div key={text} className="flex items-start gap-4">
                   <div className={`mt-0.5 shrink-0 ${color}`}>
@@ -431,10 +430,10 @@ Expected: Transaction appears in list`;
           {/* Right: mini pipeline visualization */}
           <motion.div variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true }} className="flex flex-col gap-3">
             {[
-              { label: 'PRD + User Flow', tag: 'Input', color: 'border-blue-500/30 bg-blue-500/5', tagColor: 'text-blue-400 bg-blue-500/10 border-blue-500/20' },
-              { label: 'Agent 1 → Normalized Flows', tag: 'Processing', color: 'border-indigo-500/30 bg-indigo-500/5', tagColor: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20' },
-              { label: 'Agent 2 → Test Scenarios', tag: 'Processing', color: 'border-violet-500/30 bg-violet-500/5', tagColor: 'text-violet-400 bg-violet-500/10 border-violet-500/20' },
-              { label: 'Agent 3 → AutoMobile YAML', tag: 'Output', color: 'border-green-500/30 bg-green-500/5', tagColor: 'text-green-400 bg-green-500/10 border-green-500/20' },
+              { label: t('landing.enterprise.miniPipeline.step1'), tag: t('landing.enterprise.miniPipeline.tags.input'), color: 'border-blue-500/30 bg-blue-500/5', tagColor: 'text-blue-400 bg-blue-500/10 border-blue-500/20' },
+              { label: t('landing.enterprise.miniPipeline.step2'), tag: t('landing.enterprise.miniPipeline.tags.processing'), color: 'border-indigo-500/30 bg-indigo-500/5', tagColor: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20' },
+              { label: t('landing.enterprise.miniPipeline.step3'), tag: t('landing.enterprise.miniPipeline.tags.processing'), color: 'border-violet-500/30 bg-violet-500/5', tagColor: 'text-violet-400 bg-violet-500/10 border-violet-500/20' },
+              { label: t('landing.enterprise.miniPipeline.step4'), tag: t('landing.enterprise.miniPipeline.tags.output'), color: 'border-green-500/30 bg-green-500/5', tagColor: 'text-green-400 bg-green-500/10 border-green-500/20' },
             ].map(({ label, tag, color, tagColor }, i) => (
               <div key={label}>
                 <div className={`flex items-center justify-between px-5 py-4 rounded-xl border ${color}`}>
@@ -487,11 +486,11 @@ Expected: Transaction appears in list`;
             <img src="/favicon.svg" alt="logo" className="w-4 h-4" />
             <span className="font-headline font-bold text-slate-400">Mobile TestGen</span>
           </div>
-          <p>© 2026 Mobile Auto Testcase Generator. Built for QA Engineers.</p>
+          <p>{t('landing.footer.copyright')}</p>
           <div className="flex items-center gap-6">
-            <button className="hover:text-slate-400 transition-colors">Docs</button>
-            <button className="hover:text-slate-400 transition-colors">Architecture</button>
-            <button onClick={() => window.location.assign('/auth')} className="hover:text-slate-400 transition-colors">Sign In</button>
+            <button className="hover:text-slate-400 transition-colors">{t('landing.footer.docs')}</button>
+            <button className="hover:text-slate-400 transition-colors">{t('landing.footer.architecture')}</button>
+            <button onClick={() => window.location.assign('/auth')} className="hover:text-slate-400 transition-colors">{t('landing.footer.signIn')}</button>
           </div>
         </div>
       </footer>

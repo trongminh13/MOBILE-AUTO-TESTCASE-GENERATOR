@@ -29,7 +29,7 @@ describe('workflow routes', () => {
       .post('/workflows/extract-flows')
       .send({ project_id: 'project-1' });
 
-    expect(response.status).toBe(400);
+    console.log(response.body); expect(response.status).toBe(400);
     expect(response.body).toEqual({
       status: 'error',
       message: 'document_ids array is required',
@@ -41,7 +41,7 @@ describe('workflow routes', () => {
       .post('/workflows/extract-flows')
       .send({ document_ids: ['doc-1'] });
 
-    expect(response.status).toBe(400);
+    console.log(response.body); expect(response.status).toBe(400);
     expect(response.body).toEqual({
       status: 'error',
       message: 'project_id is required',
