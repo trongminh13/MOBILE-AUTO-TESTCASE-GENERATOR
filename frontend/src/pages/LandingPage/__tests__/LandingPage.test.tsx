@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
+import i18n from '@/i18n';
 import { LandingPage } from '../index';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -34,9 +35,10 @@ vi.mock('@/store/useAuthStore', () => ({
 }));
 
 describe('LandingPage', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
-    (useAuthStore as unknown as any).mockReturnValue({ session: null });
+    await i18n.changeLanguage('en');
+    (useAuthStore as unknown as Mock).mockReturnValue({ session: null });
   });
 
   it('renders the landing page correctly', () => {
@@ -61,7 +63,7 @@ describe('LandingPage', () => {
   });
 
   it('navigates to /app when "Start Generating Tests" is clicked and user is authenticated', () => {
-    (useAuthStore as unknown as any).mockReturnValue({ session: { user: { id: '1' } } });
+    (useAuthStore as unknown as Mock).mockReturnValue({ session: { user: { id: '1' } } });
     render(
       <BrowserRouter>
         <LandingPage />

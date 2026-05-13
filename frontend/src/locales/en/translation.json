@@ -99,6 +99,15 @@
     "goToApp": "Go to App",
     "getStarted": "Get Started"
   },
+  "notFound": {
+    "eyebrow": "404 - Page not found",
+    "title": "This route is off the map",
+    "description": "The page you opened does not exist, may have moved, or is no longer available in this workspace.",
+    "goToApp": "Go to app",
+    "signIn": "Sign in",
+    "goHome": "Back to home",
+    "goBack": "Go back"
+  },
   "upload": {
     "dragDrop": "Click or drag and drop to upload multiple files",
     "viewerOnly": "You only have view access to this project",
