@@ -24,11 +24,11 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 - Giải pháp: tạo bảng `workflow_tasks` theo `task_id`, mỗi lần run là 1 record riêng; FE chọn task_id làm "active session"
 
 ### AI tool đã dùng
-| Tool        | Dùng để làm gì | Kết quả |
-| ----------- | -------------- | ------- |
-| Claude Code | Thiết kế database schema cho stateful pipeline | Schema draft xong trong 30 phút |
-| Gemini CLI  | Review kiến trúc 3-agent có scalability không | Gợi ý thêm versioning cho task result |
-| Cursor      | Scaffold TypeScript components cho file tree | Tiết kiệm ~2h boilerplate |
+| Tool        | Dùng để làm gì                                 | Kết quả                               |
+| ----------- | ---------------------------------------------- | ------------------------------------- |
+| Claude Code | Thiết kế database schema cho stateful pipeline | Schema draft xong trong 30 phút       |
+| Gemini CLI  | Review kiến trúc 3-agent có scalability không  | Gợi ý thêm versioning cho task result |
+| Cursor      | Scaffold TypeScript components cho file tree   | Tiết kiệm ~2h boilerplate             |
 
 ### Học được
 - Stateful pipeline phức tạp hơn nhiều so với agent đơn — cần thiết kế data contract giữa các Agent từ tuần 1
@@ -63,11 +63,11 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 - **Fix (ADR-3 — JSON-First Segmented Pipeline):** Tách ra gọi LLM lần lượt từng flow (segmented loop), mỗi call xử lý 1 flow → output JSON từng phần → merge lại
 
 ### AI tool đã dùng
-| Tool        | Dùng để làm gì | Kết quả |
-| ----------- | -------------- | ------- |
-| Claude Code | Debug token overflow, thiết kế segmented loop | Giải quyết trong 1 buổi thay vì 2 ngày |
-| Gemini CLI  | So sánh SSE vs WebSocket cho streaming UI | Chọn SSE: đơn giản hơn, phù hợp one-way stream |
-| Cursor      | Autocomplete TypeScript types cho agent API contract | Giảm type errors đáng kể |
+| Tool        | Dùng để làm gì                                       | Kết quả                                        |
+| ----------- | ---------------------------------------------------- | ---------------------------------------------- |
+| Claude Code | Debug token overflow, thiết kế segmented loop        | Giải quyết trong 1 buổi thay vì 2 ngày         |
+| Gemini CLI  | So sánh SSE vs WebSocket cho streaming UI            | Chọn SSE: đơn giản hơn, phù hợp one-way stream |
+| Cursor      | Autocomplete TypeScript types cho agent API contract | Giảm type errors đáng kể                       |
 
 ### Học được
 - JSON-First output ổn định hơn Markdown khi parse tự động — không bao giờ ambiguous
@@ -101,11 +101,11 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 - Giải pháp: thêm field `feedback_prompt` vào task result; khi re-run, append feedback vào system prompt dưới dạng "Người dùng muốn điều chỉnh: ..."
 
 ### AI tool đã dùng
-| Tool        | Dùng để làm gì | Kết quả |
-| ----------- | -------------- | ------- |
-| Claude Code | Thiết kế HITL flow, review YAML generation prompt | Cải thiện output quality rõ rệt |
-| Gemini CLI  | Review partial rerun cascade logic | Phát hiện 1 edge case khi delete task giữa chừng |
-| Cursor      | Generate TypeScript interfaces cho pipeline store | Zustand store hoàn chỉnh trong 20 phút |
+| Tool        | Dùng để làm gì                                    | Kết quả                                          |
+| ----------- | ------------------------------------------------- | ------------------------------------------------ |
+| Claude Code | Thiết kế HITL flow, review YAML generation prompt | Cải thiện output quality rõ rệt                  |
+| Gemini CLI  | Review partial rerun cascade logic                | Phát hiện 1 edge case khi delete task giữa chừng |
+| Cursor      | Generate TypeScript interfaces cho pipeline store | Zustand store hoàn chỉnh trong 20 phút           |
 
 ### Học được
 - HITL không chỉ là "user check lại" — nó là feature giúp AI loop cải thiện chất lượng theo feedback
@@ -138,11 +138,11 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 - Giải pháp: dùng transaction rollback sau mỗi test case; mock Supabase client cho unit tests
 
 ### AI tool đã dùng
-| Tool        | Dùng để làm gì | Kết quả |
-| ----------- | -------------- | ------- |
-| Claude Code | Viết test cases cho complex agent pipeline logic | Coverage tốt, phát hiện 3 bug tiềm ẩn |
-| Gemini CLI  | Review Docker Compose config cho LLM trên host | Fix networking issue giữa container và host |
-| Cursor      | Scaffold test boilerplate cho 15+ test files | Tiết kiệm ~3h viết tay |
+| Tool        | Dùng để làm gì                                   | Kết quả                                     |
+| ----------- | ------------------------------------------------ | ------------------------------------------- |
+| Claude Code | Viết test cases cho complex agent pipeline logic | Coverage tốt, phát hiện 3 bug tiềm ẩn       |
+| Gemini CLI  | Review Docker Compose config cho LLM trên host   | Fix networking issue giữa container và host |
+| Cursor      | Scaffold test boilerplate cho 15+ test files     | Tiết kiệm ~3h viết tay                      |
 
 ### Học được
 - Test isolation là điều kiện tiên quyết — test không isolate thì kết quả không đáng tin
@@ -174,11 +174,11 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 - Giải pháp: dùng `git merge --no-ff` + resolve từng file thủ công, sau đó verify lại từng API
 
 ### AI tool đã dùng
-| Tool        | Dùng để làm gì | Kết quả |
-| ----------- | -------------- | ------- |
-| Claude Code | Review pipeline versioning design, fix merge conflicts | Giải quyết conflict trong 1h |
+| Tool        | Dùng để làm gì                                          | Kết quả                              |
+| ----------- | ------------------------------------------------------- | ------------------------------------ |
+| Claude Code | Review pipeline versioning design, fix merge conflicts  | Giải quyết conflict trong 1h         |
 | Gemini CLI  | Thiết kế credit system (deduct khi nào, refund khi nào) | Business logic rõ ràng, ít edge case |
-| Cursor      | Implement admin panel UI | Panel hoàn chỉnh trong nửa ngày |
+| Cursor      | Implement admin panel UI                                | Panel hoàn chỉnh trong nửa ngày      |
 
 ### Học được
 - Versioning (draft/committed) là pattern quan trọng cho bất kỳ AI pipeline nào — tránh overwrite vô tình
@@ -215,11 +215,11 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 - **Fix:** Tách key thành `titleMain` + `titleHighlight` + `subtitleEnd`, dùng `t()` thuần + render JSX trực tiếp
 
 ### AI tool đã dùng
-| Tool         | Dùng để làm gì | Kết quả |
-| ------------ | -------------- | ------- |
-| Gemini (AG)  | Implement toàn bộ i18n system, debug Trans crash | Hoàn thành trong 1 buổi |
-| Claude Code  | Review Landing Page design, tư vấn SaaS layout | Nhiều gợi ý UX có giá trị |
-| Cursor       | Autocomplete translation keys trong JSON files | Nhanh hơn 50% so với viết tay |
+| Tool        | Dùng để làm gì                                   | Kết quả                       |
+| ----------- | ------------------------------------------------ | ----------------------------- |
+| Gemini (AG) | Implement toàn bộ i18n system, debug Trans crash | Hoàn thành trong 1 buổi       |
+| Claude Code | Review Landing Page design, tư vấn SaaS layout   | Nhiều gợi ý UX có giá trị     |
+| Cursor      | Autocomplete translation keys trong JSON files   | Nhanh hơn 50% so với viết tay |
 
 ### Học được
 - `<Trans>` component phù hợp cho rich text đơn giản, nhưng với JSX phức tạp (br + span) thì tách key đơn giản hơn nhiều
