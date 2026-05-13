@@ -6,8 +6,8 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 
 ## 📋 Bảng Phân Công Tổng Thể
 
-| Hạng mục                           | Người phụ trách              | Thời gian | Trạng thái   |
-| ---------------------------------- | ---------------------------- | --------- | ------------ |
+| Hạng mục                           | Người phụ trách              | Thời gian | Trạng thái    |
+| ---------------------------------- | ---------------------------- | --------- | ------------- |
 | **Agent 1 — Flow Normalization**   | Nguyễn Việt Trung            | Tuần 1–3  | ✅ Hoàn thành |
 | **Agent 2 — Test Scenario Design** | Đỗ Trọng Minh                | Tuần 2–3  | ✅ Hoàn thành |
 | **Agent 3 — YAML Generation**      | Chu Bá Tuấn Anh              | Tuần 3–4  | ✅ Hoàn thành |
@@ -25,11 +25,12 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 | **Unit Tests (FE + BE + Agents)**  | Chu Bá Tuấn Anh              | Tuần 4    | ✅ Hoàn thành |
 | **Docker Compose Setup & Tối Ưu**  | Chu Bá Tuấn Anh / Việt Trung | Tuần 4    | ✅ Hoàn thành |
 | **SQL Migration Script**           | Chu Bá Tuấn Anh              | Tuần 5    | ✅ Hoàn thành |
+| **Admin Dashboard**                | Chu Bá Tuấn Anh / Việt Trung | Tuần 6    | ✅ Hoàn thành |
 | **Landing Page v2**                | Đỗ Trọng Minh                | Tuần 6    | ✅ Hoàn thành |
 | **i18n (EN/VI)**                   | Đỗ Trọng Minh                | Tuần 6    | ✅ Hoàn thành |
 | **JOURNAL.md & WORKLOG.md**        | Đỗ Trọng Minh                | Tuần 6    | ✅ Hoàn thành |
 | **Pitch Deck**                     | Cả nhóm                      | Tuần 6    | 🔄 Đang làm   |
-| **Deploy Production**              | Chu Bá Tuấn Anh              | Sau nộp   | ⏳ Chờ        |
+| **Deploy Production**              | Nguyễn Việt Trung            | Tuần 6    | ✅ Hoàn thành |
 
 ---
 
@@ -39,13 +40,13 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 
 | Task                                        | Người làm  | Deadline | Trạng thái |
 | ------------------------------------------- | ---------- | -------- | ---------- |
-| Thiết kế kiến trúc 3-Agent Pipeline         | Cả nhóm    | 01/04    | ✅ Xong     |
-| Setup project (React, Node, Python, Docker) | Việt Trung | 02/04    | ✅ Xong     |
-| Database schema (Supabase)                  | Việt Trung | 03/04    | ✅ Xong     |
-| File Upload + Document Tree UI              | Trọng Minh | 05/04    | ✅ Xong     |
-| Supabase Auth integration                   | Trọng Minh | 04/04    | ✅ Xong     |
-| Agent 1 prototype (cơ bản)                  | Việt Trung | 06/04    | ✅ Xong     |
-| README + docs cơ bản                        | Tuấn Anh   | 06/04    | ✅ Xong     |
+| Thiết kế kiến trúc 3-Agent Pipeline         | Cả nhóm    | 01/04    | ✅ Xong    |
+| Setup project (React, Node, Python, Docker) | Việt Trung | 02/04    | ✅ Xong    |
+| Database schema (Supabase)                  | Việt Trung | 03/04    | ✅ Xong    |
+| File Upload + Document Tree UI              | Trọng Minh | 05/04    | ✅ Xong    |
+| Supabase Auth integration                   | Trọng Minh | 04/04    | ✅ Xong    |
+| Agent 1 prototype (cơ bản)                  | Việt Trung | 06/04    | ✅ Xong    |
+| README + docs cơ bản                        | Tuấn Anh   | 06/04    | ✅ Xong    |
 
 ---
 
@@ -53,12 +54,12 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 
 | Task                                        | Người làm  | Deadline | Trạng thái |
 | ------------------------------------------- | ---------- | -------- | ---------- |
-| Agent 1 hoàn thiện (JSON output)            | Việt Trung | 09/04    | ✅ Xong     |
-| SSE streaming cho Agent output              | Việt Trung | 10/04    | ✅ Xong     |
-| Agent 2 prototype + JSON-Batch optimization | Trọng Minh | 11/04    | ✅ Xong     |
-| Session state (restore khi reload)          | Trọng Minh | 12/04    | ✅ Xong     |
-| Database refactor (tách bảng riêng)         | Việt Trung | 10/04    | ✅ Xong     |
-| Agent 3 prototype                           | Tuấn Anh   | 13/04    | ✅ Xong     |
+| Agent 1 hoàn thiện (JSON output)            | Việt Trung | 09/04    | ✅ Xong    |
+| SSE streaming cho Agent output              | Việt Trung | 10/04    | ✅ Xong    |
+| Agent 2 prototype + JSON-Batch optimization | Trọng Minh | 11/04    | ✅ Xong    |
+| Session state (restore khi reload)          | Trọng Minh | 12/04    | ✅ Xong    |
+| Database refactor (tách bảng riêng)         | Việt Trung | 10/04    | ✅ Xong    |
+| Agent 3 prototype                           | Tuấn Anh   | 13/04    | ✅ Xong    |
 
 ---
 
@@ -66,11 +67,11 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 
 | Task                                 | Người làm  | Deadline | Trạng thái |
 | ------------------------------------ | ---------- | -------- | ---------- |
-| Agent 3 hoàn thiện (YAML output)     | Tuấn Anh   | 16/04    | ✅ Xong     |
-| HITL Agent 2 & 3                     | Việt Trung | 17/04    | ✅ Xong     |
-| Partial Rerun (cascade invalidation) | Việt Trung | 18/04    | ✅ Xong     |
-| Session state & History UI refactor  | Việt Trung | 19/04    | ✅ Xong     |
-| Cải thiện Agent 3 prompt             | Tuấn Anh   | 20/04    | ✅ Xong     |
+| Agent 3 hoàn thiện (YAML output)     | Tuấn Anh   | 16/04    | ✅ Xong    |
+| HITL Agent 2 & 3                     | Việt Trung | 17/04    | ✅ Xong    |
+| Partial Rerun (cascade invalidation) | Việt Trung | 18/04    | ✅ Xong    |
+| Session state & History UI refactor  | Việt Trung | 19/04    | ✅ Xong    |
+| Cải thiện Agent 3 prompt             | Tuấn Anh   | 20/04    | ✅ Xong    |
 
 ---
 
@@ -78,11 +79,11 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 
 | Task                                | Người làm  | Deadline | Trạng thái |
 | ----------------------------------- | ---------- | -------- | ---------- |
-| Viết toàn bộ Tests (FE, BE, Agents) | Tuấn Anh   | 24/04    | ✅ Xong     |
-| Cấu hình Docker Host-machine LLM    | Tuấn Anh   | 24/04    | ✅ Xong     |
-| Project Membership (invite, roles)  | Tuấn Anh   | 25/04    | ✅ Xong     |
-| Profile Page + Avatar upload        | Tuấn Anh   | 26/04    | ✅ Xong     |
-| Tối ưu Dockerfile đa tầng (speed)   | Trọng Minh | 27/04    | ✅ Xong     |
+| Viết toàn bộ Tests (FE, BE, Agents) | Tuấn Anh   | 24/04    | ✅ Xong    |
+| Cấu hình Docker Host-machine LLM    | Tuấn Anh   | 24/04    | ✅ Xong    |
+| Project Membership (invite, roles)  | Tuấn Anh   | 25/04    | ✅ Xong    |
+| Profile Page + Avatar upload        | Tuấn Anh   | 26/04    | ✅ Xong    |
+| Tối ưu Dockerfile đa tầng (speed)   | Trọng Minh | 27/04    | ✅ Xong    |
 
 ---
 
@@ -90,20 +91,20 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 
 | Task                                  | Người làm  | Deadline | Trạng thái |
 | ------------------------------------- | ---------- | -------- | ---------- |
-| Credits/Quota system                  | Việt Trung | 30/04    | ✅ Xong     |
-| Admin panel (user management)         | Việt Trung | 01/05    | ✅ Xong     |
-| Pipeline Versioning (draft/committed) | Việt Trung | 30/04    | ✅ Xong     |
-| Resizable panels UI                   | Việt Trung | 29/04    | ✅ Xong     |
-| Cải thiện SQL migration script (001)  | Tuấn Anh   | 02/05    | ✅ Xong     |
-| Fix Agent 3 system prompt             | Tuấn Anh   | 29/04    | ✅ Xong     |
-| CLAUDE.md + AGENTS.md documentation   | Tuấn Anh   | 03/05    | ✅ Xong     |
+| Credits/Quota system                  | Việt Trung | 30/04    | ✅ Xong    |
+| Admin panel (user management)         | Việt Trung | 01/05    | ✅ Xong    |
+| Pipeline Versioning (draft/committed) | Việt Trung | 30/04    | ✅ Xong    |
+| Resizable panels UI                   | Việt Trung | 29/04    | ✅ Xong    |
+| Cải thiện SQL migration script (001)  | Tuấn Anh   | 02/05    | ✅ Xong    |
+| Fix Agent 3 system prompt             | Tuấn Anh   | 29/04    | ✅ Xong    |
+| CLAUDE.md + AGENTS.md documentation   | Tuấn Anh   | 03/05    | ✅ Xong    |
 
 ---
 
 ### Sprint 6 — 05/05 → 12/05/2026
 
-| Task                                | Người làm  | Deadline | Trạng thái |
-| ----------------------------------- | ---------- | -------- | ---------- |
+| Task                                | Người làm  | Deadline | Trạng thái  |
+| ----------------------------------- | ---------- | -------- | ----------- |
 | Landing Page v2 (SaaS redesign)     | Trọng Minh | 08/05    | ✅ Xong     |
 | Routing refactor (public/protected) | Trọng Minh | 08/05    | ✅ Xong     |
 | Unit tests Landing Page             | Trọng Minh | 08/05    | ✅ Xong     |
@@ -121,6 +122,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 **Bối cảnh:** Bài toán tự động sinh test case từ tài liệu rất phức tạp. Cần chia nhỏ thành các bước độc lập.
 
 **Các lựa chọn đã xem xét:**
+
 - **Single Agent:** 1 LLM xử lý toàn bộ từ PRD → YAML. Đơn giản nhưng hallucination cao, khó debug.
 - **2 Agents:** Flow Normalize + YAML Gen. Bỏ qua bước "thinking" QA logic.
 - **3 Agents (tuần tự):** Mỗi agent có nhiệm vụ rõ ràng — normalize → design → translate.
@@ -136,6 +138,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 **Bối cảnh:** Agent ban đầu output Markdown — parser không ổn định và bị lỗi cắt đuôi (truncation) với tài liệu lớn.
 
 **Các lựa chọn đã xem xét:**
+
 - **Markdown:** Dễ đọc với human, nhưng parsing bằng máy không ổn định.
 - **JSON structured:** Machine-readable, strict schema, dễ validate.
 - **YAML:** Phù hợp output cuối (Agent 3), nhưng không phù hợp làm contract trung gian.
@@ -161,6 +164,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 **Bối cảnh:** Cần Auth system và file storage nhanh chóng mà không build từ đầu.
 
 **Các lựa chọn đã xem xét:**
+
 - **Firebase:** Ecosystem tốt nhưng vendor lock-in cao.
 - **Supabase:** PostgreSQL-based, open-source, Row Level Security mạnh.
 - **Custom Auth (JWT):** Tự làm, kiểm soát hoàn toàn nhưng tốn thời gian.
@@ -176,6 +180,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 **Bối cảnh:** Agent có thể chạy 30s–2 phút. Cần hiển thị output real-time thay vì chờ loading spinner.
 
 **Các lựa chọn đã xem xét:**
+
 - **Polling:** Client hỏi server mỗi 1s. Đơn giản nhưng inefficient.
 - **WebSocket:** Bidirectional, overhead setup cao hơn.
 - **SSE (Server-Sent Events):** One-way stream từ server → client. Đơn giản, native browser support.
@@ -191,6 +196,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 **Bối cảnh:** Build image quá lâu làm giảm tốc độ phát triển. Đồng thời, cần chạy các LLM nội bộ (Ollama/LMStudio) từ máy host thay vì gọi API ngoài để tiết kiệm chi phí lúc dev.
 
 **Các lựa chọn đã xem xét:**
+
 - **Build bình thường + API ngoài:** Chậm và tốn tiền API.
 - **Multi-stage build + Host network:** Dùng Docker multi-stage để cache `node_modules` và cấu hình host-gateway để container gọi được LLM dưới máy local.
 

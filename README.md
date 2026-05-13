@@ -116,27 +116,75 @@ Output chính:
 
 Agent 3 chỉ translate scenario thành executable YAML, không thiết kế thêm test logic mới.
 
-## Local Development
+## Tech Stack
 
-Chạy bằng Docker Compose:
+| Layer              | Công nghệ                                                     |
+| ------------------ | ------------------------------------------------------------- |
+| Frontend           | React 18, TypeScript, Vite, Zustand, Tailwind CSS v4, i18next |
+| Backend            | Node.js, Express, Supabase JS SDK                             |
+| AI Agents          | Python, FastAPI, LangGraph, OpenAI-compatible API             |
+| Database & Storage | Supabase (PostgreSQL + Object Storage)                        |
+| Observability      | Langfuse (agent tracing)                                      |
+| Infrastructure     | Docker Compose, Nginx (reverse proxy), AWS EC2, acme.sh (SSL) |
+
+## Cài Đặt và Chạy Local
+
+**Yêu cầu:** Docker, Docker Compose
 
 ```bash
+# 1. Clone repo
+git clone https://github.com/a20-ai-thuc-chien/A20-App-155.git
+cd A20-App-155
+
+# 2. Tạo file .env cho từng service
+cp backend/.env.example backend/.env
+cp agents/.env.example agents/.env
+```
+
+**Thiết lập Supabase trước khi chạy:**
+
+1. Tạo project trên [supabase.com](https://supabase.com)
+2. Vào **Storage** → tạo 2 bucket:
+   - `documents` (lưu file upload của người dùng)
+   - `avatars` (lưu ảnh đại diện)
+3. Vào **SQL Editor** → chạy lần lượt 14 file migration trong `backend/migrations/` theo thứ tự từ `001_init.sql` đến `014_add_task_observability.sql`
+
+Điền các giá trị vào từng `.env`:
+
+**`backend/.env`** — cần có:
+
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
+- `AGENTS_BASE_URL=http://agents:8000` (nếu chạy qua Docker Compose)
+- `FRONTEND_URL=http://localhost:5173`
+
+**`agents/.env`** — cần có:
+
+- `OPENAI_API_KEY` và `OPENAI_API_BASE` (hoặc endpoint tương thích OpenAI)
+- `DEFAULT_MODEL` — tên model sử dụng
+
+```bash
+# 3. Build và khởi động toàn bộ hệ thống
 docker compose up --build
 ```
 
-Ports mặc định:
+Truy cập tại:
 
 - Frontend: `http://localhost:5173`
-- Backend: `http://localhost:3000`
-- Agents: `http://localhost:8000`
+- Backend API: `http://localhost:3000`
+- Agents API: `http://localhost:8000`
 
-Các lệnh kiểm tra thường dùng:
+## Deploy
 
-```bash
-cd backend
-npm test -- --runInBand
+**Live URL:** `https://a20-app-155.duckdns.org/`
 
-cd ../frontend
-npm run typecheck
-npm run build
+Hạ tầng production gồm ba service containerize chạy bằng Docker Compose trên AWS EC2 (Linux). Nginx đóng vai trò reverse proxy, xử lý HTTPS và forward traffic vào các container. SSL certificate được cấp miễn phí bằng acme.sh với DNS-01 challenge qua DuckDNS.
+
 ```
+Internet → Nginx (443/HTTPS) → Frontend  :5173
+                              → Backend   :3000
+                              → Agents    :8000
+```
+
+Database và Storage dùng Supabase managed — không tự host.
+
+Các service giao tiếp qua Docker internal network: backend gọi agents qua `http://agents:8000`.
