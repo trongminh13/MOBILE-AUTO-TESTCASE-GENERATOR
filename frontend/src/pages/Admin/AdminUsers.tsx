@@ -22,13 +22,11 @@ const PLANS = ['free', 'pro'];
 const USER_LIMIT = 20;
 const USAGE_LIMIT = 10;
 
-function UserDrawer({
+function ExpandedRow({
   userId,
-  onClose,
   onRefresh,
 }: {
   userId: string;
-  onClose: () => void;
   onRefresh: () => void;
 }) {
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
@@ -36,18 +34,13 @@ function UserDrawer({
   const [usageOffset, setUsageOffset] = useState(0);
 
   const load = useCallback(async () => {
-    const result = await getAdminUserDetail(userId, {
-      usageLimit: USAGE_LIMIT,
-      usageOffset,
-    });
-
+    const result = await getAdminUserDetail(userId, { usageLimit: USAGE_LIMIT, usageOffset });
     if (result.recentUsage.rows.length === 0 && result.recentUsage.count > 0 && usageOffset > 0) {
-      setUsageOffset((offset) => Math.max(0, offset - USAGE_LIMIT));
+      setUsageOffset((o) => Math.max(0, o - USAGE_LIMIT));
       return;
     }
-
     setDetail(result);
-  }, [usageOffset, userId]);
+  }, [userId, usageOffset]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -58,85 +51,84 @@ function UserDrawer({
 
   if (!detail) {
     return (
-      <div className="fixed inset-0 bg-black/30 flex justify-end z-50" onClick={onClose}>
-        <div className="bg-white w-full max-w-md h-full p-6" onClick={(e) => e.stopPropagation()}>
-          <p className="text-sm text-slate-400">Loading...</p>
-        </div>
-      </div>
+      <tr>
+        <td colSpan={5} className="px-6 py-4 bg-slate-50 border-b border-slate-100">
+          <p className="text-xs text-slate-400">Loading...</p>
+        </td>
+      </tr>
     );
   }
 
   const sub = detail.subscription;
   const isSuspended = sub.status === 'suspended';
+  const creditPct = sub.creditsTotal > 0 ? Math.round((sub.creditsUsed / sub.creditsTotal) * 100) : 0;
 
   return (
-    <div className="fixed inset-0 bg-black/30 flex justify-end z-50" onClick={onClose}>
-      <div
-        className="bg-white w-full max-w-md h-full flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between p-5 border-b border-slate-100">
-          <div>
-            <p className="font-semibold text-slate-800 text-sm">{detail.email || detail.userId}</p>
-            {detail.fullName && <p className="text-xs text-slate-400">{detail.fullName}</p>}
-          </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-xl">✕</button>
-        </div>
+    <tr>
+      <td colSpan={5} className="bg-slate-50 border-b border-slate-200 px-6 py-4">
+        <div className="flex gap-6 flex-wrap">
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* Subscription */}
-          <div className="bg-slate-50 rounded-xl p-4 space-y-2">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Subscription</p>
-            <div className="flex justify-between text-sm">
+          {/* Subscription info */}
+          <div className="min-w-[180px] space-y-2">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Subscription</p>
+            <div className="flex items-center justify-between gap-4 text-sm">
               <span className="text-slate-500">Plan</span>
-              <span className="font-medium capitalize">{sub.planId}</span>
+              <span className="font-medium capitalize text-slate-700">{sub.planId}</span>
             </div>
-            <div className="flex justify-between text-sm">
+            <div className="flex items-center justify-between gap-4 text-sm">
               <span className="text-slate-500">Status</span>
               <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[sub.status] || ''}`}>
                 {sub.status}
               </span>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-slate-500">Credits</span>
-              <span className="font-medium">{sub.creditsUsed} / {sub.creditsTotal}</span>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-500">Credits</span>
+                <span className="font-medium text-slate-700">{sub.creditsUsed} / {sub.creditsTotal}</span>
+              </div>
+              <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${creditPct >= 90 ? 'bg-red-500' : creditPct >= 70 ? 'bg-amber-400' : 'bg-blue-500'}`}
+                  style={{ width: `${Math.min(creditPct, 100)}%` }}
+                />
+              </div>
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Actions</p>
+          {/* Divider */}
+          <div className="w-px bg-slate-200 self-stretch hidden sm:block" />
 
-            <div className="flex gap-2">
+          {/* Actions */}
+          <div className="min-w-[200px] space-y-2">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Actions</p>
+            <div className="flex gap-1.5">
               {PLANS.map((p) => (
                 <button
                   key={p}
                   disabled={busy || sub.planId === p}
                   onClick={() => act(() => changeUserPlan(detail.userId, p))}
-                  className={`flex-1 py-1.5 rounded-lg text-xs font-medium border transition-colors
+                  className={`px-3 py-1 rounded-md text-xs font-medium border transition-colors
                     ${sub.planId === p
                       ? 'bg-blue-600 text-white border-blue-600'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      : 'border-slate-200 text-slate-600 hover:bg-white'
                     } disabled:opacity-50`}
                 >
                   {p.charAt(0).toUpperCase() + p.slice(1)}
                 </button>
               ))}
             </div>
-
             <button
               disabled={busy}
               onClick={() => act(() => resetUserCredits(detail.userId))}
-              className="w-full py-1.5 rounded-lg text-xs font-medium border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              className="block w-full text-left px-3 py-1 rounded-md text-xs font-medium border border-slate-200 text-slate-600 hover:bg-white disabled:opacity-50 transition-colors"
             >
-              Reset credits to 0
+              Reset credits
             </button>
-
             {isSuspended ? (
               <button
                 disabled={busy}
                 onClick={() => act(() => unsuspendUser(detail.userId))}
-                className="w-full py-1.5 rounded-lg text-xs font-medium bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
+                className="block w-full text-left px-3 py-1 rounded-md text-xs font-medium bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 transition-colors"
               >
                 Unsuspend
               </button>
@@ -144,44 +136,48 @@ function UserDrawer({
               <button
                 disabled={busy}
                 onClick={() => act(() => suspendUser(detail.userId))}
-                className="w-full py-1.5 rounded-lg text-xs font-medium bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                className="block w-full text-left px-3 py-1 rounded-md text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 disabled:opacity-50 transition-colors"
               >
                 Suspend
               </button>
             )}
           </div>
 
+          {/* Divider */}
+          <div className="w-px bg-slate-200 self-stretch hidden sm:block" />
+
           {/* Recent usage */}
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Recent Usage</p>
+          <div className="flex-1 min-w-[240px] space-y-2">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Recent Usage</p>
             {detail.recentUsage.rows.length === 0 ? (
               <p className="text-xs text-slate-400">No usage yet.</p>
             ) : (
               <div className="space-y-1">
                 {detail.recentUsage.rows.map((u) => (
-                  <div key={u.id} className="flex justify-between text-xs text-slate-600 py-1 border-b border-slate-50">
-                    <span>{u.agentType}</span>
+                  <div key={u.id} className="grid grid-cols-4 text-xs text-slate-600 py-1 border-b border-slate-100 last:border-0">
+                    <span className="text-slate-500">{u.agentType}</span>
                     <span className={u.status === 'completed' ? 'text-green-600' : 'text-red-500'}>{u.status}</span>
                     <span>{u.creditsCharged} cr</span>
-                    <span className="text-slate-400">{new Date(u.executedAt).toLocaleDateString()}</span>
+                    <span className="text-slate-400 text-right">{new Date(u.executedAt).toLocaleDateString()}</span>
                   </div>
                 ))}
               </div>
             )}
             {detail.recentUsage.count > detail.recentUsage.limit && (
               <PaginationBar
-                className="mt-3"
+                className="mt-2"
                 count={detail.recentUsage.count}
                 limit={detail.recentUsage.limit}
                 offset={detail.recentUsage.offset}
-                onPrev={() => setUsageOffset((offset) => Math.max(0, offset - USAGE_LIMIT))}
-                onNext={() => setUsageOffset((offset) => offset + USAGE_LIMIT)}
+                onPrev={() => setUsageOffset((o) => Math.max(0, o - USAGE_LIMIT))}
+                onNext={() => setUsageOffset((o) => o + USAGE_LIMIT)}
               />
             )}
           </div>
+
         </div>
-      </div>
-    </div>
+      </td>
+    </tr>
   );
 }
 
@@ -193,7 +189,7 @@ export function AdminUsers() {
   const [statusFilter, setStatusFilter] = useState('');
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
   const limit = USER_LIMIT;
 
   const load = useCallback(async () => {
@@ -211,14 +207,20 @@ export function AdminUsers() {
     } finally {
       setLoading(false);
     }
-  }, [offset, planFilter, statusFilter, search]);
+  }, [offset, planFilter, statusFilter, search, limit]);
 
   useEffect(() => { load(); }, [load]);
+
+  const toggleExpand = (userId: string) => {
+    setExpandedUserId((prev) => (prev === userId ? null : userId));
+  };
 
   return (
     <div className="p-6 space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-slate-800">Users <span className="text-slate-400 font-normal text-sm">({count})</span></h2>
+        <h2 className="text-lg font-bold text-slate-800">
+          Users <span className="text-slate-400 font-normal text-sm">({count})</span>
+        </h2>
       </div>
 
       {/* Filters */}
@@ -256,6 +258,7 @@ export function AdminUsers() {
         <table className="w-full text-sm">
           <thead className="bg-slate-50 border-b border-slate-100">
             <tr>
+              <th className="text-left text-xs font-semibold text-slate-500 px-4 py-3 w-6"></th>
               <th className="text-left text-xs font-semibold text-slate-500 px-4 py-3">User</th>
               <th className="text-left text-xs font-semibold text-slate-500 px-4 py-3">Plan</th>
               <th className="text-left text-xs font-semibold text-slate-500 px-4 py-3">Status</th>
@@ -265,34 +268,43 @@ export function AdminUsers() {
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={5} className="text-center text-slate-400 text-xs py-8">Loading...</td></tr>
+              <tr><td colSpan={6} className="text-center text-slate-400 text-xs py-8">Loading...</td></tr>
             )}
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={5} className="text-center text-slate-400 text-xs py-8">No users found.</td></tr>
+              <tr><td colSpan={6} className="text-center text-slate-400 text-xs py-8">No users found.</td></tr>
             )}
             {rows.map((r) => (
-              <tr
-                key={r.userId}
-                onClick={() => setSelectedUserId(r.userId)}
-                className="border-b border-slate-50 hover:bg-slate-50 cursor-pointer transition-colors"
-              >
-                <td className="px-4 py-3">
-                  <p className="font-medium text-slate-800">{r.email || '—'}</p>
-                  {r.fullName && <p className="text-xs text-slate-400">{r.fullName}</p>}
-                </td>
-                <td className="px-4 py-3 capitalize text-slate-600">{r.planId}</td>
-                <td className="px-4 py-3">
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[r.status] || ''}`}>
-                    {r.status}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-slate-600">
-                  {r.creditsUsed}/{r.creditsTotal}
-                </td>
-                <td className="px-4 py-3 text-slate-400 text-xs">
-                  {new Date(r.createdAt).toLocaleDateString()}
-                </td>
-              </tr>
+              <React.Fragment key={r.userId}>
+                <tr
+                  onClick={() => toggleExpand(r.userId)}
+                  className={`border-b border-slate-50 hover:bg-slate-50 cursor-pointer transition-colors ${
+                    expandedUserId === r.userId ? 'bg-slate-50 border-slate-200' : ''
+                  }`}
+                >
+                  <td className="px-4 py-3 text-slate-400 text-xs">
+                    <span className={`inline-block transition-transform duration-150 ${expandedUserId === r.userId ? 'rotate-90' : ''}`}>
+                      ▶
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-slate-800">{r.email || '—'}</p>
+                    {r.fullName && <p className="text-xs text-slate-400">{r.fullName}</p>}
+                  </td>
+                  <td className="px-4 py-3 capitalize text-slate-600">{r.planId}</td>
+                  <td className="px-4 py-3">
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[r.status] || ''}`}>
+                      {r.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">{r.creditsUsed}/{r.creditsTotal}</td>
+                  <td className="px-4 py-3 text-slate-400 text-xs">
+                    {new Date(r.createdAt).toLocaleDateString()}
+                  </td>
+                </tr>
+                {expandedUserId === r.userId && (
+                  <ExpandedRow userId={r.userId} onRefresh={load} />
+                )}
+              </React.Fragment>
             ))}
           </tbody>
         </table>
@@ -305,14 +317,6 @@ export function AdminUsers() {
         onPrev={() => setOffset((o) => Math.max(0, o - limit))}
         onNext={() => setOffset((o) => o + limit)}
       />
-
-      {selectedUserId && (
-        <UserDrawer
-          userId={selectedUserId}
-          onClose={() => setSelectedUserId(null)}
-          onRefresh={load}
-        />
-      )}
     </div>
   );
 }

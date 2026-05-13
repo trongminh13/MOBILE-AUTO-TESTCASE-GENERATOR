@@ -8,6 +8,17 @@ adminHttp.interceptors.request.use((config) => {
   return config;
 });
 
+adminHttp.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401) {
+      localStorage.removeItem('admin_token');
+      window.location.href = '/admin';
+    }
+    return Promise.reject(err);
+  },
+);
+
 // ─── Auth ─────────────────────────────────────────────────────────────────
 
 export async function adminLogin(email: string, password: string) {
