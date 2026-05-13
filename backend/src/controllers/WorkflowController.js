@@ -1,5 +1,10 @@
 const WorkflowService = require('../services/WorkflowService');
 
+function observabilityPayload(task) {
+  const observability = task?.observability || {};
+  return Object.keys(observability).length > 0 ? { observability } : {};
+}
+
 class WorkflowController {
   /**
    * Start flow extraction (Agent 1)
@@ -70,8 +75,8 @@ class WorkflowController {
       const flushPartialTestcases = async () => {
         try {
           const result = await WorkflowService.getTaskPartialTestcases(task_id, sentTestcaseCount, req.user);
-          if (result.testcases.length > 0) {
-            sendEvent('partial', { testcases: result.testcases });
+          if (result.testcases.length > 0 || result.artifacts?.length > 0) {
+            sendEvent('partial', { artifacts: result.artifacts || [], testcases: result.testcases });
             sentTestcaseCount = result.nextOffset;
           }
         } catch (_) { /* ignore, will retry next cycle */ }
@@ -262,11 +267,13 @@ class WorkflowController {
           error: task.error,
           created_at: task.createdAt,
           updated_at: task.updatedAt,
+          artifacts: task.artifacts || [],
           testcases: task.testcases || [],
           version_status: task.versionStatus,
           input_content_hash: task.inputContentHash,
           output_content_hash: task.outputContentHash,
           source_run_id: task.sourceRunId,
+          ...observabilityPayload(task),
         },
       });
     } catch (error) {
@@ -338,6 +345,7 @@ class WorkflowController {
           error: task.error,
           created_at: task.createdAt,
           updated_at: task.updatedAt,
+          ...observabilityPayload(task),
         })),
       });
     } catch (error) {
@@ -369,20 +377,25 @@ class WorkflowController {
         });
       }
 
+      const enrichedTask = await WorkflowService.getTaskStatus(task.id, req.user);
+
       return res.json({
         status: 'success',
         data: {
-          task_id: task.id,
-          type: task.type,
-          status: task.status,
-          result: task.result,
-          error: task.error,
-          created_at: task.createdAt,
-          updated_at: task.updatedAt,
-          version_status: task.versionStatus,
-          input_content_hash: task.inputContentHash,
-          output_content_hash: task.outputContentHash,
-          source_run_id: task.sourceRunId,
+          task_id: enrichedTask.id,
+          type: enrichedTask.type,
+          status: enrichedTask.status,
+          result: enrichedTask.result,
+          error: enrichedTask.error,
+          created_at: enrichedTask.createdAt,
+          updated_at: enrichedTask.updatedAt,
+          artifacts: enrichedTask.artifacts || [],
+          testcases: enrichedTask.testcases || [],
+          version_status: enrichedTask.versionStatus,
+          input_content_hash: enrichedTask.inputContentHash,
+          output_content_hash: enrichedTask.outputContentHash,
+          source_run_id: enrichedTask.sourceRunId,
+          ...observabilityPayload(enrichedTask),
         },
       });
     } catch (error) {

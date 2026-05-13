@@ -5,6 +5,8 @@ jest.mock('../../src/services/WorkflowService', () => ({
   getTaskStatus: jest.fn(),
 }));
 
+jest.mock('../../src/middleware/quotaMiddleware', () => (_req, _res, next) => next());
+
 const express = require('express');
 const request = require('supertest');
 const WorkflowService = require('../../src/services/WorkflowService');
@@ -80,6 +82,7 @@ describe('workflow routes', () => {
       error: null,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:05:00.000Z',
+      artifacts: [{ id: 'artifact-1' }],
       testcases: [{ id: 'tc-db-1' }],
     });
 
@@ -96,6 +99,7 @@ describe('workflow routes', () => {
         error: null,
         created_at: '2026-01-01T00:00:00.000Z',
         updated_at: '2026-01-01T00:05:00.000Z',
+        artifacts: [{ id: 'artifact-1' }],
         testcases: [{ id: 'tc-db-1' }],
       },
     });

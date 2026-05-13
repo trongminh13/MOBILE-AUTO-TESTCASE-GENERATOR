@@ -24,7 +24,11 @@ def _get_llm(model: str | None = None) -> ChatOpenAI:
     )
 
 
-async def run_agent_2(input_data: Agent2Input, model: str | None = None) -> Agent2Output:
+async def run_agent_2(
+    input_data: Agent2Input,
+    model: str | None = None,
+    trace_context: Any | None = None,
+) -> Agent2Output:
     """
     Run Agent 2: Processes flows one by one to generate QA scenarios.
     This prevents token overflow by using a segmentation strategy.
@@ -46,7 +50,8 @@ async def run_agent_2(input_data: Agent2Input, model: str | None = None) -> Agen
             ]
             
             try:
-                response = await llm.ainvoke(messages)
+                config = trace_context.langchain_config(f"agent2.flow.{flow.name}") if trace_context else None
+                response = await llm.ainvoke(messages, config=config)
                 chunk_data = parser.parse(response.content)
                 if "scenarios" in chunk_data:
                     feature_name_from_source = flow.source.split('>')[0].strip() if flow.source else input_data.feature_name
@@ -64,7 +69,8 @@ async def run_agent_2(input_data: Agent2Input, model: str | None = None) -> Agen
             SystemMessage(content=AGENT_2_SCENARIOS),
             HumanMessage(content=f"Feature: {input_data.feature_name}\nFlows text: {input_data.normalized_flows_text}")
         ]
-        response = await llm.ainvoke(messages)
+        config = trace_context.langchain_config("agent2.flow.raw") if trace_context else None
+        response = await llm.ainvoke(messages, config=config)
         chunk_data = parser.parse(response.content)
         if "scenarios" in chunk_data:
             all_scenarios.extend([TestScenario(**s) for s in chunk_data["scenarios"]])
@@ -93,6 +99,7 @@ async def run_agent_2(input_data: Agent2Input, model: str | None = None) -> Agen
 async def stream_agent_2(
     input_data: Agent2Input,
     model: str | None = None,
+    trace_context: Any | None = None,
 ) -> AsyncGenerator[dict[str, Any], None]:
     """
     Stream Agent 2 output feature-by-feature.
@@ -110,7 +117,8 @@ async def stream_agent_2(
             SystemMessage(content=AGENT_2_SCENARIOS),
             HumanMessage(content=f"Feature: {input_data.feature_name}\nFlows: {input_data.normalized_flows_text}")
         ]
-        async for chunk in llm.astream(messages):
+        config = trace_context.langchain_config("agent2.flow.raw") if trace_context else None
+        async for chunk in llm.astream(messages, config=config):
              yield {"event": "progress", "data": {"token": chunk.content}}
         return
 
@@ -132,7 +140,8 @@ async def stream_agent_2(
             HumanMessage(content=human_content)
         ]
         
-        response = await llm.ainvoke(messages)
+        config = trace_context.langchain_config(f"agent2.flow.{flow.name}") if trace_context else None
+        response = await llm.ainvoke(messages, config=config)
         if getattr(response, "usage_metadata", None):
             total_input_tokens += response.usage_metadata.get("input_tokens", 0)
             total_output_tokens += response.usage_metadata.get("output_tokens", 0)

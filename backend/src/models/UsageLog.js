@@ -34,6 +34,22 @@ class UsageLogModel {
     return (data || []).map(this._map);
   }
 
+  static async listByUserPaginated(userId, { limit = 50, offset = 0 } = {}) {
+    const { data, error, count } = await supabase
+      .from('usage_logs')
+      .select('*', { count: 'exact' })
+      .eq('user_id', userId)
+      .order('executed_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+    if (error) throw error;
+    return {
+      rows: (data || []).map(this._map),
+      count: count || 0,
+      limit,
+      offset,
+    };
+  }
+
   /** Aggregate token & credit totals for a user within a date window. */
   static async sumByUser(userId, since) {
     const { data, error } = await supabase

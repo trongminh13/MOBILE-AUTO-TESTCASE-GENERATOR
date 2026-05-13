@@ -28,7 +28,12 @@ class AdminController {
 
   async getStats(req, res, next) {
     try {
-      const snapshots = await AdminService.getStats();
+      const snapshots = await AdminService.getStats(req.query.window, {
+        failuresLimit: req.query.failuresLimit,
+        failuresOffset: req.query.failuresOffset,
+        tracesLimit: req.query.tracesLimit,
+        tracesOffset: req.query.tracesOffset,
+      });
       res.json(snapshots);
     } catch (err) { next(err); }
   }
@@ -49,7 +54,10 @@ class AdminController {
 
   async getUserDetail(req, res, next) {
     try {
-      const detail = await AdminService.getUserDetail(req.params.userId);
+      const detail = await AdminService.getUserDetail(req.params.userId, {
+        usageLimit: req.query.usageLimit,
+        usageOffset: req.query.usageOffset,
+      });
       res.json(detail);
     } catch (err) { next(err); }
   }
@@ -93,6 +101,14 @@ class AdminController {
         offset: parseInt(offset, 10),
       });
       res.json(result);
+    } catch (err) { next(err); }
+  }
+
+  async getFunnel(req, res, next) {
+    try {
+      const windowDays = parseInt(req.query.window_days, 10) || 30;
+      const data = await AdminService.getFunnelData({ windowDays });
+      res.json({ status: 'success', data });
     } catch (err) { next(err); }
   }
 

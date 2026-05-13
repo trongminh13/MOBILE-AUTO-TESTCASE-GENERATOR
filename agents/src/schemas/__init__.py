@@ -103,7 +103,7 @@ class Agent3Input(BaseModel):
     # Raw text input (Secondary)
     test_scenarios_text: str = Field(default="", description="Agent 2 output as raw Markdown")
     ui_description: str = Field(default="", description="Mô tả UI chi tiết (elements, selectors)")
-    framework: str = Field(default="appium", description="Framework: appium / playright / detox")
+    framework: str = Field(default="Mobile Auto Platform", description="Framework: Mobile Auto Platform / appium / playright / detox")
     feedback_prompt: str = Field(default="", description="User feedback from HITL review")
 
 
@@ -114,6 +114,9 @@ class Agent3Input(BaseModel):
 class RunAgentRequest(BaseModel):
     """Request body cho POST /v1/agent/run."""
     session_id: str = Field(..., description="Session / task ID")
+    user_id: str | None = Field(default=None, description="User ID for trace correlation")
+    project_id: str | None = Field(default=None, description="Project ID for trace correlation")
+    source_run_id: str | None = Field(default=None, description="Upstream task ID for trace correlation")
     node_target: str = Field(
         ...,
         description="Target node: 'agent_1_extraction' | 'agent_2_scenarios' | 'agent_3_automation'"

@@ -16,6 +16,7 @@ class TaskModel {
         output_content_hash: data.outputContentHash || null,
         source_run_id: data.sourceRunId || null,
         version_status: data.versionStatus || 'draft',
+        observability: data.observability || {},
       }])
       .select()
       .single();
@@ -45,7 +46,10 @@ class TaskModel {
   static async update(id, data) {
     const { data: record, error } = await supabase
       .from('tasks')
-      .update(data)
+      .update({
+        ...data,
+        updated_at: data.updated_at || new Date().toISOString(),
+      })
       .eq('id', id)
       .select()
       .single();
@@ -137,6 +141,7 @@ class TaskModel {
       outputContentHash: row.output_content_hash || null,
       sourceRunId: row.source_run_id || null,
       versionStatus: row.version_status || 'committed',
+      observability: row.observability || {},
     };
   }
 }

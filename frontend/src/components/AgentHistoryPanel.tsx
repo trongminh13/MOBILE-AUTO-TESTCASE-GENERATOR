@@ -8,6 +8,8 @@ export interface HistoryEntry {
   sourceTaskId?: string;
   failed?: boolean;
   feedbackPrompt?: string;
+  traceUrl?: string | null;
+  latencyMs?: number | null;
 }
 
 interface AgentHistoryPanelProps {
@@ -94,13 +96,34 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
               )}
             </div>
             <div className="pl-3.5 mt-0.5">
-              {entry.failed ? (
-                <span className="text-[10px] text-error font-medium">Failed</span>
-              ) : (
-                <span className={`text-[10px] font-bold ${isActive ? 'text-primary/80' : 'text-on-surface-variant'}`}>
-                  {entry.outputCount} {entry.outputUnit}
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {entry.failed ? (
+                  <span className="text-[10px] text-error font-medium">Failed</span>
+                ) : (
+                  <span className={`text-[10px] font-bold ${isActive ? 'text-primary/80' : 'text-on-surface-variant'}`}>
+                    {entry.outputCount} {entry.outputUnit}
+                  </span>
+                )}
+                {typeof entry.latencyMs === 'number' && (
+                  <span className="text-[10px] text-on-surface-variant/60">
+                    {(entry.latencyMs / 1000).toFixed(1)}s
+                  </span>
+                )}
+                {entry.traceUrl && (
+                  <a
+                    href={entry.traceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Mở Langfuse trace"
+                    aria-label="Mở Langfuse trace"
+                    className="inline-flex h-5 w-5 items-center justify-center rounded text-on-surface-variant hover:bg-primary/10 hover:text-primary"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                  </a>
+                )}
+              </div>
               {entry.feedbackPrompt && (
                 <p className="text-[10px] italic text-on-surface-variant/60 truncate mt-0.5" title={entry.feedbackPrompt}>
                   💬 {entry.feedbackPrompt}

@@ -12,9 +12,9 @@ function AdminShell() {
   if (!token) return <Navigate to="/admin/login" replace />;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen bg-slate-50">
       {/* Sidebar */}
-      <aside className="w-52 bg-white border-r border-slate-100 flex flex-col">
+      <aside className="fixed inset-y-0 left-0 z-40 w-52 bg-white border-r border-slate-100 flex flex-col">
         <div className="p-5 border-b border-slate-100">
           <p className="text-xs font-bold text-blue-600 uppercase tracking-widest">A20 Admin</p>
           <p className="text-xs text-slate-400 mt-0.5 truncate">{admin?.email}</p>
@@ -52,7 +52,7 @@ function AdminShell() {
       </aside>
 
       {/* Main */}
-      <main className="flex-1 overflow-y-auto">
+      <main className="ml-52 min-w-0">
         <Routes>
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="users" element={<AdminUsers />} />

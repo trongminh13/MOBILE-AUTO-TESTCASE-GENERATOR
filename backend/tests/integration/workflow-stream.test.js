@@ -50,8 +50,8 @@ describe('WorkflowController.streamStatus', () => {
         result: { scenarios: [{ id: 'TC_1' }] },
       });
     WorkflowService.getTaskPartialTestcases
-      .mockResolvedValueOnce({ testcases: [{ id: 'tc-1' }], nextOffset: 1 })
-      .mockResolvedValueOnce({ testcases: [{ id: 'tc-2' }], nextOffset: 2 });
+      .mockResolvedValueOnce({ artifacts: [{ id: 'artifact-1' }], testcases: [{ id: 'tc-1' }], nextOffset: 1 })
+      .mockResolvedValueOnce({ artifacts: [{ id: 'artifact-2' }], testcases: [{ id: 'tc-2' }], nextOffset: 2 });
 
     const req = createReq();
     const res = createRes();
@@ -62,6 +62,8 @@ describe('WorkflowController.streamStatus', () => {
     const output = res.writes.join('');
     expect(output).toContain('event: progress');
     expect(output).toContain('event: partial');
+    expect(output).toContain('"artifacts":[{"id":"artifact-1"}]');
+    expect(output).toContain('"artifacts":[{"id":"artifact-2"}]');
     expect(output).toContain('"testcases":[{"id":"tc-1"}]');
     expect(output).toContain('"testcases":[{"id":"tc-2"}]');
     expect(output).toContain('event: completed');

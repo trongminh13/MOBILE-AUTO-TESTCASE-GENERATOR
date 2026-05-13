@@ -116,6 +116,18 @@ export type TaskType = 'extract-flows' | 'generate-testcases' | 'generate-automa
 
 export type TaskStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
+export interface ObservabilityInfo {
+  provider?: string | null;
+  session_id?: string | null;
+  trace_url?: string | null;
+  model?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  failed_at?: string | null;
+  latency_ms?: number | null;
+  error?: string | null;
+}
+
 export interface TaskItem {
   task_id: string;
   type: TaskType;
@@ -129,11 +141,30 @@ export interface TaskItem {
     fileName: string;
     fileType: string;
   };
+  artifacts?: AgentArtifactItem[];
   testcases?: TestcaseItem[];
   version_status?: 'draft' | 'committed';
   input_content_hash?: string | null;
   output_content_hash?: string | null;
   source_run_id?: string | null;
+  observability?: ObservabilityInfo | null;
+}
+
+export interface AgentArtifactItem {
+  id: string;
+  taskId: string;
+  projectId: string;
+  agentType: 'agent1' | 'agent2' | 'agent3';
+  artifactType: 'flow' | 'raw_markdown' | 'scenario' | 'yaml';
+  artifactKey: string;
+  title: string | null;
+  contentJson: Record<string, unknown> | null;
+  contentText: string | null;
+  ordinal: number;
+  sourceArtifactId: string | null;
+  contentHash: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface WorkflowTaskSummary {
@@ -144,6 +175,7 @@ export interface WorkflowTaskSummary {
   error: string | null;
   created_at: string;
   updated_at: string;
+  observability?: ObservabilityInfo | null;
 }
 
 export interface TestcaseItem {
@@ -286,6 +318,7 @@ export interface SSECompletedEvent {
 export interface SSEPartialEvent {
   event: 'partial';
   data: {
+    artifacts?: AgentArtifactItem[];
     testcases: TestcaseItem[];
   };
 }

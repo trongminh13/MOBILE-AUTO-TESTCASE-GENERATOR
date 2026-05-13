@@ -8,6 +8,17 @@ adminHttp.interceptors.request.use((config) => {
   return config;
 });
 
+adminHttp.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401) {
+      localStorage.removeItem('admin_token');
+      window.location.href = '/admin';
+    }
+    return Promise.reject(err);
+  },
+);
+
 // ─── Auth ─────────────────────────────────────────────────────────────────
 
 export async function adminLogin(email: string, password: string) {
@@ -17,9 +28,9 @@ export async function adminLogin(email: string, password: string) {
 
 // ─── Stats ────────────────────────────────────────────────────────────────
 
-export async function getAdminStats() {
-  const { data } = await adminHttp.get('/stats');
-  return data as Record<string, DashboardSnapshot>;
+export async function getAdminStats(window: AdminStatsWindow = '7d', params?: AdminStatsPaginationParams) {
+  const { data } = await adminHttp.get('/stats', { params: { window, ...params } });
+  return data as AdminStatsResponse;
 }
 
 // ─── Users ────────────────────────────────────────────────────────────────
@@ -35,8 +46,8 @@ export async function listAdminUsers(params: {
   return data as { rows: AdminUserRow[]; count: number };
 }
 
-export async function getAdminUserDetail(userId: string) {
-  const { data } = await adminHttp.get(`/users/${userId}`);
+export async function getAdminUserDetail(userId: string, params?: { usageLimit?: number; usageOffset?: number }) {
+  const { data } = await adminHttp.get(`/users/${userId}`, { params });
   return data as AdminUserDetail;
 }
 
@@ -68,6 +79,12 @@ export async function getAuditLog(params?: { limit?: number; offset?: number }) 
   return data as { rows: AuditLogRow[]; count: number };
 }
 
+export async function getAdminFunnel(windowDays: number = 30) {
+  const { data } = await adminHttp.get('/analytics/funnel', { params: { window_days: windowDays } });
+  return (data as { status: string; data: FunnelData }).data;
+}
+
+
 // ─── Types ────────────────────────────────────────────────────────────────
 
 export interface AdminProfile {
@@ -96,6 +113,93 @@ export interface DashboardSnapshot {
   data: SnapshotData;
 }
 
+export type AdminStatsWindow = '1d' | '7d' | '30d';
+
+export interface AdminStatsPaginationParams {
+  failuresLimit?: number;
+  failuresOffset?: number;
+  tracesLimit?: number;
+  tracesOffset?: number;
+}
+
+export interface AgentRunStats {
+  agentType: string;
+  label: string;
+  total: number;
+  success: number;
+  failed: number;
+  failureRate: number;
+  successRate: number;
+}
+
+export interface AgentLatencyStats {
+  agentType: string;
+  label: string;
+  avg: number | null;
+  p95: number | null;
+  max: number | null;
+  sampleCount: number;
+}
+
+export interface LiveAdminStats {
+  window: AdminStatsWindow;
+  updatedAt: string;
+  runsByAgent: Record<string, AgentRunStats>;
+  latencyByAgent: Record<string, AgentLatencyStats>;
+  tokens: {
+    input: number;
+    output: number;
+    total: number;
+  };
+  credits: number;
+  activeProjects: number;
+  activeUsers: number;
+}
+
+export interface RecentFailureRow {
+  taskId: string;
+  projectId: string | null;
+  type: string;
+  label: string;
+  status: string;
+  error: string | null;
+  failedAt: string;
+  latencyMs: number | null;
+  model: string | null;
+  traceUrl: string | null;
+  sourceRunId: string | null;
+}
+
+export interface RecentTraceRow {
+  taskId: string;
+  projectId: string | null;
+  type: string;
+  label: string;
+  status: string;
+  completedAt: string | null;
+  failedAt: string | null;
+  latencyMs: number | null;
+  model: string | null;
+  traceUrl: string | null;
+}
+
+export interface PaginatedResponse<T> {
+  rows: T[];
+  count: number;
+  limit: number;
+  offset: number;
+}
+
+export type AdminStatsResponse = Record<string, DashboardSnapshot | unknown> & {
+  '1d'?: DashboardSnapshot;
+  '7d'?: DashboardSnapshot;
+  '30d'?: DashboardSnapshot;
+  live: LiveAdminStats;
+  recentFailures: PaginatedResponse<RecentFailureRow>;
+  recentTraces: PaginatedResponse<RecentTraceRow>;
+  selectedWindow: AdminStatsWindow;
+};
+
 export interface AdminUserRow {
   userId: string;
   email: string | null;
@@ -123,7 +227,7 @@ export interface AdminUserDetail {
     periodStart: string;
     periodEnd: string | null;
   };
-  recentUsage: UsageLogRow[];
+  recentUsage: PaginatedResponse<UsageLogRow>;
 }
 
 export interface UsageLogRow {
@@ -139,6 +243,20 @@ export interface UsageLogRow {
   creditsCharged: number;
   executedAt: string;
 }
+
+export interface FunnelStep {
+  agent: string;
+  label: string;
+  count: number;
+  rate: number;
+}
+
+export interface FunnelData {
+  window_days: number;
+  steps: FunnelStep[];
+  overall_rate: number;
+}
+
 
 export interface AuditLogRow {
   id: string;

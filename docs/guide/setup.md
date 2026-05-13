@@ -40,11 +40,11 @@ Mobile Auto Testcase Generator — hướng dẫn cài đặt và chạy toàn b
 
 Vào **Settings → API** trong project dashboard:
 
-| Biến env               | Lấy ở đâu                                          |
-| ---------------------- | -------------------------------------------------- |
-| `SUPABASE_URL`         | **Project URL** (dạng `https://xxxxx.supabase.co`) |
-| `SUPABASE_PUBLISHABLE_KEY` | **Publishable key** (`sb_publishable_...`) |
-| `SUPABASE_SECRET_KEY` | **Secret key** (`sb_secret_...`)  |
+| Biến env                   | Lấy ở đâu                                          |
+| -------------------------- | -------------------------------------------------- |
+| `SUPABASE_URL`             | **Project URL** (dạng `https://xxxxx.supabase.co`) |
+| `SUPABASE_PUBLISHABLE_KEY` | **Publishable key** (`sb_publishable_...`)         |
+| `SUPABASE_SECRET_KEY`      | **Secret key** (`sb_secret_...`)                   |
 
 > ⚠️ Backend dùng **Secret key** cho DB/storage server-side — key có quyền bypass RLS. **Không bao giờ expose ra frontend.**
 
@@ -143,6 +143,15 @@ AGENTS_BASE_URL=http://localhost:8000
 # Upload limits (bytes)
 MAX_FILE_SIZE=10485760
 ```
+
+Tạo tài khoản Admin
+
+```bash
+cd backend
+npm run admin:create -- admin@example.com YOUR_PASSWORD "Super Admin"
+```
+
+---
 
 ### 2.3. Chạy server
 

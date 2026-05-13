@@ -124,7 +124,7 @@ def _parse_flows_from_markdown(markdown: str) -> list[UXFlow]:
 
 
 async def run_agent_1(
-    input_data: Agent1Input, model: str | None = None
+    input_data: Agent1Input, model: str | None = None, trace_context: Any | None = None
 ) -> Agent1Output:
     """
     Run Agent 1: Extract UX flows from document text.
@@ -136,7 +136,7 @@ async def run_agent_1(
     all_flows = []
     all_markdown_parts = []
 
-    for feature_name, feature_content in features:
+    for feature_idx, (feature_name, feature_content) in enumerate(features):
         # Build prompt for this feature
         prompt_text = _build_prompt_for_feature(
             feature_name, feature_content, input_data.prompt_profile
@@ -148,7 +148,12 @@ async def run_agent_1(
             HumanMessage(content=f"Extract all flows from: {feature_name}"),
         ]
 
-        response = await llm.ainvoke(messages)
+        config = (
+            trace_context.langchain_config(f"agent1.feature.{feature_idx + 1}")
+            if trace_context
+            else None
+        )
+        response = await llm.ainvoke(messages, config=config)
         feature_markdown = response.content
 
         # Parse flows from this feature
@@ -167,6 +172,7 @@ async def run_agent_1(
 async def stream_agent_1(
     input_data: Agent1Input,
     model: str | None = None,
+    trace_context: Any | None = None,
 ) -> Any:
     """
     Stream Agent 1 output token by token.
@@ -195,24 +201,39 @@ async def stream_agent_1(
 
         feature_markdown = ""
         feature_tag = f"{feature_idx + 1}/{len(features)}: {feature_name}"
-        async for event in llm.astream_events(messages, version="v2"):
-            kind = event["event"]
-            if kind == "on_chat_model_stream":
-                chunk = event["data"]["chunk"]
+        config = (
+            trace_context.langchain_config(f"agent1.feature.{feature_idx + 1}")
+            if trace_context
+            else None
+        )
+        if hasattr(llm, "astream_events"):
+            async for event in llm.astream_events(messages, version="v2", config=config):
+                kind = event["event"]
+                if kind == "on_chat_model_stream":
+                    chunk = event["data"]["chunk"]
+                    if chunk.content:
+                        feature_markdown += chunk.content
+                        yield {
+                            "event": "progress",
+                            "data": {"step": "agent_1", "token": chunk.content, "feature": feature_tag},
+                        }
+                elif kind == "on_chat_model_end":
+                    output = event["data"].get("output")
+                    usage = getattr(output, "usage_metadata", None)
+                    if usage:
+                        import logging as _log
+                        _log.getLogger(__name__).info(f"[Agent1 usage_metadata full] {usage}")
+                        total_input_tokens += usage.get("input_tokens", 0)
+                        total_output_tokens += usage.get("output_tokens", 0)
+        else:
+            stream = llm.astream(messages, config=config) if config else llm.astream(messages)
+            async for chunk in stream:
                 if chunk.content:
                     feature_markdown += chunk.content
                     yield {
                         "event": "progress",
                         "data": {"step": "agent_1", "token": chunk.content, "feature": feature_tag},
                     }
-            elif kind == "on_chat_model_end":
-                output = event["data"].get("output")
-                usage = getattr(output, "usage_metadata", None)
-                if usage:
-                    import logging as _log
-                    _log.getLogger(__name__).info(f"[Agent1 usage_metadata full] {usage}")
-                    total_input_tokens += usage.get("input_tokens", 0)
-                    total_output_tokens += usage.get("output_tokens", 0)
 
         # Parse flows from this feature
         feature_flows = _parse_flows_from_markdown(feature_markdown)
