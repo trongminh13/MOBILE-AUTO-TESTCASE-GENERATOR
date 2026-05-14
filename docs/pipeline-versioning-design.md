@@ -18,9 +18,11 @@ Mỗi agent **tiêu thụ output của agent trước** làm input. Pipeline ch�
 ## 2. Hai tính năng hiện có
 
 ### Tính năng 1 — Auto-propagation
+
 Khi user bấm chạy Agent 2, hệ thống tự động lấy output mới nhất của Agent 1 làm input.
 
 ### Tính năng 2 — HITL (Human-in-the-Loop)
+
 Sau khi agent chạy xong, user có thể chọn một phần hoặc toàn bộ output để **chạy lại** với điều chỉnh.
 
 ```mermaid
@@ -74,6 +76,7 @@ flowchart TD
 ```
 
 **Vấn đề tương tự xảy ra ở mọi điểm trong pipeline:**
+
 - Document v1 → v2: Agent 1 đang bám vào doc cũ
 - Agent 1 HITL: Agent 2 không biết có input mới
 - Agent 2 HITL: Agent 3 không biết có input mới
@@ -123,6 +126,7 @@ SHA256("flows json content v2") = "xyz999"  ❌ khác  → stale
 ```
 
 **Tính chất:**
+
 - Cùng nội dung → luôn ra cùng hash (deterministic)
 - Khác 1 ký tự → hash hoàn toàn khác
 - Chạy lại A1 cho ra output giống hệt → B1 **không stale** → tiết kiệm credits
@@ -218,6 +222,7 @@ flowchart LR
 ```
 
 Khi user bấm **"Run Agent 2"**:
+
 - A2 còn draft → Agent 2 dùng A1 (committed)
 - A2 được commit → Agent 2 **bắt buộc** phải rerun với A2, không thể dùng A1
 

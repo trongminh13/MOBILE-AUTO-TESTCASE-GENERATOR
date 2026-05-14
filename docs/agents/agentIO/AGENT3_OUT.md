@@ -1,7 +1,7 @@
 # 🤖 AGENT 3 OUTPUT (`AGENT_3_OUT.md`)
 
 > ✅ Mapping từ Agent 2 → YAML
-> ✅ Bám UI Description + YAML guide 
+> ✅ Bám UI Description + YAML guide
 
 ---
 
@@ -15,7 +15,6 @@ owner: qa@example.com
 tags:
   - smoke
   - transaction
-
 setup:
   setup_app: true
   package: "com.expensetracker.app"

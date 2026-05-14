@@ -2,7 +2,7 @@
 
 Tài liệu này tóm tắt cơ chế quản lý project, thành viên và phân quyền theo user.
 
----
+----
 
 ## 1. Tổng quan
 
@@ -16,8 +16,7 @@ Các thao tác chính:
 - Quản lý thành viên và lời mời.
 - Phân quyền theo 4 role: `owner`, `admin`, `editor`, `viewer`.
 
-Project cũ trước khi có membership không được backfill tự động. Với môi trường đã có dữ liệu cũ, nên reset/migrate lại database hoặc tạo membership thủ công có chủ đích.
-
+Project cũ trước khi có membership không được backfill tự động. Với môi trường đã có dữ liệu cũ, nên reset/migrate lại database hoặc tạo membership thủ công có chủ đích
 ---
 
 ## 2. Các role

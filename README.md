@@ -16,7 +16,7 @@ Pipeline hiện tại gồm 3 stage:
 
 ## Kiến Trúc Tổng Quan
 
-Repo gồm 3 phần chính:
+Repo gồm 3 phần chính :
 
 - `backend`: Express API, workflow orchestration, Supabase persistence.
 - `frontend`: Vite React UI cho document management, flow analysis, test scenarios và YAML export.

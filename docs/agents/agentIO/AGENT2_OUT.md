@@ -5,13 +5,12 @@
 
 ---
 
-## TC_TXN_001 – Add transaction successfully
+## TC_TXN_001_H_01 – Add transaction successfully
 
 ### Steps
 
 1. Mở app
 2. Thực hiện flow thêm transaction với:
-
    * Amount hợp lệ (>0)
    * Category hợp lệ
 3. Lưu transaction

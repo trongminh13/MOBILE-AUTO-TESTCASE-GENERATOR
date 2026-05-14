@@ -9,7 +9,7 @@
 
 ### Source
 
-* USER_FLOW – Flow 1: Thêm giao dịch 
+* USER_FLOW – Flow 1: Thêm giao dịch
 
 ### Steps
 
@@ -34,7 +34,7 @@
 
 ### Source
 
-* USER_FLOW – Flow 2: Sửa giao dịch 
+* USER_FLOW – Flow 2: Sửa giao dịch
 
 ### Steps
 
@@ -54,7 +54,7 @@
 
 ### Source
 
-* USER_FLOW – Flow 3: Xóa giao dịch 
+* USER_FLOW – Flow 3: Xóa giao dịch
 
 ### Steps
 
@@ -74,7 +74,7 @@
 
 ### Source
 
-* USER_FLOW – Flow 5: Tạo category mới 
+* USER_FLOW – Flow 5: Tạo category mới
 
 ### Steps
 
@@ -94,7 +94,7 @@
 
 ### Source
 
-* USER_FLOW – Flow 10: Lọc theo khoảng thời gian 
+* USER_FLOW – Flow 10: Lọc theo khoảng thời gian
 
 ### Steps
 

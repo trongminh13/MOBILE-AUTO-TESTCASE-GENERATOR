@@ -43,6 +43,7 @@ docker compose build
 ```
 
 This command will:
+
 - Download base images (node:20-alpine, python:3.11-slim)
 - Install dependencies from package.json and requirements.txt
 - Prepare all three service images
@@ -64,6 +65,7 @@ docker compose ps
 ```
 
 Expected output:
+
 ```
 NAME       IMAGE                      COMMAND              STATUS
 backend    a20-app-155-backend        docker-entrypoint    Up 2 seconds
@@ -73,9 +75,9 @@ agents     a20-app-155-agents         python main.py       Up 2 seconds
 
 ### 4. Access the Application
 
-- **Frontend UI**: http://localhost:5173
-- **Backend API**: http://localhost:3000
-- **Agents Service**: http://localhost:8000/health (health check)
+- **Frontend UI**: <http://localhost:5173>
+- **Backend API**: <http://localhost:3000>
+- **Agents Service**: <http://localhost:8000/health> (health check)
 
 ### 5. Stop Services
 
@@ -94,11 +96,13 @@ docker compose down -v
 ### View Logs
 
 View logs from all services:
+
 ```bash
 docker compose logs
 ```
 
 View logs from a specific service:
+
 ```bash
 docker compose logs backend
 docker compose logs frontend
@@ -106,6 +110,7 @@ docker compose logs agents
 ```
 
 Follow logs in real-time:
+
 ```bash
 docker compose logs -f backend
 ```
@@ -113,6 +118,7 @@ docker compose logs -f backend
 ### Rebuild Without Cache
 
 If you need a fresh build (useful after dependency changes):
+
 ```bash
 docker compose build --no-cache
 ```
@@ -120,6 +126,7 @@ docker compose build --no-cache
 ### Run a Single Service
 
 Start only the backend:
+
 ```bash
 docker compose up -d backend
 ```
@@ -127,11 +134,13 @@ docker compose up -d backend
 ### Execute Commands in Running Container
 
 Access backend container shell:
+
 ```bash
 docker compose exec backend sh
 ```
 
 Run a test in the agents container:
+
 ```bash
 docker compose exec agents python -m pytest tests/
 ```
@@ -139,16 +148,19 @@ docker compose exec agents python -m pytest tests/
 ### Clean Up
 
 Remove all stopped containers:
+
 ```bash
 docker container prune
 ```
 
 Remove unused images:
+
 ```bash
 docker image prune
 ```
 
 Remove everything (images, containers, volumes, networks):
+
 ```bash
 docker system prune -a
 ```
@@ -162,6 +174,7 @@ Each service has an `.env.example` file with default configurations:
 - **agents/.env.example**: LLM API keys (OpenAI, Anthropic)
 
 To customize:
+
 1. Copy `.env.example` to `.env` in each service directory
 2. Update values as needed
 3. Restart services: `docker compose restart`
@@ -186,6 +199,7 @@ services:
 ```
 
 Then restart:
+
 ```bash
 docker compose down && docker compose up -d
 ```
@@ -199,12 +213,14 @@ Error: `bind: Only one usage of each socket address`
 Solution: Free up the port or change the mapping in `docker-compose.yml`
 
 On Linux/macOS:
+
 ```bash
 lsof -i :3000
 kill -9 <PID>
 ```
 
 On Windows (PowerShell):
+
 ```powershell
 Get-NetTCPConnection -LocalPort 3000
 ```
@@ -212,11 +228,13 @@ Get-NetTCPConnection -LocalPort 3000
 ### Container Exits Immediately
 
 Check logs:
+
 ```bash
 docker compose logs backend
 ```
 
 Common causes:
+
 - Missing environment variables
 - Invalid dependencies in package.json
 - Application crash on startup
@@ -224,6 +242,7 @@ Common causes:
 ### Slow Build
 
 First build takes time due to:
+
 - Large base images (Python, Node.js)
 - Downloading dependencies from npm and pip
 - Network speed
@@ -233,11 +252,13 @@ Subsequent builds are faster due to Docker layer caching.
 ### Out of Disk Space
 
 Check Docker disk usage:
+
 ```bash
 docker system df
 ```
 
 Clean up:
+
 ```bash
 docker system prune -a
 ```
@@ -254,6 +275,7 @@ volumes:
 ```
 
 Changes to `src/` are reflected instantly. For package.json changes, rebuild:
+
 ```bash
 docker compose build backend && docker compose up -d backend
 ```
@@ -270,6 +292,7 @@ Same principle as backend. Modify files in `src/` and changes take effect.
 ### Frontend Build Output
 
 Frontend Vite build output is in the container. To extract:
+
 ```bash
 docker compose exec frontend sh -c "ls -la dist"
 ```
@@ -281,6 +304,7 @@ docker compose exec frontend sh -c "ls -la dist"
 Current Dockerfiles use multi-stage builds for frontend to reduce size. For agents and backend, consider:
 
 1. Use `.dockerignore` to exclude unnecessary files:
+
 ```
 node_modules
 __pycache__
@@ -289,7 +313,8 @@ __pycache__
 tests
 ```
 
-2. Non-root user (for security):
+1. Non-root user (for security):
+
 ```dockerfile
 RUN useradd -m appuser
 USER appuser
@@ -331,16 +356,19 @@ services:
 ### Push to Docker Hub
 
 Login to Docker Hub:
+
 ```bash
 docker login
 ```
 
 Tag images:
+
 ```bash
 docker tag a20-app-155-backend:latest yourusername/a20-app-155-backend:latest
 ```
 
 Push:
+
 ```bash
 docker push yourusername/a20-app-155-backend:latest
 ```
@@ -359,6 +387,7 @@ See `docs/kubernetes/` for Kubernetes manifests and deployment instructions.
 ## Support
 
 For issues or questions:
+
 1. Check logs: `docker compose logs <service>`
 2. Review `.env` files for missing configuration
 3. Ensure all ports (3000, 5173, 8000) are available

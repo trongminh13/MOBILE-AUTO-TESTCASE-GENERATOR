@@ -8,7 +8,6 @@ You are an expert UI/UX Designer. I want you to design a highly professional, mo
 - **Navigation:** A persistent Left Sidebar acting as the main navigation with 4 main tabs. Unselected tabs should look muted, while the active tab should have a strong visual indicator.
 - **Visual Style:** Minimalist, highly functional, lots of whitespace. Use modern web fonts (e.g., Inter, Geist, or Roboto). Apply subtle borders and shadows to separate zones. Color scheme: Neutral grays and whites for backgrounds, with a modern Indigo or Sharp Blue as the primary accent color.
 - **Micro-interactions:** Add hover states for buttons, files, and sleek transition cues.
-
 Please mock up the following 4 distinct screens based on the 4 sidebar tabs:
 
 ### Screen 1: Virtual Document Management (Tab: Quản lý tài liệu)
