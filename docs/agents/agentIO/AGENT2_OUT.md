@@ -11,7 +11,6 @@
 
 1. Mở app
 2. Thực hiện flow thêm transaction với:
-
    * Amount hợp lệ (>0)
    * Category hợp lệ
 3. Lưu transaction
