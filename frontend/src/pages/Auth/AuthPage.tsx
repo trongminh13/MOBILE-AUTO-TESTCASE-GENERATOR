@@ -339,7 +339,7 @@ export function AuthPage() {
           >
             <div className="flex items-center gap-2 mb-8">
               <img src="/favicon.svg" alt="logo" className="w-8 h-8" />
-              <span className="text-xl font-bold text-white">Enterprise App</span>
+              <span className="text-xl font-bold text-white">Mobile Auto</span>
             </div>
 
             <h2 className="text-3xl font-bold tracking-tight text-white">

@@ -219,7 +219,7 @@ function AppTopBar() {
       <div className="flex items-center gap-3">
         <img src="/favicon.svg" alt="logo" className="w-7 h-7" />
         <span className="font-headline font-bold text-sm text-on-surface">
-          Mobile Test Generation
+          Mobile Auto
         </span>
         <span className="text-[10px] font-label text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full border border-outline-variant/30">
           v1.2.4
