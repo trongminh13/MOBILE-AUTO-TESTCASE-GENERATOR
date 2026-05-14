@@ -5,7 +5,7 @@
 
 ---
 
-## TC_TXN_001 – Add transaction successfully
+## TC_TXN_001_H_01 – Add transaction successfully
 
 ### Steps
 
