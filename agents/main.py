@@ -1,7 +1,7 @@
 """
 FastAPI server — AI Agents Service
 Exposes HTTP + SSE endpoints to trigger LangGraph agents.
-This is the bridge between the Backend (Node.js) and the AI Agents (Python).
+This is the bridge between The Backend (Node.js) and the AI Agents (Python).
 """
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ import json
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
-
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -39,6 +38,7 @@ logger = logging.getLogger("agents-server")
 # =============================================================================
 # App lifecycle
 # =============================================================================
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -74,6 +74,7 @@ app.add_middleware(
 # Helper: dispatch to the right agent
 # =============================================================================
 
+
 def _parse_agent_input(node_target: str, context: dict):
     """Parse context dict into the correct agent input schema."""
     if node_target == "agent_1_extraction":
@@ -84,21 +85,37 @@ def _parse_agent_input(node_target: str, context: dict):
         )
     elif node_target == "agent_2_scenarios":
         from src.schemas import UXFlow
-        raw_text = context.get("normalized_flows", "") or context.get("normalized_flows_text", "")
+
+        raw_text = context.get("normalized_flows", "") or context.get(
+            "normalized_flows_text", ""
+        )
         fp = context.get("feedback_prompt", "")
-        import logging; logging.getLogger(__name__).info(f"[main.parse_input] agent_2 feedback_prompt={repr(fp)}")
+        import logging
+
+        logging.getLogger(__name__).info(
+            f"[main.parse_input] agent_2 feedback_prompt={repr(fp)}"
+        )
         return Agent2Input(
             feature_name=context.get("feature_name", "Unknown"),
-            flows=[UXFlow(**f) if isinstance(f, dict) else f for f in context.get("flows", [])],
+            flows=[
+                UXFlow(**f) if isinstance(f, dict) else f
+                for f in context.get("flows", [])
+            ],
             normalized_flows_text=raw_text,
             feedback_prompt=fp,
         )
     elif node_target == "agent_3_automation":
         from src.schemas import TestScenario
-        raw_text = context.get("test_scenarios", "") or context.get("test_scenarios_text", "")
+
+        raw_text = context.get("test_scenarios", "") or context.get(
+            "test_scenarios_text", ""
+        )
         return Agent3Input(
             feature_name=context.get("feature_name", "Unknown"),
-            scenarios=[TestScenario(**s) if isinstance(s, dict) else s for s in context.get("scenarios", [])],
+            scenarios=[
+                TestScenario(**s) if isinstance(s, dict) else s
+                for s in context.get("scenarios", [])
+            ],
             test_scenarios_text=raw_text,
             ui_description=context.get("ui_description", ""),
             framework=context.get("framework", "Mobile Auto Platform"),
@@ -120,7 +137,9 @@ async def _run_agent(node_target: str, input_data, trace_context=None):
         raise ValueError(f"Unknown node_target: {node_target}")
 
 
-async def _stream_agent(node_target: str, input_data, trace_context=None) -> AsyncGenerator[dict, None]:
+async def _stream_agent(
+    node_target: str, input_data, trace_context=None
+) -> AsyncGenerator[dict, None]:
     """Stream the appropriate agent with the parsed input."""
     if node_target == "agent_1_extraction":
         async for chunk in stream_agent_1(input_data, trace_context=trace_context):
@@ -132,12 +151,16 @@ async def _stream_agent(node_target: str, input_data, trace_context=None) -> Asy
         async for chunk in stream_agent_3(input_data, trace_context=trace_context):
             yield chunk
     else:
-        yield {"event": "error", "data": {"message": f"Unknown node_target: {node_target}"}}
+        yield {
+            "event": "error",
+            "data": {"message": f"Unknown node_target: {node_target}"},
+        }
 
 
 # =============================================================================
 # Routes
 # =============================================================================
+
 
 @app.get("/health")
 async def health():
@@ -169,7 +192,9 @@ async def run_agent(request: RunAgentRequest):
 
     async def event_stream() -> AsyncGenerator[str, None]:
         try:
-            async for chunk in _stream_agent(request.node_target, input_data, trace_context):
+            async for chunk in _stream_agent(
+                request.node_target, input_data, trace_context
+            ):
                 # Debug logging
                 if chunk.get("event") == "completed":
                     chunk.setdefault("data", {})
@@ -177,9 +202,9 @@ async def run_agent(request: RunAgentRequest):
                     logger.info(f"Agent completed with: {chunk.get('data', {}).keys()}")
                     if "flows" in chunk.get("data", {}):
                         logger.info(f"Flows count: {len(chunk['data']['flows'])}")
-                        if chunk['data']['flows']:
+                        if chunk["data"]["flows"]:
                             logger.info(f"First flow: {chunk['data']['flows'][0]}")
-                
+
                 event_line = (
                     f"event: {chunk['event']}\n"
                     f"data: {json.dumps(chunk['data'], ensure_ascii=False)}\n\n"
@@ -245,7 +270,10 @@ async def stream_agent_ws(session_id: str):
     WebSocket endpoint for real-time agent trace streaming.
     (Placeholder — full WS implementation requires uvicorn wsproto)
     """
-    return {"session_id": session_id, "message": "WebSocket streaming available via SSE at /v1/agent/run"}
+    return {
+        "session_id": session_id,
+        "message": "WebSocket streaming available via SSE at /v1/agent/run",
+    }
 
 
 # =============================================================================
@@ -254,4 +282,5 @@ async def stream_agent_ws(session_id: str):
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=8000, log_level="info")

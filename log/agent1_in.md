@@ -12,7 +12,6 @@ Mục tiêu chính:
 * Phân loại rõ ràng
 * Trực quan hóa dữ liệu
 * Hỗ trợ phân tích theo thời gian
-
 Đối tượng sử dụng:
 
 * Người dùng cá nhân
@@ -233,7 +232,6 @@ Lưu trạng thái filter hiện tại
 * Có cần sync cloud không?
 * Có multi-device không?
 * Có export data không?
-
 
 ---
 

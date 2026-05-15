@@ -6,12 +6,11 @@
 
 This contains everything you need to run your app locally.
 
-View your app in AI Studio: https://ai.studio/apps/01201138-1bc5-45d2-9910-c00510aacde7
+View your app in AI Studio: <https://ai.studio/apps/01201138-1bc5-45d2-9910-c00510aacde7>
 
 ## Run Locally
 
 **Prerequisites:**  Node.js
-
 
 1. Install dependencies:
    `npm install`
