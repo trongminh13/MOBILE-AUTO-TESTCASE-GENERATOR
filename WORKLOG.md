@@ -111,7 +111,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 | Markdown preview improvements       | Việt Trung | 09/05    | ✅ Xong     |
 | i18n EN/VI (i18next)                | Trọng Minh | 12/05    | ✅ Xong     |
 | JOURNAL.md + WORKLOG.md cập nhật    | Trọng Minh | 12/05    | ✅ Xong     |
-| Pitch Deck slides                   | Cả nhóm    | 13/05    | 🔄 Đang làm |
+| Pitch Deck slides                   | Cả nhóm    | 13/05    | ✅ Xong     |
 
 ---
 
