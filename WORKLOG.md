@@ -28,8 +28,8 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 | **Landing Page v2** | Đỗ Trọng Minh | Tuần 6 | ✅ Hoàn thành |
 | **i18n (EN/VI)** | Đỗ Trọng Minh | Tuần 6 | ✅ Hoàn thành |
 | **JOURNAL.md & WORKLOG.md** | Đỗ Trọng Minh | Tuần 6 | ✅ Hoàn thành |
-| **Pitch Deck** | Cả nhóm | Tuần 6 | 🔄 Đang làm |
-| **Deploy Production** | Chu Bá Tuấn Anh | Sau nộp | ⏳ Chờ |
+| **Pitch Deck** | Cả nhóm | Tuần 6 |  ✅ Hoàn thành  |
+| **Deploy Production** | Chu Bá Tuấn Anh | Sau nộp | ✅ Hoàn thành  |
 
 ---
 
@@ -121,6 +121,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 **Bối cảnh:** Bài toán tự động sinh test case từ tài liệu rất phức tạp. Cần chia nhỏ thành các bước độc lập.
 
 **Các lựa chọn đã xem xét:**
+
 - **Single Agent:** 1 LLM xử lý toàn bộ từ PRD → YAML. Đơn giản nhưng hallucination cao, khó debug.
 - **2 Agents:** Flow Normalize + YAML Gen. Bỏ qua bước "thinking" QA logic.
 - **3 Agents (tuần tự):** Mỗi agent có nhiệm vụ rõ ràng — normalize → design → translate.
@@ -136,6 +137,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 **Bối cảnh:** Agent ban đầu output Markdown — parser không ổn định và bị lỗi cắt đuôi (truncation) với tài liệu lớn.
 
 **Các lựa chọn đã xem xét:**
+
 - **Markdown:** Dễ đọc với human, nhưng parsing bằng máy không ổn định.
 - **JSON structured:** Machine-readable, strict schema, dễ validate.
 - **YAML:** Phù hợp output cuối (Agent 3), nhưng không phù hợp làm contract trung gian.
@@ -161,6 +163,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 **Bối cảnh:** Cần Auth system và file storage nhanh chóng mà không build từ đầu.
 
 **Các lựa chọn đã xem xét:**
+
 - **Firebase:** Ecosystem tốt nhưng vendor lock-in cao.
 - **Supabase:** PostgreSQL-based, open-source, Row Level Security mạnh.
 - **Custom Auth (JWT):** Tự làm, kiểm soát hoàn toàn nhưng tốn thời gian.
@@ -176,6 +179,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 **Bối cảnh:** Agent có thể chạy 30s–2 phút. Cần hiển thị output real-time thay vì chờ loading spinner.
 
 **Các lựa chọn đã xem xét:**
+
 - **Polling:** Client hỏi server mỗi 1s. Đơn giản nhưng inefficient.
 - **WebSocket:** Bidirectional, overhead setup cao hơn.
 - **SSE (Server-Sent Events):** One-way stream từ server → client. Đơn giản, native browser support.
@@ -191,6 +195,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 **Bối cảnh:** Build image quá lâu làm giảm tốc độ phát triển. Đồng thời, cần chạy các LLM nội bộ (Ollama/LMStudio) từ máy host thay vì gọi API ngoài để tiết kiệm chi phí lúc dev.
 
 **Các lựa chọn đã xem xét:**
+
 - **Build bình thường + API ngoài:** Chậm và tốn tiền API.
 - **Multi-stage build + Host network:** Dùng Docker multi-stage để cache `node_modules` và cấu hình host-gateway để container gọi được LLM dưới máy local.
 
