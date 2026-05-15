@@ -53,6 +53,7 @@ agents/     Python + FastAPI + LangGraph — AI agent runners     (port 8000)
 ## Development Commands
 
 ### Docker (recommended — runs all three services)
+
 ```bash
 docker-compose up --build
 ```
@@ -60,6 +61,7 @@ docker-compose up --build
 ### Individual services
 
 **Backend**
+
 ```bash
 cd backend
 npm install
@@ -68,6 +70,7 @@ npm test           # jest --runInBand
 ```
 
 **Frontend**
+
 ```bash
 cd frontend
 npm install
@@ -78,6 +81,7 @@ npm test           # vitest run
 ```
 
 **Agents**
+
 ```bash
 cd agents
 pip install -r requirements.txt
@@ -87,6 +91,7 @@ python main.py     # uvicorn on port 8000
 ### Running tests
 
 Python tests (unit + regression):
+
 ```bash
 pytest                          # all tests
 pytest -m unit                  # fast unit tests only
@@ -95,16 +100,19 @@ pytest tests/test_agent_1_parsing.py   # single file
 ```
 
 Backend tests:
+
 ```bash
 cd backend && npm test
 ```
 
 Frontend tests:
+
 ```bash
 cd frontend && npm test
 ```
 
 E2E tests (requires all services running):
+
 ```bash
 pytest test_e2e.py
 ```
@@ -114,15 +122,18 @@ pytest test_e2e.py
 Each service has its own `.env`. See `.env.example` files for required keys.
 
 **Backend** (`.env` required keys):
+
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
 - `SUPABASE_STORAGE_BUCKET` (default: `documents`)
 - `AGENTS_BASE_URL` (default: `http://localhost:8000`)
 - `FRONTEND_URL` (for CORS, default: `http://localhost:5173`)
 
 **Agents** (`.env` required keys):
+
 - `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` (whichever model the agents use)
 
 **Frontend** (Vite env):
+
 - `VITE_API_URL` — omit in dev (Vite proxies `/api/v1` to backend)
 
 ## Key Conventions
@@ -137,6 +148,7 @@ Each service has its own `.env`. See `.env.example` files for required keys.
 ## PR Requirements
 
 Before creating a PR (from AGENTS.md):
+
 1. Run `bash scripts/setup_hooks.sh` if not already done (installs git pre-push hook for AI logging)
 2. PR description must include `## Summary` and `## Changes` sections listing changed files
 3. Never commit `.ai-log/*.jsonl` files
@@ -150,6 +162,7 @@ Before creating a PR (from AGENTS.md):
 **Don't assume. Don't hide confusion. Surface tradeoffs.**
 
 Before implementing:
+
 - State your assumptions explicitly. If uncertain, ask.
 - If multiple interpretations exist, present them - don't pick silently.
 - If a simpler approach exists, say so. Push back when warranted.
@@ -172,12 +185,14 @@ Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, sim
 **Touch only what you must. Clean up only your own mess.**
 
 When editing existing code:
+
 - Don't "improve" adjacent code, comments, or formatting.
 - Don't refactor things that aren't broken.
 - Match existing style, even if you'd do it differently.
 - If you notice unrelated dead code, mention it - don't delete it.
 
 When your changes create orphans:
+
 - Remove imports/variables/functions that YOUR changes made unused.
 - Don't remove pre-existing dead code unless asked.
 
@@ -188,11 +203,13 @@ The test: Every changed line should trace directly to the user's request.
 **Define success criteria. Loop until verified.**
 
 Transform tasks into verifiable goals:
+
 - "Add validation" → "Write tests for invalid inputs, then make them pass"
 - "Fix the bug" → "Write a test that reproduces it, then make it pass"
 - "Refactor X" → "Ensure tests pass before and after"
 
 For multi-step tasks, state a brief plan:
+
 ```
 1. [Step] → verify: [check]
 2. [Step] → verify: [check]
