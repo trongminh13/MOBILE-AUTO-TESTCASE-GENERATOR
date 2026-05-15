@@ -1,0 +1,24 @@
+flowchart TD
+  user["User"]
+  app["App"]
+  backend["Backend"]
+  db["Database"]
+
+  agent1["Agent 1<br/>Extract UX Flows"]
+  agent2["Agent 2<br/>Generate Test Scenarios"]
+  agent3["Agent 3<br/>Generate Automation YAML"]
+
+  user -->|"Upload/select documents"| app
+  app -->|"Start workflow"| backend
+  backend -->|"Load documents + save task"| db
+  backend --> agent1
+  agent1 -->|"UX flows"| backend
+  backend -->|"Save flows"| db
+  backend --> agent2
+  agent2 -->|"Test scenarios"| backend
+  backend -->|"Save scenarios"| db
+  backend --> agent3
+  agent3 -->|"YAML files"| backend
+  backend -->|"Save YAML"| db
+  backend -->|"Results + progress"| app
+  app -->|"Review/export"| user

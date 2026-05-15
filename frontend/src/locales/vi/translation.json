@@ -99,6 +99,15 @@
     "goToApp": "Vào Ứng Dụng",
     "getStarted": "Bắt Đầu"
   },
+  "notFound": {
+    "eyebrow": "404 - Khong tim thay trang",
+    "title": "Trang nay khong ton tai",
+    "description": "Lien ket ban mo khong ton tai, co the da duoc di chuyen hoac khong con kha dung trong workspace nay.",
+    "goToApp": "Vao ung dung",
+    "signIn": "Dang nhap",
+    "goHome": "Ve trang chu",
+    "goBack": "Quay lai"
+  },
   "upload": {
     "dragDrop": "Kéo thả hoặc bấm để tải nhiều file",
     "viewerOnly": "Bạn chỉ có quyền xem project này",

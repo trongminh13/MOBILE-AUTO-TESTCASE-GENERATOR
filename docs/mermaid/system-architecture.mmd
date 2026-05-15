@@ -1,0 +1,15 @@
+flowchart LR
+  user["User"]
+
+  frontend["Frontend<br/>React App"]
+  backend["Backend<br/>Express API + Orchestrator"]
+  agents["Python Agents<br/>Agent 1 / Agent 2 / Agent 3"]
+  db["Supabase<br/>PostgreSQL + Storage"]
+
+  user -->|"Uses app"| frontend
+  frontend -->|"API requests + SSE updates"| backend
+  backend -->|"Run AI pipeline"| agents
+  agents -->|"Streaming results"| backend
+  backend -->|"Read/write documents, tasks, artifacts"| db
+  db -->|"Saved data"| backend
+  backend -->|"Workflow status + outputs"| frontend

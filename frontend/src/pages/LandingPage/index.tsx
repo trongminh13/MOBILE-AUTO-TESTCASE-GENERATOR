@@ -37,7 +37,7 @@ function Navbar({ onCta, session }: { onCta: () => void; session: boolean }) {
       <div className="absolute inset-0 bg-[#0a0a0a]/70 backdrop-blur-xl border-b border-white/5 -z-10 max-w-none" style={{ left: '50%', transform: 'translateX(-50%)', width: '100vw' }} />
       <div className="flex items-center gap-2.5">
         <img src="/favicon.svg" alt="logo" className="w-8 h-8" />
-        <span className="font-headline font-bold text-base tracking-tight text-white">Mobile TestGen</span>
+        <span className="font-headline font-bold text-base tracking-tight text-white">Mobile Auto</span>
         <span className="hidden sm:block text-[10px] font-mono text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full">AI-Powered</span>
       </div>
       <div className="flex items-center gap-3">
@@ -484,7 +484,7 @@ Expected: Transaction appears in list`;
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-slate-600">
           <div className="flex items-center gap-2">
             <img src="/favicon.svg" alt="logo" className="w-4 h-4" />
-            <span className="font-headline font-bold text-slate-400">Mobile TestGen</span>
+            <span className="font-headline font-bold text-slate-400">Mobile Auto</span>
           </div>
           <p>{t('landing.footer.copyright')}</p>
           <div className="flex items-center gap-6">

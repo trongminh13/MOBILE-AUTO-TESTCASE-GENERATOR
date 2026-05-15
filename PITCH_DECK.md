@@ -34,12 +34,12 @@
 4. **Xuất AutoMobile YAML** — sẵn sàng chạy automation
 
 **Kết quả:**
-| Trước | Sau |
-| ----- | ---- |
-| 2–5 ngày/tính năng | **< 30 giây/test case** |
-| Thiếu sót Edge cases | **100% coverage tự động** |
-| Không nhất quán giữa người | **Nhất quán 100%** |
-| Viết lại khi PRD thay đổi | **Re-run Agent — xong** |
+| Trước                      | Sau                       |
+| -------------------------- | ------------------------- |
+| 2–5 ngày/tính năng         | **< 30 giây/test case**   |
+| Thiếu sót Edge cases       | **100% coverage tự động** |
+| Không nhất quán giữa người | **Nhất quán 100%**        |
+| Viết lại khi PRD thay đổi  | **Re-run Agent — xong**   |
 
 ---
 
@@ -88,15 +88,15 @@
 ```
 
 **Tech Stack:**
-| Layer | Technology |
-| ----- | ---------- |
-| Frontend | React 18, TypeScript, Tailwind CSS, Vite |
-| Backend | Node.js, Express, Supabase (PostgreSQL + Auth + Storage) |
-| Agents | Python 3.11, FastAPI, LangChain |
-| Infra | Docker Compose (Host-LLM optimized), Supabase, Render |
-| State | Zustand, React Query |
-| Animation | Framer Motion |
-| i18n | i18next, react-i18next |
+| Layer     | Technology                                               |
+| --------- | -------------------------------------------------------- |
+| Frontend  | React 18, TypeScript, Tailwind CSS, Vite                 |
+| Backend   | Node.js, Express, Supabase (PostgreSQL + Auth + Storage) |
+| Agents    | Python 3.11, FastAPI, LangChain                          |
+| Infra     | Docker Compose (Host-LLM optimized), Supabase, Render    |
+| State     | Zustand, React Query                                     |
+| Animation | Framer Motion                                            |
+| i18n      | i18next, react-i18next                                   |
 
 ---
 
@@ -142,21 +142,21 @@
 ### 📊 Những con số từ quá trình phát triển
 
 **Pipeline Performance:**
-| Metric | Kết quả |
-| ------ | ------- |
-| Thời gian xử lý/test case | **< 30 giây** |
-| Token truncation errors | **0** (sau ADR-3) |
+| Metric                     | Kết quả               |
+| -------------------------- | --------------------- |
+| Thời gian xử lý/test case  | **< 30 giây**         |
+| Token truncation errors    | **0** (sau ADR-3)     |
 | Độ nhất quán output format | **100%** (JSON-First) |
-| Test coverage codebase | **FE + BE + Agents** |
+| Test coverage codebase     | **FE + BE + Agents**  |
 
 **Development Metrics:**
-| Metric | Kết quả |
-| ------ | ------- |
-| Số commit trong 6 tuần | **70+ commits** |
-| Số Pull Request | **18+ PRs** |
-| Số Agent chuyên biệt | **3 Agents** |
+| Metric                   | Kết quả                                                       |
+| ------------------------ | ------------------------------------------------------------- |
+| Số commit trong 6 tuần   | **70+ commits**                                               |
+| Số Pull Request          | **18+ PRs**                                                   |
+| Số Agent chuyên biệt     | **3 Agents**                                                  |
 | Số loại test case hỗ trợ | **5 loại** (Happy, Negative, Edge, Validation, Business Rule) |
-| Số định dạng tài liệu | **6** (PDF, DOCX, TXT, MD, JSON, YAML) |
+| Số định dạng tài liệu    | **6** (PDF, DOCX, TXT, MD, JSON, YAML)                        |
 
 **Quyết định kỹ thuật quan trọng:**
 - **5 ADRs** được ghi lại trong WORKLOG.md

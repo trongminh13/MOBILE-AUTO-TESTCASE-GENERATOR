@@ -102,7 +102,7 @@ export function AdminFunnel() {
         </div>
       )}
 
-      {!loading && !error && data && data.steps[0].count === 0 && (
+      {!loading && !error && data && data.steps[0]?.count === 0 && (
         <p className="text-sm text-slate-400 py-4">No completed runs in this window.</p>
       )}
     </div>

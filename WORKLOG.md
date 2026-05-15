@@ -6,30 +6,31 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 
 ## 📋 Bảng Phân Công Tổng Thể
 
-| Hạng mục | Người phụ trách | Thời gian | Trạng thái |
-| -------- | --------------- | --------- | ---------- |
-| **Agent 1 — Flow Normalization** | Nguyễn Việt Trung | Tuần 1–3 | ✅ Hoàn thành |
-| **Agent 2 — Test Scenario Design** | Đỗ Trọng Minh | Tuần 2–3 | ✅ Hoàn thành |
-| **Agent 3 — YAML Generation** | Chu Bá Tuấn Anh | Tuần 3–4 | ✅ Hoàn thành |
-| **Backend API (Node.js/Express)** | Nguyễn Việt Trung | Tuần 1–5 | ✅ Hoàn thành |
-| **Frontend (React + TypeScript)** | Đỗ Trọng Minh | Tuần 1–6 | ✅ Hoàn thành |
-| **Database Schema (Supabase)** | Nguyễn Việt Trung | Tuần 1–2 | ✅ Hoàn thành |
-| **File Upload & Tree UI** | Đỗ Trọng Minh | Tuần 1–2 | ✅ Hoàn thành |
-| **SSE Streaming** | Nguyễn Việt Trung | Tuần 2 | ✅ Hoàn thành |
-| **HITL (Human-in-the-loop)** | Nguyễn Việt Trung | Tuần 3–4 | ✅ Hoàn thành |
-| **Pipeline Versioning** | Nguyễn Việt Trung | Tuần 5 | ✅ Hoàn thành |
-| **Project Membership / Roles** | Chu Bá Tuấn Anh | Tuần 4 | ✅ Hoàn thành |
-| **Credits / Quota System** | Nguyễn Việt Trung | Tuần 5 | ✅ Hoàn thành |
-| **Admin Panel** | Nguyễn Việt Trung | Tuần 5 | ✅ Hoàn thành |
-| **Profile Page + Avatar** | Chu Bá Tuấn Anh | Tuần 4 | ✅ Hoàn thành |
-| **Unit Tests (FE + BE + Agents)** | Chu Bá Tuấn Anh | Tuần 4 | ✅ Hoàn thành |
-| **Docker Compose Setup & Tối Ưu** | Chu Bá Tuấn Anh / Trọng Minh | Tuần 4 | ✅ Hoàn thành |
-| **SQL Migration Script** | Chu Bá Tuấn Anh | Tuần 5 | ✅ Hoàn thành |
-| **Landing Page v2** | Đỗ Trọng Minh | Tuần 6 | ✅ Hoàn thành |
-| **i18n (EN/VI)** | Đỗ Trọng Minh | Tuần 6 | ✅ Hoàn thành |
-| **JOURNAL.md & WORKLOG.md** | Đỗ Trọng Minh | Tuần 6 | ✅ Hoàn thành |
-| **Pitch Deck** | Cả nhóm | Tuần 6 |  ✅ Hoàn thành  |
-| **Deploy Production** | Chu Bá Tuấn Anh | Sau nộp | ✅ Hoàn thành  |
+| Hạng mục                           | Người phụ trách              | Thời gian | Trạng thái    |
+| ---------------------------------- | ---------------------------- | --------- | ------------- |
+| **Agent 1 — Flow Normalization**   | Nguyễn Việt Trung            | Tuần 1–3  | ✅ Hoàn thành |
+| **Agent 2 — Test Scenario Design** | Đỗ Trọng Minh                | Tuần 2–3  | ✅ Hoàn thành |
+| **Agent 3 — YAML Generation**      | Chu Bá Tuấn Anh              | Tuần 3–4  | ✅ Hoàn thành |
+| **Backend API (Node.js/Express)**  | Nguyễn Việt Trung            | Tuần 1–5  | ✅ Hoàn thành |
+| **Frontend (React + TypeScript)**  | Đỗ Trọng Minh                | Tuần 1–6  | ✅ Hoàn thành |
+| **Database Schema (Supabase)**     | Nguyễn Việt Trung            | Tuần 1–2  | ✅ Hoàn thành |
+| **File Upload & Tree UI**          | Chu Bá Tuấn Anh              | Tuần 1–2  | ✅ Hoàn thành |
+| **SSE Streaming**                  | Nguyễn Việt Trung            | Tuần 2    | ✅ Hoàn thành |
+| **HITL (Human-in-the-loop)**       | Nguyễn Việt Trung            | Tuần 3–4  | ✅ Hoàn thành |
+| **Pipeline Versioning**            | Nguyễn Việt Trung            | Tuần 5    | ✅ Hoàn thành |
+| **Project Membership / Roles**     | Chu Bá Tuấn Anh              | Tuần 4    | ✅ Hoàn thành |
+| **Credits / Quota System**         | Nguyễn Việt Trung            | Tuần 5    | ✅ Hoàn thành |
+| **Admin Panel**                    | Nguyễn Việt Trung            | Tuần 5    | ✅ Hoàn thành |
+| **Profile Page + Avatar**          | Chu Bá Tuấn Anh              | Tuần 4    | ✅ Hoàn thành |
+| **Unit Tests (FE + BE + Agents)**  | Chu Bá Tuấn Anh              | Tuần 4    | ✅ Hoàn thành |
+| **Docker Compose Setup & Tối Ưu**  | Chu Bá Tuấn Anh / Việt Trung | Tuần 4    | ✅ Hoàn thành |
+| **SQL Migration Script**           | Chu Bá Tuấn Anh              | Tuần 5    | ✅ Hoàn thành |
+| **Admin Dashboard**                | Chu Bá Tuấn Anh / Việt Trung | Tuần 6    | ✅ Hoàn thành |
+| **Landing Page v2**                | Đỗ Trọng Minh                | Tuần 6    | ✅ Hoàn thành |
+| **i18n (EN/VI)**                   | Đỗ Trọng Minh                | Tuần 6    | ✅ Hoàn thành |
+| **JOURNAL.md & WORKLOG.md**        | Đỗ Trọng Minh                | Tuần 6    | ✅ Hoàn thành |
+| **Pitch Deck**                     | Cả nhóm                      | Tuần 6    | 🔄 Đang làm   |
+| **Deploy Production**              | Nguyễn Việt Trung            | Tuần 6    | ✅ Hoàn thành |
 
 ---
 
@@ -37,80 +38,80 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 
 ### Sprint 1 — 31/03 → 06/04/2026
 
-| Task | Người làm | Deadline | Trạng thái |
-| ---- | --------- | -------- | ---------- |
-| Thiết kế kiến trúc 3-Agent Pipeline | Cả nhóm | 01/04 | ✅ Xong |
-| Setup project (React, Node, Python, Docker) | Việt Trung | 02/04 | ✅ Xong |
-| Database schema (Supabase) | Việt Trung | 03/04 | ✅ Xong |
-| File Upload + Document Tree UI | Trọng Minh | 05/04 | ✅ Xong |
-| Supabase Auth integration | Trọng Minh | 04/04 | ✅ Xong |
-| Agent 1 prototype (cơ bản) | Việt Trung | 06/04 | ✅ Xong |
-| README + docs cơ bản | Tuấn Anh | 06/04 | ✅ Xong |
+| Task                                        | Người làm  | Deadline | Trạng thái |
+| ------------------------------------------- | ---------- | -------- | ---------- |
+| Thiết kế kiến trúc 3-Agent Pipeline         | Cả nhóm    | 01/04    | ✅ Xong    |
+| Setup project (React, Node, Python, Docker) | Việt Trung | 02/04    | ✅ Xong    |
+| Database schema (Supabase)                  | Việt Trung | 03/04    | ✅ Xong    |
+| File Upload + Document Tree UI              | Trọng Minh | 05/04    | ✅ Xong    |
+| Supabase Auth integration                   | Trọng Minh | 04/04    | ✅ Xong    |
+| Agent 1 prototype (cơ bản)                  | Việt Trung | 06/04    | ✅ Xong    |
+| README + docs cơ bản                        | Tuấn Anh   | 06/04    | ✅ Xong    |
 
 ---
 
 ### Sprint 2 — 07/04 → 13/04/2026
 
-| Task | Người làm | Deadline | Trạng thái |
-| ---- | --------- | -------- | ---------- |
-| Agent 1 hoàn thiện (JSON output) | Việt Trung | 09/04 | ✅ Xong |
-| SSE streaming cho Agent output | Việt Trung | 10/04 | ✅ Xong |
-| Agent 2 prototype + JSON-Batch optimization | Trọng Minh | 11/04 | ✅ Xong |
-| Session state (restore khi reload) | Trọng Minh | 12/04 | ✅ Xong |
-| Database refactor (tách bảng riêng) | Việt Trung | 10/04 | ✅ Xong |
-| Agent 3 prototype | Tuấn Anh | 13/04 | ✅ Xong |
+| Task                                        | Người làm  | Deadline | Trạng thái |
+| ------------------------------------------- | ---------- | -------- | ---------- |
+| Agent 1 hoàn thiện (JSON output)            | Việt Trung | 09/04    | ✅ Xong    |
+| SSE streaming cho Agent output              | Việt Trung | 10/04    | ✅ Xong    |
+| Agent 2 prototype + JSON-Batch optimization | Trọng Minh | 11/04    | ✅ Xong    |
+| Session state (restore khi reload)          | Trọng Minh | 12/04    | ✅ Xong    |
+| Database refactor (tách bảng riêng)         | Việt Trung | 10/04    | ✅ Xong    |
+| Agent 3 prototype                           | Tuấn Anh   | 13/04    | ✅ Xong    |
 
 ---
 
 ### Sprint 3 — 14/04 → 20/04/2026
 
-| Task | Người làm | Deadline | Trạng thái |
-| ---- | --------- | -------- | ---------- |
-| Agent 3 hoàn thiện (YAML output) | Tuấn Anh | 16/04 | ✅ Xong |
-| HITL Agent 2 & 3 | Việt Trung | 17/04 | ✅ Xong |
-| Partial Rerun (cascade invalidation) | Việt Trung | 18/04 | ✅ Xong |
-| Session state & History UI refactor | Việt Trung | 19/04 | ✅ Xong |
-| Cải thiện Agent 3 prompt | Tuấn Anh | 20/04 | ✅ Xong |
+| Task                                 | Người làm  | Deadline | Trạng thái |
+| ------------------------------------ | ---------- | -------- | ---------- |
+| Agent 3 hoàn thiện (YAML output)     | Tuấn Anh   | 16/04    | ✅ Xong    |
+| HITL Agent 2 & 3                     | Việt Trung | 17/04    | ✅ Xong    |
+| Partial Rerun (cascade invalidation) | Việt Trung | 18/04    | ✅ Xong    |
+| Session state & History UI refactor  | Việt Trung | 19/04    | ✅ Xong    |
+| Cải thiện Agent 3 prompt             | Tuấn Anh   | 20/04    | ✅ Xong    |
 
 ---
 
 ### Sprint 4 — 21/04 → 27/04/2026
 
-| Task | Người làm | Deadline | Trạng thái |
-| ---- | --------- | -------- | ---------- |
-| Viết toàn bộ Tests (FE, BE, Agents) | Tuấn Anh | 24/04 | ✅ Xong |
-| Cấu hình Docker Host-machine LLM | Tuấn Anh | 24/04 | ✅ Xong |
-| Project Membership (invite, roles) | Tuấn Anh | 25/04 | ✅ Xong |
-| Profile Page + Avatar upload | Tuấn Anh | 26/04 | ✅ Xong |
-| Tối ưu Dockerfile đa tầng (speed) | Trọng Minh | 27/04 | ✅ Xong |
+| Task                                | Người làm  | Deadline | Trạng thái |
+| ----------------------------------- | ---------- | -------- | ---------- |
+| Viết toàn bộ Tests (FE, BE, Agents) | Tuấn Anh   | 24/04    | ✅ Xong    |
+| Cấu hình Docker Host-machine LLM    | Tuấn Anh   | 24/04    | ✅ Xong    |
+| Project Membership (invite, roles)  | Tuấn Anh   | 25/04    | ✅ Xong    |
+| Profile Page + Avatar upload        | Tuấn Anh   | 26/04    | ✅ Xong    |
+| Tối ưu Dockerfile đa tầng (speed)   | Trọng Minh | 27/04    | ✅ Xong    |
 
 ---
 
 ### Sprint 5 — 28/04 → 04/05/2026
 
-| Task | Người làm | Deadline | Trạng thái |
-| ---- | --------- | -------- | ---------- |
-| Credits/Quota system | Việt Trung | 30/04 | ✅ Xong |
-| Admin panel (user management) | Việt Trung | 01/05 | ✅ Xong |
-| Pipeline Versioning (draft/committed) | Việt Trung | 30/04 | ✅ Xong |
-| Resizable panels UI | Việt Trung | 29/04 | ✅ Xong |
-| Cải thiện SQL migration script (001) | Tuấn Anh | 02/05 | ✅ Xong |
-| Fix Agent 3 system prompt | Tuấn Anh | 29/04 | ✅ Xong |
-| CLAUDE.md + AGENTS.md documentation | Tuấn Anh | 03/05 | ✅ Xong |
+| Task                                  | Người làm  | Deadline | Trạng thái |
+| ------------------------------------- | ---------- | -------- | ---------- |
+| Credits/Quota system                  | Việt Trung | 30/04    | ✅ Xong    |
+| Admin panel (user management)         | Việt Trung | 01/05    | ✅ Xong    |
+| Pipeline Versioning (draft/committed) | Việt Trung | 30/04    | ✅ Xong    |
+| Resizable panels UI                   | Việt Trung | 29/04    | ✅ Xong    |
+| Cải thiện SQL migration script (001)  | Tuấn Anh   | 02/05    | ✅ Xong    |
+| Fix Agent 3 system prompt             | Tuấn Anh   | 29/04    | ✅ Xong    |
+| CLAUDE.md + AGENTS.md documentation   | Tuấn Anh   | 03/05    | ✅ Xong    |
 
 ---
 
 ### Sprint 6 — 05/05 → 12/05/2026
 
-| Task | Người làm | Deadline | Trạng thái |
-| ---- | --------- | -------- | ---------- |
-| Landing Page v2 (SaaS redesign) | Trọng Minh | 08/05 | ✅ Xong |
-| Routing refactor (public/protected) | Trọng Minh | 08/05 | ✅ Xong |
-| Unit tests Landing Page | Trọng Minh | 08/05 | ✅ Xong |
-| Markdown preview improvements | Việt Trung | 09/05 | ✅ Xong |
-| i18n EN/VI (i18next) | Trọng Minh | 12/05 | ✅ Xong |
-| JOURNAL.md + WORKLOG.md cập nhật | Trọng Minh | 12/05 | ✅ Xong |
-| Pitch Deck slides | Cả nhóm | 13/05 | 🔄 Đang làm |
+| Task                                | Người làm  | Deadline | Trạng thái  |
+| ----------------------------------- | ---------- | -------- | ----------- |
+| Landing Page v2 (SaaS redesign)     | Trọng Minh | 08/05    | ✅ Xong     |
+| Routing refactor (public/protected) | Trọng Minh | 08/05    | ✅ Xong     |
+| Unit tests Landing Page             | Trọng Minh | 08/05    | ✅ Xong     |
+| Markdown preview improvements       | Việt Trung | 09/05    | ✅ Xong     |
+| i18n EN/VI (i18next)                | Trọng Minh | 12/05    | ✅ Xong     |
+| JOURNAL.md + WORKLOG.md cập nhật    | Trọng Minh | 12/05    | ✅ Xong     |
+| Pitch Deck slides                   | Cả nhóm    | 13/05    | 🔄 Đang làm |
 
 ---
 

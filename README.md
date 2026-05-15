@@ -4,12 +4,7 @@ Hệ thống multi-agent hỗ trợ chuyển đổi tài liệu sản phẩm th�
 
 Pipeline hiện tại gồm 3 stage:
 
-```mermaid
-flowchart LR
-  D["PRD / User Flow documents"] --> A1["Agent 1: Flow Extraction"]
-  A1 --> A2["Agent 2: Test Scenario Generation"]
-  A2 --> A3["Agent 3: Mobile Auto Platform YAML"]
-```
+[![](https://mermaid.ink/img/pako:eNpVzU1PwzAMBuC_YvncjSZdv3JAmijjwgENuLByiFqvq1iTyU3FYNp_J13FBDe_zvs4J6xsTahwu7ef1U6zg8d1aQCKTYlP6wJu4LUnhpV_9nNBfdsYqG01dGRcX-I7zGa3sBS-vmz8CoSCFWk3MAWTuj861pVrrfHt8fRSTEZejVTwQr2D54qM5tbCAxli_dfIyURXEylf5_bg-sn-Ixhgw22NyvFAAXbEnR4jnsZjJboddVSi8mOt-aPE0py9OWjzZm33y9gOzQ7VVu97n4ZDrR0VrW5Yd9ctk6mJ7-xgHKqFiMLLFVQnPI55HsVxLPJIpOkiyfMkwC9UMsnmWShEnMskFXEozwF-X_4N51kmhAzDLE5FIhdpcv4BVzp_3A?type=png)](https://mermaid.ai/live/edit#pako:eNpVzU1PwzAMBuC_YvncjSZdv3JAmijjwgENuLByiFqvq1iTyU3FYNp_J13FBDe_zvs4J6xsTahwu7ef1U6zg8d1aQCKTYlP6wJu4LUnhpV_9nNBfdsYqG01dGRcX-I7zGa3sBS-vmz8CoSCFWk3MAWTuj861pVrrfHt8fRSTEZejVTwQr2D54qM5tbCAxli_dfIyURXEylf5_bg-sn-Ixhgw22NyvFAAXbEnR4jnsZjJboddVSi8mOt-aPE0py9OWjzZm33y9gOzQ7VVu97n4ZDrR0VrW5Yd9ctk6mJ7-xgHKqFiMLLFVQnPI55HsVxLPJIpOkiyfMkwC9UMsnmWShEnMskFXEozwF-X_4N51kmhAzDLE5FIhdpcv4BVzp_3A)
 
 ## Mục Tiêu
 
@@ -29,9 +24,15 @@ Repo gồm 3 phần chính :
 
 Backend là orchestrator chính. Frontend gọi backend, backend tạo `tasks`, gọi agents service qua SSE, rồi lưu output chi tiết vào `agent_artifacts`.
 
-## Agents Pipeline
+[![](https://mermaid.ink/img/pako:eNqFUstu2zAQ_JUFr1X8lGRZKAK4bVIECNDEQlGgVQ9raS0Ltkh1STZJHf97SUlxcmov5HI1MztD6igKVZJIxfagHoodsoHbdS4BrCb-kYuvbsvFz1z63paVNCRL178eyvcbHl-uCQsDq7btkAAbLPY97ENfdairx5ZJa1jd3cA7-MLFjrRhNIoHGlYkjXasVVd0pGtnC8Zwv3JLVnDdGg2fSQ6McuPQmW1xg5o6_J3SpmLK7m_djMxpO9Gzf58JLi4un7tcGtA7fj7HehtxgHmvTL-sc6q9YHYFti3RkPbEIeebyANtbSWsbqCtWzrUkjy2D_cac0BmhgmbWlZujLYH8x9dwnL8wLUhKFVhGy8UgEG9d5t7u3rrHqKTKDf9_byMwd9UgjOO_9T_pnjvfwTQBo31iZU1re0lX69JBKLiuhSpYUuBaIgb9Edx9JK5MDtqXOjUlSXyPhe5PDlOi_K7Us0LjZWtdiLd4kG7U3-tn2qsGJtzl9084o_KSiPS-SKOOhWRHsWjSOPpaBlOojgMQ78kszAQTyKdLaJRmCym03g-TZLJMolOgfjTDZ6Mkmg5i_2XZRzF88Xs9Belof3c?type=png)](https://mermaid.ai/live/edit#pako:eNqFUstu2zAQ_JUFr1X8lGRZKAK4bVIECNDEQlGgVQ9raS0Ltkh1STZJHf97SUlxcmov5HI1MztD6igKVZJIxfagHoodsoHbdS4BrCb-kYuvbsvFz1z63paVNCRL178eyvcbHl-uCQsDq7btkAAbLPY97ENfdairx5ZJa1jd3cA7-MLFjrRhNIoHGlYkjXasVVd0pGtnC8Zwv3JLVnDdGg2fSQ6McuPQmW1xg5o6_J3SpmLK7m_djMxpO9Gzf58JLi4un7tcGtA7fj7HehtxgHmvTL-sc6q9YHYFti3RkPbEIeebyANtbSWsbqCtWzrUkjy2D_cac0BmhgmbWlZujLYH8x9dwnL8wLUhKFVhGy8UgEG9d5t7u3rrHqKTKDf9_byMwd9UgjOO_9T_pnjvfwTQBo31iZU1re0lX69JBKLiuhSpYUuBaIgb9Edx9JK5MDtqXOjUlSXyPhe5PDlOi_K7Us0LjZWtdiLd4kG7U3-tn2qsGJtzl9084o_KSiPS-SKOOhWRHsWjSOPpaBlOojgMQ78kszAQTyKdLaJRmCym03g-TZLJMolOgfjTDZ6Mkmg5i_2XZRzF88Xs9Belof3c)
 
-![Flow V1](docs/flow/flow_v1.png)
+## Tracing
+
+Dự án tích hợp Langfuse để theo dõi các lần chạy agent trong pipeline. Mỗi task có thể được gắn với trace theo `session_id`, `project_id`, `user_id` và upstream run, giúp team xem lại prompt, model response, tool/LLM calls, latency và trạng thái lỗi của từng stage Agent 1/2/3. Backend lưu metadata observability như `trace_id`, `trace_url`, model và thời gian chạy vào task; frontend dùng các thông tin này để mở nhanh trace khi cần debug hoặc phân tích lịch sử chạy.
+
+## Agents Pipeline and HITL
+
+![Flow V1](docs/flow/flow_v2.png)
 
 ## Agent 1: Flow Extraction
 
@@ -115,47 +116,75 @@ Output chính:
 
 Agent 3 chỉ translate scenario thành executable YAML, không thiết kế thêm test logic mới.
 
-## Workflow API Chính
+## Tech Stack
 
-Base path backend:
+| Layer              | Công nghệ                                                     |
+| ------------------ | ------------------------------------------------------------- |
+| Frontend           | React 18, TypeScript, Vite, Zustand, Tailwind CSS v4, i18next |
+| Backend            | Node.js, Express, Supabase JS SDK                             |
+| AI Agents          | Python, FastAPI, LangGraph, OpenAI-compatible API             |
+| Database & Storage | Supabase (PostgreSQL + Object Storage)                        |
+| Observability      | Langfuse (agent tracing)                                      |
+| Infrastructure     | Docker Compose, Nginx (reverse proxy), AWS EC2, acme.sh (SSL) |
 
-```txt
-/api/v1
-```
+## Cài Đặt và Chạy Local
 
-Các endpoint workflow:
-
-| Method | Path                               | Mục đích                                       |
-| ------ | ---------------------------------- | ---------------------------------------------- |
-| `POST` | `/workflows/extract-flows`         | Chạy Agent 1                                   |
-| `POST` | `/workflows/generate-testcases`    | Chạy Agent 2                                   |
-| `POST` | `/workflows/generate-automation`   | Chạy Agent 3                                   |
-| `GET`  | `/workflows/status/:task_id`       | Subscribe SSE progress                         |
-| `GET`  | `/workflows/tasks/:task_id`        | Lấy task, artifacts và compatibility testcases |
-| `POST` | `/workflows/tasks/:task_id/commit` | Commit một draft task                          |
-| `GET`  | `/workflows/staleness`             | Kiểm tra stale state                           |
-
-## Local Development
-
-Chạy bằng Docker Compose:
+**Yêu cầu:** Docker, Docker Compose
 
 ```bash
+# 1. Clone repo
+git clone https://github.com/a20-ai-thuc-chien/A20-App-155.git
+cd A20-App-155
+
+# 2. Tạo file .env cho từng service
+cp backend/.env.example backend/.env
+cp agents/.env.example agents/.env
+```
+
+**Thiết lập Supabase trước khi chạy:**
+
+1. Tạo project trên [supabase.com](https://supabase.com)
+2. Vào **Storage** → tạo 2 bucket:
+   - `documents` (lưu file upload của người dùng)
+   - `avatars` (lưu ảnh đại diện)
+3. Vào **SQL Editor** → chạy lần lượt 14 file migration trong `backend/migrations/` theo thứ tự từ `001_init.sql` đến `014_add_task_observability.sql`
+
+Điền các giá trị vào từng `.env`:
+
+**`backend/.env`** — cần có:
+
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
+- `AGENTS_BASE_URL=http://agents:8000` (nếu chạy qua Docker Compose)
+- `FRONTEND_URL=http://localhost:5173`
+
+**`agents/.env`** — cần có:
+
+- `OPENAI_API_KEY` và `OPENAI_API_BASE` (hoặc endpoint tương thích OpenAI)
+- `DEFAULT_MODEL` — tên model sử dụng
+
+```bash
+# 3. Build và khởi động toàn bộ hệ thống
 docker compose up --build
 ```
 
-Ports mặc định:
+Truy cập tại:
 
 - Frontend: `http://localhost:5173`
-- Backend: `http://localhost:3000`
-- Agents: `http://localhost:8000`
+- Backend API: `http://localhost:3000`
+- Agents API: `http://localhost:8000`
 
-Các lệnh kiểm tra thường dùng:
+## Deploy
 
-```bash
-cd backend
-npm test -- --runInBand
+**Live URL:** `https://a20-app-155.duckdns.org/`
 
-cd ../frontend
-npm run typecheck
-npm run build
+Hạ tầng production gồm ba service containerize chạy bằng Docker Compose trên AWS EC2 (Linux). Nginx đóng vai trò reverse proxy, xử lý HTTPS và forward traffic vào các container. SSL certificate được cấp miễn phí bằng acme.sh với DNS-01 challenge qua DuckDNS.
+
 ```
+Internet → Nginx (443/HTTPS) → Frontend  :5173
+                              → Backend   :3000
+                              → Agents    :8000
+```
+
+Database và Storage dùng Supabase managed — không tự host.
+
+Các service giao tiếp qua Docker internal network: backend gọi agents qua `http://agents:8000`.

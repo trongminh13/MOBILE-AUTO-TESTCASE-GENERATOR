@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AppShell } from '@/components/layout/AppShell';
 import { AuthPage } from '@/pages/Auth/AuthPage';
 import { LandingPage } from '@/pages/LandingPage';
+import { NotFoundPage } from '@/pages/NotFound';
 import { UpgradePlanPage } from '@/pages/UpgradePlan';
 import { AdminApp } from '@/pages/Admin';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -70,6 +71,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Router>
   );

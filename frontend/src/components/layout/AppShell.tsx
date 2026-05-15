@@ -13,6 +13,7 @@ import { TestScenarios } from '@/pages/TestScenarios';
 import { YamlExport } from '@/pages/YamlExport';
 import { ProfilePage } from '@/pages/Profile';
 import { ProjectSettings } from '@/pages/ProjectSettings';
+import { NotFoundPage } from '@/pages/NotFound';
 import { getProfile, listMyInvitations, acceptInvitation, type Profile, type ProjectInvitationItem } from '@/services/api';
 import { useQuotaStore } from '@/store/useQuotaStore';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
@@ -35,7 +36,10 @@ function InvitationsBell() {
     } catch { /* non-fatal */ }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timeout);
+  }, []);
   useEffect(() => {
     if (!message) return;
     const timeout = window.setTimeout(() => setMessage(null), 4000);
@@ -215,7 +219,7 @@ function AppTopBar() {
       <div className="flex items-center gap-3">
         <img src="/favicon.svg" alt="logo" className="w-7 h-7" />
         <span className="font-headline font-bold text-sm text-on-surface">
-          Mobile Test Generation
+          Mobile Auto
         </span>
         <span className="text-[10px] font-label text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full border border-outline-variant/30">
           v1.2.4
@@ -417,6 +421,7 @@ export const AppShell: React.FC = () => {
   const location = useLocation();
   const isProfileRoute = location.pathname === '/profile';
   const isProjectSettingsRoute = location.pathname.startsWith('/projects/') && location.pathname.endsWith('/settings');
+  const isUnknownAppRoute = location.pathname.startsWith('/app/') && location.pathname !== '/app/';
 
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
     return localStorage.getItem('project-panel-collapsed') === 'true';
@@ -470,6 +475,8 @@ export const AppShell: React.FC = () => {
               <ProfilePage />
             ) : isProjectSettingsRoute ? (
               <ProjectSettings />
+            ) : isUnknownAppRoute ? (
+              <NotFoundPage mode="panel" />
             ) : (
               (Object.entries(STEP_COMPONENTS) as [StepId, React.ComponentType][]).map(
                 ([id, Component]) => (
@@ -484,7 +491,7 @@ export const AppShell: React.FC = () => {
             )}
           </div>
 
-          {!isProfileRoute && !isProjectSettingsRoute && (
+          {!isProfileRoute && !isProjectSettingsRoute && !isUnknownAppRoute && (
             <WorkflowStepper
               steps={workflow.steps}
               activeStep={workflow.activeStep}
