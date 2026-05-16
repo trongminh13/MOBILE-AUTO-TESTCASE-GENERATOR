@@ -1,6 +1,6 @@
 # Mobile Auto Testcase Generator
 
-Hệ thống multi-agent hỗ trợ chuyển đổi tài liệu sản phẩm thành test scenario và automation YAML cho mobile testing.
+Nền tảng multi-agent AI hỗ trợ chuyển đổi tài liệu sản phẩm thành UX flows, QA test scenarios và YAML automation scripts cho mobile testing. Dự án giúp QA/Product team rút ngắn thời gian phân tích yêu cầu, chuẩn hóa test logic, theo dõi lịch sử chạy agent và viết lại test hồi quy từng phần khi tài liệu thay đổi. Hệ thống gồm frontend quản lý project/tài liệu, backend orchestration, Supabase persistence và pipeline 3 agent có observability qua Langfuse.
 
 ## Link Nhanh Cho BGK
 
