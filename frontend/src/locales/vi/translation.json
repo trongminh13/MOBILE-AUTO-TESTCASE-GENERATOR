@@ -15,7 +15,7 @@
       "effort": "Thao tác thủ công"
     },
     "pipeline": {
-      "tag": "ĐƯỜNG ỐNG XỬ LÝ",
+      "tag": "PIPELINE XỬ LÝ",
       "title": "Cách Hoạt Động",
       "subtitle": "Ba Agent chuyên biệt làm việc nối tiếp nhau — mỗi Agent có một nhiệm vụ duy nhất và rõ ràng.",
       "flowInput": "Đầu vào: PRD + User Flow + Mô Tả UI",
@@ -62,7 +62,7 @@
     "enterprise": {
       "tag": "TẠI SAO CÁC NHÓM CHỌN CHÚNG TÔI",
       "title": "Khả năng truy xuất nguồn gốc cấp doanh nghiệp,\nmà không bị quá tải.",
-      "feature1": "Đường ống toàn trình: PRD → Luồng chuẩn hóa → Kịch bản Test → YAML",
+      "feature1": "Pipeline toàn trình: PRD → Luồng chuẩn hóa → Kịch bản Test → YAML",
       "feature2": "Có sự kiểm duyệt của con người tại mỗi bước chuyển giao giữa các Agent",
       "feature3": "Vô hiệu hóa theo tầng — chạy lại Agent 1 và tự động cập nhật phần sau",
       "feature4": "Truy xuất nguồn gốc đầy đủ: bất kỳ bước YAML nào cũng có thể truy ngược về yêu cầu gốc",
@@ -81,7 +81,7 @@
     },
     "cta": {
       "ready": "SẴN SÀNG?",
-      "title": "Tự động hóa đường ống QA ngay hôm nay.",
+      "title": "Tự động hóa pipeline QA ngay hôm nay.",
       "subtitle": "Ngừng lãng phí hàng tuần để viết kịch bản test bằng tay. Hãy để 3 AI Agent làm việc đó trong vài giây — nhất quán, mọi lúc.",
       "startBtn": "Bắt Đầu Miễn Phí"
     },
