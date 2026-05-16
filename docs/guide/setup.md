@@ -11,19 +11,22 @@ Mobile Auto Testcase Generator — hướng dẫn cài đặt và chạy toàn b
 3. [Backend Setup (Node.js)](#2-backend-setup-nodejs)
 4. [Agents Setup (Python + LangGraph)](#3-agents-setup-python--langgraph)
 5. [Frontend Setup](#4-frontend-setup)
-6. [Chạy toàn bộ hệ thống](#chạy-toàn-bộ-hệ-thống)
-7. [Troubleshooting](#troubleshooting)
+6. [Chạy bằng Docker Compose](#chạy-bằng-docker-compose)
+7. [Chạy toàn bộ hệ thống thủ công](#chạy-toàn-bộ-hệ-thống-thủ-công)
+8. [Troubleshooting](#troubleshooting)
 
 ---
 
 ## Yêu cầu hệ thống
 
-| Tool    | Version tối thiểu |
-| ------- | ----------------- |
-| Node.js | 18+               |
-| Python  | 3.11+             |
-| npm     | 9+                |
-| pip     | 23+               |
+| Tool           | Version tối thiểu |
+| -------------- | ----------------- |
+| Node.js        | 18+               |
+| Python         | 3.11+             |
+| npm            | 9+                |
+| pip            | 23+               |
+| Docker         | 24+               |
+| Docker Compose | 2+                |
 
 ---
 
@@ -52,49 +55,8 @@ Vào **Settings → API** trong project dashboard:
 
 Vào **SQL Editor** → **New query** → paste và **Run**:
 
-```sql
--- Documents table
-CREATE TABLE IF NOT EXISTS documents (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  file_name TEXT NOT NULL,
-  file_type TEXT NOT NULL,
-  file_path TEXT NOT NULL,
-  file_size INTEGER NOT NULL,
-  folder_id TEXT,
-  status TEXT DEFAULT 'uploaded',
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Tasks table
-CREATE TABLE IF NOT EXISTS tasks (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  document_id UUID NOT NULL REFERENCES documents(id),
-  type TEXT NOT NULL,
-  status TEXT DEFAULT 'pending',
-  prompt_profile TEXT,
-  result JSONB,
-  error TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Testcases table
-CREATE TABLE IF NOT EXISTS testcases (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  task_id UUID NOT NULL REFERENCES tasks(id),
-  feature_name TEXT NOT NULL,
-  flow_name TEXT NOT NULL,
-  scenario_data JSONB,
-  automation_yaml TEXT,
-  yaml_filename TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Indexes
-CREATE INDEX IF NOT EXISTS idx_tasks_document_id ON tasks(document_id);
-CREATE INDEX IF NOT EXISTS idx_testcases_task_id ON testcases(task_id);
+```path
+@backend/migrations
 ```
 
 ### 1.4. Tạo Storage Bucket
@@ -124,25 +86,7 @@ Copy file mẫu và điền thông tin:
 cp .env.example .env
 ```
 
-Mở `backend/.env`:
-
-```env
-# Server
-PORT=3000
-NODE_ENV=development
-
-# Supabase (bắt buộc)
-SUPABASE_URL=https://<project-ref>.supabase.co
-SUPABASE_PUBLISHABLE_KEY=sb_publishable_<your-publishable-key>
-SUPABASE_SECRET_KEY=sb_secret_<your-secret-key>
-SUPABASE_STORAGE_BUCKET=documents
-
-# AI Agents
-AGENTS_BASE_URL=http://localhost:8000
-
-# Upload limits (bytes)
-MAX_FILE_SIZE=10485760
-```
+Mở `backend/.env` và điền các giá trị biến môi trường cần thiết theo hướng dẫn.
 
 Tạo tài khoản Admin
 
@@ -197,18 +141,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Mở `agents/.env`:
-
-```env
-# Custom LLM Provider (OpenAI-compatible API)
-OPENAI_API_KEY=
-OPENAI_API_BASE=http://localhost:20128/v1
-DEFAULT_MODEL=kr/claude-sonnet-4.5
-
-# Server
-PORT=8000
-HOST=0.0.0.0
-```
+Mở `agents/.env` và điền các giá trị biến môi trường cần thiết theo hướng dẫn.
 
 > 💡 `OPENAI_API_KEY` có thể để rỗng nếu provider không yêu cầu. `OPENAI_API_BASE` trỏ tới endpoint tương thích OpenAI API của bạn.
 
@@ -244,7 +177,48 @@ Frontend chạy tại: **http://localhost:5173** (hoặc port Vite hiển thị)
 
 ---
 
-## Chạy toàn bộ hệ thống
+## Chạy bằng Docker Compose
+
+Cách nhanh nhất để chạy local là dùng `docker-compose.yml` ở root repo.
+
+Chi tiết xem [docs/guide/DOCKER_SETUP.md](DOCKER_SETUP.md).
+
+```bash
+# 1. Tạo file env cho các service
+cp backend/.env.example backend/.env
+cp agents/.env.example agents/.env
+```
+
+Trong `backend/.env`, điền Supabase config và dùng agents URL theo Docker network:
+
+```env
+AGENTS_BASE_URL=http://agents:8000
+```
+
+Trong `agents/.env`, điền LLM config. Nếu provider chạy trên máy host, có thể dùng:
+
+```env
+OPENAI_API_BASE=http://host.docker.internal:<port>/v1
+```
+
+```bash
+# Build và chạy toàn bộ hệ thống
+docker compose up --build
+```
+
+Truy cập:
+
+- Frontend: `http://localhost:5173`
+- Backend API: `http://localhost:3000`
+- Agents API: `http://localhost:8000`
+
+Dừng hệ thống:
+
+```bash
+docker compose down
+```
+
+## Chạy toàn bộ hệ thống thủ công
 
 Mở **3 terminal** song song:
 

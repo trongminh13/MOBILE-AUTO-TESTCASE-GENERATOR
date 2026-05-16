@@ -2,6 +2,34 @@
 
 Hệ thống multi-agent hỗ trợ chuyển đổi tài liệu sản phẩm thành test scenario và automation YAML cho mobile testing.
 
+## Link Nhanh Cho BGK
+
+- Link live URL: https://a20-app-155.duckdns.org/
+- Link video demo: 
+- Link pitch deck: https://docs.google.com/presentation/d/1-DZR6atpklafEUm-ammYmskTcD5a7Iph/edit?usp=sharing&ouid=106758779236728638590&rtpof=true&sd=true
+- Hướng dẫn cài đặt: [docs/guide/setup.md](docs/guide/setup.md)
+
+## Tính Năng Chính
+
+- Landing page giới thiệu sản phẩm và điều hướng vào app.
+- Xác thực người dùng bằng email/password, OAuth, reset password và update password.
+- Hồ sơ người dùng: tạo/cập nhật thông tin cá nhân, upload avatar.
+- Quản lý project, folder và cây tài liệu theo workspace.
+- Upload, preview, đọc nội dung, đổi tên, di chuyển và xóa tài liệu.
+- Phân quyền project theo vai trò owner/admin/editor/viewer.
+- Mời thành viên vào project và xử lý invitation.
+- Agent 1 trích xuất UX flows từ tài liệu sản phẩm.
+- Agent 2 sinh QA test scenarios theo flow, gồm happy/negative/edge cases.
+- Agent 3 sinh YAML automation script cho Mobile Auto Platform.
+- Theo dõi tiến trình agent real-time qua SSE, lưu lịch sử task và artifact.
+- Versioning pipeline: commit output, kiểm tra stale downstream và partial rerun.
+- Export YAML theo flow/scenario để dùng cho mobile automation.
+- Quản lý quota/credits, plan Free/Pro và trang nâng cấp gói.
+- Admin console: dashboard, funnel analytics, quản lý user, plan, suspend và reset credits.
+- Lưu trữ dữ liệu bằng Supabase PostgreSQL và Supabase Object Storage.
+- Observability với Langfuse trace cho các lần chạy agent.
+- Giao diện đa ngôn ngữ Việt/Anh.
+
 Pipeline hiện tại gồm 3 stage:
 
 [![](https://mermaid.ink/img/pako:eNpVzU1PwzAMBuC_YvncjSZdv3JAmijjwgENuLByiFqvq1iTyU3FYNp_J13FBDe_zvs4J6xsTahwu7ef1U6zg8d1aQCKTYlP6wJu4LUnhpV_9nNBfdsYqG01dGRcX-I7zGa3sBS-vmz8CoSCFWk3MAWTuj861pVrrfHt8fRSTEZejVTwQr2D54qM5tbCAxli_dfIyURXEylf5_bg-sn-Ixhgw22NyvFAAXbEnR4jnsZjJboddVSi8mOt-aPE0py9OWjzZm33y9gOzQ7VVu97n4ZDrR0VrW5Yd9ctk6mJ7-xgHKqFiMLLFVQnPI55HsVxLPJIpOkiyfMkwC9UMsnmWShEnMskFXEozwF-X_4N51kmhAzDLE5FIhdpcv4BVzp_3A?type=png)](https://mermaid.ai/live/edit#pako:eNpVzU1PwzAMBuC_YvncjSZdv3JAmijjwgENuLByiFqvq1iTyU3FYNp_J13FBDe_zvs4J6xsTahwu7ef1U6zg8d1aQCKTYlP6wJu4LUnhpV_9nNBfdsYqG01dGRcX-I7zGa3sBS-vmz8CoSCFWk3MAWTuj861pVrrfHt8fRSTEZejVTwQr2D54qM5tbCAxli_dfIyURXEylf5_bg-sn-Ixhgw22NyvFAAXbEnR4jnsZjJboddVSi8mOt-aPE0py9OWjzZm33y9gOzQ7VVu97n4ZDrR0VrW5Yd9ctk6mJ7-xgHKqFiMLLFVQnPI55HsVxLPJIpOkiyfMkwC9UMsnmWShEnMskFXEozwF-X_4N51kmhAzDLE5FIhdpcv4BVzp_3A)
@@ -127,52 +155,6 @@ Agent 3 chỉ translate scenario thành executable YAML, không thiết kế th�
 | Observability      | Langfuse (agent tracing)                                      |
 | Infrastructure     | Docker Compose, Nginx (reverse proxy), AWS EC2, acme.sh (SSL) |
 
-## Cài Đặt và Chạy Local
-
-**Yêu cầu:** Docker, Docker Compose
-
-```bash
-# 1. Clone repo
-git clone https://github.com/a20-ai-thuc-chien/A20-App-155.git
-cd A20-App-155
-
-# 2. Tạo file .env cho từng service
-cp backend/.env.example backend/.env
-cp agents/.env.example agents/.env
-```
-
-**Thiết lập Supabase trước khi chạy:**
-
-1. Tạo project trên [supabase.com](https://supabase.com)
-2. Vào **Storage** → tạo 2 bucket:
-   - `documents` (lưu file upload của người dùng)
-   - `avatars` (lưu ảnh đại diện)
-3. Vào **SQL Editor** → chạy lần lượt 14 file migration trong `backend/migrations/` theo thứ tự từ `001_init.sql` đến `014_add_task_observability.sql`
-
-Điền các giá trị vào từng `.env`:
-
-**`backend/.env`** — cần có:
-
-- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
-- `AGENTS_BASE_URL=http://agents:8000` (nếu chạy qua Docker Compose)
-- `FRONTEND_URL=http://localhost:5173`
-
-**`agents/.env`** — cần có:
-
-- `OPENAI_API_KEY` và `OPENAI_API_BASE` (hoặc endpoint tương thích OpenAI)
-- `DEFAULT_MODEL` — tên model sử dụng
-
-```bash
-# 3. Build và khởi động toàn bộ hệ thống
-docker compose up --build
-```
-
-Truy cập tại:
-
-- Frontend: `http://localhost:5173`
-- Backend API: `http://localhost:3000`
-- Agents API: `http://localhost:8000`
-
 ## Deploy
 
 **Live URL:** `https://a20-app-155.duckdns.org/`
@@ -180,11 +162,9 @@ Truy cập tại:
 Hạ tầng production gồm ba service containerize chạy bằng Docker Compose trên AWS EC2 (Linux). Nginx đóng vai trò reverse proxy, xử lý HTTPS và forward traffic vào các container. SSL certificate được cấp miễn phí bằng acme.sh với DNS-01 challenge qua DuckDNS.
 
 ```
-Internet → Nginx (443/HTTPS) → Frontend  :5173
+Internet → Nginx (443/HTTPS)  → Frontend  :5173
                               → Backend   :3000
                               → Agents    :8000
 ```
 
 Database và Storage dùng Supabase managed — không tự host.
-
-Các service giao tiếp qua Docker internal network: backend gọi agents qua `http://agents:8000`.
