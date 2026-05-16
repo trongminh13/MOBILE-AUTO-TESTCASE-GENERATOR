@@ -8,11 +8,7 @@ Trong 30 giây đầu:
 * dành cho ai
 * tạo ra kết quả gì
 
-Theo đúng checklist trong tài liệu OCR:
-
 > “Người nghe có hiểu sản phẩm làm gì trong 30 giây đầu không?” 
-
----
 
 ## Nội dung chính
 
@@ -22,23 +18,19 @@ Theo đúng checklist trong tài liệu OCR:
 
 ### One-liner
 
-> Chúng tôi giúp các đội QA Mobile App giảm tới 80% effort viết automation test bằng hệ AI multi-agent có khả năng tự đọc tài liệu, phân tích flow nghiệp vụ và sinh executable scripts test cho Mobile Auto Platform.
+> Chúng tôi giúp các đội QA Mobile App giảm tới 80% effort viết automation test bằng hệ AI có khả năng tự đọc tài liệu, phân tích flow nghiệp vụ và sinh executable scripts test cho Mobile Auto Platform.
 
 ### Sub-message
 
-Document → Flow → Test Scenario → Executable Scripts
-
----
+Document → Flow Normalize → Test Scenario → Executable Scripts
 
 ## Script nói
 
 > Hiện nay, các đội QA vẫn đang mất rất nhiều thời gian để đọc tài liệu, phân tích nghiệp vụ, thiết kế testcase và viết automation script thủ công.
->
-> Chúng tôi xây dựng một hệ AI multi-agent có thể tự đọc tài liệu sản phẩm, sinh test scenarios và generate executable scripts cho hệ thống kiểm thử Mobile App.
->
+> 
+> Chúng tôi xây dựng một hệ AI có thể tự đọc tài liệu sản phẩm, sinh test scenarios và generate executable scripts cho hệ thống kiểm thử Mobile App.
+> 
 > Mục tiêu là giảm đáng kể effort thủ công và chuẩn hóa quy trình QA automation.
-
----
 
 # 02. Problem — Nỗi đau thị trường
 
@@ -53,8 +45,6 @@ Theo “Hook Engine” trong OCR:
 * pain hook
 * behavior hook
 * shift hook 
-
----
 
 ## Nội dung chính
 
@@ -80,8 +70,6 @@ Document
 * mobile app complexity tăng
 * QA team khó scale theo tốc độ sản phẩm
 
----
-
 ## Script nói
 
 > Một QA engineer khi nhận feature mới thường phải đọc toàn bộ tài liệu, tự phân tích flow, nghĩ testcase rồi viết automation script cho framework kiểm thử.
@@ -89,8 +77,6 @@ Document
 > Quy trình này tốn rất nhiều thời gian, phụ thuộc mạnh vào kinh nghiệm cá nhân và rất khó scale khi sản phẩm phát triển nhanh.
 >
 > Trong khi đó, doanh nghiệp ngày càng cần release nhanh hơn nhưng vẫn phải đảm bảo chất lượng sản phẩm.
-
----
 
 # 03. Customer — Khách hàng mục tiêu
 
@@ -101,8 +87,6 @@ Làm rõ:
 * ai trả tiền
 * ai dùng sản phẩm
 * pain thuộc về ai
-
----
 
 ## Nội dung chính
 
@@ -128,8 +112,6 @@ Làm rõ:
 | QA Lead     | Khó chuẩn hóa chất lượng      |
 | Company     | QA cost cao, release chậm     |
 
----
-
 ## Script nói
 
 > Người dùng trực tiếp của hệ thống là QA engineers và automation testers.
@@ -137,8 +119,6 @@ Làm rõ:
 > Nhưng người thực sự chịu cost là doanh nghiệp và QA leads — những người đang phải duy trì một quy trình kiểm thử tốn nhiều nhân lực và khó chuẩn hóa.
 >
 > Đây đặc biệt là pain lớn với các đội Mobile App có tốc độ release nhanh.
-
----
 
 # 04. Solution — Cách tiếp cận mới
 
@@ -150,8 +130,6 @@ Phải nói:
 > AI giải quyết workflow thế nào.
 
 Theo “Technology second”. 
-
----
 
 ## Nội dung chính
 
@@ -173,8 +151,6 @@ Document
 * sinh structured testing artifacts
 * generate executable Scripts
 
----
-
 ## Script nói
 
 > Thay vì để QA làm toàn bộ quy trình bằng tay, chúng tôi dùng một pipeline multi-agent để tự động hóa từng bước.
@@ -185,8 +161,6 @@ Document
 >
 > Kết quả là từ document ban đầu, hệ thống có thể tạo ra automation-ready output chỉ trong vài phút.
 
----
-
 # 05. Product / Demo — Demo sản phẩm
 
 ## Mục tiêu slide
@@ -196,8 +170,6 @@ Document
 Theo OCR:
 
 > “Demo là một câu chuyện, không phải walkthrough.” 
-
----
 
 ## Kịch bản demo
 
@@ -228,8 +200,6 @@ Document
 → executable Scripts
 trong vài phút
 
----
-
 ## Script nói
 
 > Đây là một tài liệu feature thực tế của Mobile App.
@@ -240,8 +210,6 @@ trong vài phút
 > AI sẽ tự extract flow nghiệp vụ, generate test scenarios và cuối cùng sinh executable Scripts cho Mobile Auto Platform.
 >
 > Đây là output Scripts đã có thể đưa vào framework kiểm thử.
-
----
 
 # 06. Market — Quy mô thị trường
 
@@ -260,8 +228,6 @@ trong vài phút
 * doanh nghiệp cần giảm QA cost
 * automation testing đang phổ biến
 
----
-
 ## Script nói
 
 > Chúng tôi tin đây là thời điểm phù hợp vì AI hiện đã đủ khả năng hiểu tài liệu nghiệp vụ và workflow testing.
@@ -269,8 +235,6 @@ trong vài phút
 > Đồng thời, doanh nghiệp đang chịu áp lực release nhanh hơn nhưng không thể tăng QA headcount mãi mãi.
 >
 > Điều này tạo ra nhu cầu lớn cho AI-native QA automation systems.
-
----
 
 # 07. Business Model — Mô hình kinh doanh
 
@@ -290,15 +254,11 @@ trong vài phút
 * số agent executions
 * enterprise integration
 
----
-
 ## Script nói
 
 > Mô hình phù hợp nhất hiện tại là SaaS subscription hoặc usage-based pricing dựa trên số lượng generation runs và tài liệu xử lý.
 >
 > Với enterprise, chúng tôi có thể triển khai private deployment và tích hợp trực tiếp vào QA workflow nội bộ.
-
----
 
 # 08. Traction — Bằng chứng hiện tại
 
@@ -319,8 +279,6 @@ trong vài phút
 * Scripts execution success
 * manual effort reduction
 
----
-
 ## Script nói
 
 > Hiện tại chúng tôi đã build được full end-to-end pipeline từ document tới executable Scripts.
@@ -328,8 +286,6 @@ trong vài phút
 > Hệ thống đã hỗ trợ tracing, observability và partial rerun để phục vụ QA workflow thực tế.
 >
 > Chúng tôi đang trong giai đoạn validation và cần thêm dữ liệu thực tế để tiếp tục improve quality.
-
----
 
 # 09. Competition — Moat & khác biệt
 
@@ -351,8 +307,6 @@ Khác biệt:
 * enterprise integration
 * testing-specific evaluation
 
----
-
 ## Script nói
 
 > Điểm khác biệt lớn nhất là chúng tôi không chỉ generate text như chatbot thông thường.
@@ -360,8 +314,6 @@ Khác biệt:
 > Hệ thống hiểu workflow QA và sinh ra structured artifacts có thể dùng trực tiếp cho automation testing.
 >
 > Về dài hạn, moat sẽ đến từ domain-specific QA data và execution feedback loop.
-
----
 
 # 10. Team — Đội ngũ
 
@@ -374,15 +326,11 @@ Khác biệt:
 * hiểu AI orchestration systems
 * tự build fullstack + AI pipeline
 
----
-
 ## Script nói
 
 > Điểm mạnh của team là chúng tôi hiểu bài toán QA thực tế trước khi áp dụng AI.
 >
 > Team có kinh nghiệm về mobile automation, AI orchestration và software engineering nên có thể xây dựng toàn bộ pipeline end-to-end.
-
----
 
 # 11. Roadmap — Tương lai sản phẩm
 
@@ -406,15 +354,11 @@ Khác biệt:
 * AI-native QA platform
 * self-improving testing system
 
----
-
 ## Script nói
 
 > Trong ngắn hạn, chúng tôi tập trung cải thiện chất lượng generation và mở rộng dataset QA thực tế.
 >
 > Xa hơn, mục tiêu là xây dựng một AI-native QA platform có khả năng tự cải thiện thông qua execution feedback loop.
-
----
 
 # 12. Ask / Closing — Lời kêu gọi
 
@@ -430,8 +374,6 @@ Khác biệt:
 ### Closing line
 
 > Chúng tôi tin rằng QA automation sẽ chuyển từ “script writing” sang “AI-orchestrated testing”.
-
----
 
 ## Script nói
 

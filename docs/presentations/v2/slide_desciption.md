@@ -11,7 +11,6 @@ Slide mở đầu dùng để định vị sản phẩm trong 30 giây đầu ti
 
 Phần headline nên định vị sản phẩm theo hướng:
 
-* AI-native QA Automation Platform
 * AI Multi-Agent System for Mobile Testing
 
 Trung tâm slide là one-liner mô tả:
