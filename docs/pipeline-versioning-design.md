@@ -103,15 +103,15 @@ flowchart LR
 
 Git giải quyết bài toán tương tự trong quản lý source code:
 
-| Git | A20 Pipeline |
-|-----|-------------|
-| File content | Agent output (flows, scenarios, YAML) |
-| SHA commit hash | Content hash của artifact |
-| Commit | Agent run |
-| Parent commit | Source run (dựa trên run nào) |
-| Dirty working tree | Stale state |
-| `git status` | Staleness check |
-| Must pull before push | Must reconcile before advance |
+| Git                   | A20 Pipeline                          |
+| --------------------- | ------------------------------------- |
+| File content          | Agent output (flows, scenarios, YAML) |
+| SHA commit hash       | Content hash của artifact             |
+| Commit                | Agent run                             |
+| Parent commit         | Source run (dựa trên run nào)         |
+| Dirty working tree    | Stale state                           |
+| `git status`          | Staleness check                       |
+| Must pull before push | Must reconcile before advance         |
 
 ### 5.2 Nguyên lý cốt lõi: Content Hash
 
@@ -342,15 +342,15 @@ CREATE TABLE document_snapshots (
 
 ## 11. Effort estimate
 
-| Phase | Nội dung | Effort |
-|-------|----------|--------|
-| P1 | Schema migration (hash columns, version_status) | 0.5 ngày |
-| P2 | Tính & lưu input/output hash khi agent run | 1 ngày |
-| P3 | Staleness check API | 1 ngày |
-| P4 | Frontend: banner stale + block advance | 1.5 ngày |
-| P5 | Document hash tracking khi upload/update | 1 ngày |
-| P6 | Draft/Commit UX cho HITL | 1 ngày |
-| P7 | Cache hit suggestion | 1 ngày |
+| Phase | Nội dung                                        | Effort   |
+| ----- | ----------------------------------------------- | -------- |
+| P1    | Schema migration (hash columns, version_status) | 0.5 ngày |
+| P2    | Tính & lưu input/output hash khi agent run      | 1 ngày   |
+| P3    | Staleness check API                             | 1 ngày   |
+| P4    | Frontend: banner stale + block advance          | 1.5 ngày |
+| P5    | Document hash tracking khi upload/update        | 1 ngày   |
+| P6    | Draft/Commit UX cho HITL                        | 1 ngày   |
+| P7    | Cache hit suggestion                            | 1 ngày   |
 
 **MVP (P1–P4): ~4 ngày** — giải quyết conflict cốt lõi
 **Full (P1–P6): ~6 ngày** — bao gồm document propagation + draft/commit UX

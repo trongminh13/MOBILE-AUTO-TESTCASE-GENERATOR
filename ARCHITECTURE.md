@@ -6,19 +6,7 @@ Tài liệu này mô tả chi tiết kiến trúc của hệ thống **Mobile Au
 
 Hệ thống được thiết kế theo kiến trúc Microservices tinh gọn, bao gồm 3 thành phần chính giao tiếp với nhau qua REST API và SSE (Server-Sent Events).
 
-```mermaid
-graph TD
-    Client[Client Browser / React UI] -->|HTTPS| Proxy[Nginx Reverse Proxy]
-    Proxy -->|Routing| FE[Frontend Vite]
-    Proxy -->|REST / SSE| BE[Backend Node.js]
-    Proxy -->|REST| Agents[Python Agents Service]
-    
-    BE <-->|Read/Write| DB[(Supabase PostgreSQL)]
-    BE <-->|Upload/Download| Storage[(Supabase Storage)]
-    
-    BE -->|Trigger Task & Stream Output| Agents
-    Agents -->|LLM Calls| LLM[OpenAI / Gemini / Local LLM]
-```
+[![](https://mermaid.ink/img/pako:eNptkttum0AQhl9ltBdVI9mOOdhgVFUKttNEchM3kFQq-GJrJnhr2EXLktg1fvcuYFfpgQuYGf5v5meWA1mLBIlHUkmLDYSzmIO-phlDrqLuAb4UryVKuIQHpGsFj7cr6Pc_1jdhuAxqWEqx20d3KeM7LXhBWWJXW3XN2rgFHkSlGE9ruJ5H11JwhTyBJ6bwX-U8CPW8IJjX4M8jn663jfZOmx38KP8rr-Eq1W7LaLlXG8FPGQQoX9j6PKG7-3P40GJIk8uvUhuoYeZH74OqoN9pY1-UKpUYfFlcrP5EHotMaGgmXnkT1BAoIWmKb-BT5eLvkQ0eSpamepUhLbfwTksl0hzuK1VU6vwBHXCy30CLxWeY0iwra9BhdF8gv7rV2_mEOeOsWRNmz_0b7bl5vyI9fZosIZ6SFfZIjjKnTUoOTeeYqA3mGBNPhwmV25jE_KiZgvJvQuRnTIoq3RDvmWalzqoioQpnjOr_JP9dlfpMUE5FxRXx7JHdNiHegeyI55oD23IMdzx0DdceuWaP7InnWANj5Fi2YzvW0HLG42OP_GynDgeubU5GE9NwJ8bEdczjL9pM05g?type=png)](https://mermaid.ai/live/edit#pako:eNptkttum0AQhl9ltBdVI9mOOdhgVFUKttNEchM3kFQq-GJrJnhr2EXLktg1fvcuYFfpgQuYGf5v5meWA1mLBIlHUkmLDYSzmIO-phlDrqLuAb4UryVKuIQHpGsFj7cr6Pc_1jdhuAxqWEqx20d3KeM7LXhBWWJXW3XN2rgFHkSlGE9ruJ5H11JwhTyBJ6bwX-U8CPW8IJjX4M8jn663jfZOmx38KP8rr-Eq1W7LaLlXG8FPGQQoX9j6PKG7-3P40GJIk8uvUhuoYeZH74OqoN9pY1-UKpUYfFlcrP5EHotMaGgmXnkT1BAoIWmKb-BT5eLvkQ0eSpamepUhLbfwTksl0hzuK1VU6vwBHXCy30CLxWeY0iwra9BhdF8gv7rV2_mEOeOsWRNmz_0b7bl5vyI9fZosIZ6SFfZIjjKnTUoOTeeYqA3mGBNPhwmV25jE_KiZgvJvQuRnTIoq3RDvmWalzqoioQpnjOr_JP9dlfpMUE5FxRXx7JHdNiHegeyI55oD23IMdzx0DdceuWaP7InnWANj5Fi2YzvW0HLG42OP_GynDgeubU5GE9NwJ8bEdczjL9pM05g)
 
 ## 2. Các thành phần chính
 
@@ -51,29 +39,7 @@ graph TD
 
 Hệ thống áp dụng mô hình **Stateful Pipeline có sự tham gia của con người (HITL)**:
 
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant BE as Backend
-    participant DB as Supabase
-    participant A1 as Agent 1
-    participant A2 as Agent 2
-
-    U->>BE: Chọn file & Gọi Agent 1
-    BE->>DB: Tạo Task mới (Status: Processing)
-    BE->>A1: Truyền content (REST)
-    A1-->>BE: Stream JSON output (SSE)
-    BE-->>U: Stream UI Real-time
-    A1->>BE: Trả về kết quả cuối (Completed)
-    BE->>DB: Lưu Output Hash & Trạng thái Draft
-    
-    U->>BE: Xác nhận (Commit) kết quả
-    BE->>DB: Đổi trạng thái thành Committed
-    
-    U->>BE: Gọi Agent 2
-    BE->>A2: Truyền Output của Agent 1
-    A2-->>U: Stream tiến trình...
-```
+[![](https://mermaid.ink/img/pako:eNptU02P0zAQ_SsjH9BWaqMmTTZNDis1bcWHEIs2jYRQLyZxE6uNk3VsxFL1wA9AggMnLlQcuIDEuTlwKOJ_5J_gtN1uu90cIs-8ee-Nx_YchVlEkIsKci0JC8mA4pjjdMxAfTnmgoY0x0xAALiAoCD8FPKGNebhcEpYdAoPvBr2ZY7f4IKc4j29xnsxUWv9Adi4g40x2xYErYsLb-hCP6nKjwwmdEbgETxWAT1W8oaqcuC5MKpWywxGuJhCWpVfKZz5AgtZuPCSZyEpCsrixgGnpysOlzdV-YFBmDFRi55dDf3Rrqqnt3ZN-IITnMIz__IFZFLkUhX6_vBOTdUF-7LgKVwRPGsJmpK90lZoxKvVd3irLGFarf4IuJZ1IpRV-Vk13M_SfEYEiRr39vb8328Jl1vnJ7hI1ChqqSWLQSTrJYUBxxOxJR3P79V6GQJLqtUvttFPqWgcet8z-vupKr9QEEfi6v-NJbBlq-4e8jk8GeNwysbBlHc7CKvyBz4-xZ5xPENBVYtM9bH-yRJN01ATxZxGyBVckiZKCU9xHaJ5zR8jkRA1bOSqZYT5dIzGbKE46n69zrL0lsYzGSfIneBZoSKZR1jcvod9lqsrTng_k0wg13SMjQhy5-gdcnXzXDM7ttF2bKNjWt1uE93U2bamW3bH6lqOrTt2Z9FE7zeuba1rGo7lGIal27Z9bjqL_2eRMpg?type=png)](https://mermaid.ai/live/edit#pako:eNptU02P0zAQ_SsjH9BWaqMmTTZNDis1bcWHEIs2jYRQLyZxE6uNk3VsxFL1wA9AggMnLlQcuIDEuTlwKOJ_5J_gtN1uu90cIs-8ee-Nx_YchVlEkIsKci0JC8mA4pjjdMxAfTnmgoY0x0xAALiAoCD8FPKGNebhcEpYdAoPvBr2ZY7f4IKc4j29xnsxUWv9Adi4g40x2xYErYsLb-hCP6nKjwwmdEbgETxWAT1W8oaqcuC5MKpWywxGuJhCWpVfKZz5AgtZuPCSZyEpCsrixgGnpysOlzdV-YFBmDFRi55dDf3Rrqqnt3ZN-IITnMIz__IFZFLkUhX6_vBOTdUF-7LgKVwRPGsJmpK90lZoxKvVd3irLGFarf4IuJZ1IpRV-Vk13M_SfEYEiRr39vb8328Jl1vnJ7hI1ChqqSWLQSTrJYUBxxOxJR3P79V6GQJLqtUvttFPqWgcet8z-vupKr9QEEfi6v-NJbBlq-4e8jk8GeNwysbBlHc7CKvyBz4-xZ5xPENBVYtM9bH-yRJN01ATxZxGyBVckiZKCU9xHaJ5zR8jkRA1bOSqZYT5dIzGbKE46n69zrL0lsYzGSfIneBZoSKZR1jcvod9lqsrTng_k0wg13SMjQhy5-gdcnXzXDM7ttF2bKNjWt1uE93U2bamW3bH6lqOrTt2Z9FE7zeuba1rGo7lGIal27Z9bjqL_2eRMpg)
 
 ## 4. Quyết định Kiến trúc (ADRs - Architecture Decision Records)
 
