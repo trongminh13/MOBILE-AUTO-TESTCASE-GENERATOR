@@ -22,8 +22,10 @@ function flowArtifactKey(flow, index) {
   return `flow:${index}:${title}`;
 }
 
-function scenarioArtifactKey(scenario, index) {
-  return `scenario:${index}:${scenario?.id ?? "unknown"}`;
+function scenarioArtifactKey(scenario) {
+  const flowName = scenario?.flow_name || "unknown";
+  const id = scenario?.id ?? "unknown";
+  return `scenario:${flowName}:${id}`;
 }
 
 function yamlArtifactKey(file, index) {
@@ -646,6 +648,7 @@ class WorkflowService {
               flowName: flow.name || flow.flowName || "Unknown",
               source: flow.source || "",
               steps: flow.steps || [],
+              ui_context: flow.ui_context || {},
             }));
 
             const outputHash = contentHash(mappedFlows);
@@ -761,6 +764,7 @@ class WorkflowService {
       name: f.flowName || f.name || "Unknown",
       source: f.source || "",
       steps: f.steps || [],
+      ui_context: f.ui_context || {},
     }));
 
     // Partial re-run: only process selected flows
@@ -843,7 +847,7 @@ class WorkflowService {
                       projectId: task.projectId,
                       agentType: "agent2",
                       artifactType: "scenario",
-                      artifactKey: scenarioArtifactKey(s, index),
+                      artifactKey: scenarioArtifactKey(s),
                       title: s.name || s.flow_name || "Scenario",
                       contentJson: s,
                       ordinal: s.__ordinal ?? index,
@@ -913,7 +917,7 @@ class WorkflowService {
               projectId: task.projectId,
               agentType: "agent2",
               artifactType: "scenario",
-              artifactKey: scenarioArtifactKey(scenario, index),
+              artifactKey: scenarioArtifactKey(scenario),
               title: scenario.name || scenario.flow_name || "Scenario",
               contentJson: scenario,
               ordinal: index,

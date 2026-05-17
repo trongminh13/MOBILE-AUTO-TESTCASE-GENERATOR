@@ -87,7 +87,12 @@ async def run_agent_2(
         markdown += "**Steps:**\n"
         for step in ts.steps:
             markdown += f"{step['id'] if isinstance(step, dict) else step.id}. {step['action'] if isinstance(step, dict) else step.action} -> {step['expected_result'] if isinstance(step, dict) else step.expected_result}\n"
-        markdown += f"\n**Expected Outcome:** {ts.expected_outcome}\n\n---\n\n"
+        markdown += f"\n**Expected Outcome:** {ts.expected_outcome}\n"
+        if ts.assert_hints:
+            markdown += "**Assert Hints:**\n"
+            for hint in ts.assert_hints:
+                markdown += f"- {hint}\n"
+        markdown += "\n---\n\n"
 
     return Agent2Output(
         feature_name=input_data.feature_name,

@@ -446,44 +446,20 @@ export const FlowAnalysis: React.FC = () => {
       rawMarkdown: string;
       featureCount?: number;
     };
-    const flows = r.flows ?? [];
-    
-    // Debug: log flows to see source values
-    if (flows.length > 0) {
-      console.log('[FlowAnalysis] Parsed flows:', {
-        count: flows.length,
-        featureCount: r.featureCount,
-        sampleFlows: flows.slice(0, 3).map(f => ({
-          flowName: f.flowName,
-          source: f.source,
-          stepsCount: f.steps.length,
-        })),
-      });
-    }
-    
-    return flows;
+    return r.flows ?? [];
   })();
 
-  // Validate session state: clear if docs or task are invalid
+  // Keep selectedDocIds in sync with the current project's documents.
+  // Must run unconditionally (not guarded by taskResult) so stale doc IDs from a
+  // previously-restored session are cleared immediately when the project changes.
   useEffect(() => {
-    if (taskResult && selectedDocIds.length > 0) {
-      // Check if all selected docs still exist
-      const existingDocIds = scopedDocuments.map(d => d.document_id);
-      const missingDocs = selectedDocIds.filter(id => !existingDocIds.includes(id));
-      
-      if (missingDocs.length > 0) {
-        console.log('[FlowAnalysis] Clearing session: missing docs', missingDocs);
-        setSelectedDocIds(prev => prev.filter(id => existingDocIds.includes(id)));
-        
-        // If no docs left, clear everything
-        const remainingDocs = selectedDocIds.filter(id => existingDocIds.includes(id));
-        if (remainingDocs.length === 0) {
-          clearTaskState();
-          api.deleteSessionState('flow_analysis', currentProjectId).catch(() => {});
-        }
-      }
-    }
-  }, [scopedDocuments, taskResult, selectedDocIds]);
+    if (selectedDocIds.length === 0) return;
+    const existingDocIds = new Set(scopedDocuments.map(d => d.document_id));
+    setSelectedDocIds(prev => {
+      const next = prev.filter(id => existingDocIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [scopedDocuments]);
 
   const flowGroups = groupFlowsByFeature(parsedFlows);
 

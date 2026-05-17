@@ -75,7 +75,7 @@ export function deriveSteps(
   const hasScenarios =
     taskProjectId === currentProjectId &&
     taskStatus === 'completed' &&
-    activeAgentType === 'agent2';
+    (activeAgentType === 'agent2' || activeAgentType === 'agent3');
 
   // Meta: lấy count nếu có trong taskResult, không bắt buộc
   const testcaseCount = (taskResult as any)?.testcases?.length as number | undefined;
