@@ -15,11 +15,29 @@ from pydantic import BaseModel, Field
 # Agent 1 — UX Flow Extraction
 # =============================================================================
 
+class ErrorSignal(BaseModel):
+    """Tín hiệu UI khi xảy ra lỗi trong một flow."""
+    trigger: str = Field(..., description="Điều kiện gây ra lỗi, VD: 'empty required field'")
+    ui_text: str | None = Field(default=None, description="Exact text hiển thị trên UI; None nếu PRD không specify")
+    element: str | None = Field(default=None, description="UI element hiển thị lỗi, VD: 'amount field'")
+
+
+class FlowUIContext(BaseModel):
+    """Context UI cụ thể cho một flow, được Agent 1 extract từ tài liệu."""
+    active_screen: str | None = Field(default=None, description="Màn hình user đang thao tác")
+    elements: list[str] = Field(default_factory=list, description="UI elements visible trên active_screen")
+    success_screen: str | None = Field(default=None, description="Màn hình sau khi flow hoàn thành thành công")
+    success_signals: list[str] = Field(default_factory=list, description="Observable UI changes khi thành công")
+    validation_rules: list[dict] = Field(default_factory=list, description="[{field, constraint}] cho từng field có validation")
+    error_signals: list[ErrorSignal] = Field(default_factory=list, description="Tín hiệu UI khi có lỗi")
+
+
 class UXFlow(BaseModel):
     """Một UX flow được trích xuất từ tài liệu."""
     name: str = Field(..., description="Tên flow, VD: 'Login Flow'")
     source: str = Field(..., description="Nguồn tham chiếu: 'Big Feature > Sub Feature'")
     steps: list[str] = Field(default_factory=list, description="Các bước trong flow")
+    ui_context: FlowUIContext = Field(default_factory=FlowUIContext, description="UI context tương ứng với flow này")
 
 
 class Agent1Output(BaseModel):
@@ -56,7 +74,8 @@ class TestScenario(BaseModel):
     preconditions: list[str] = Field(default_factory=list, description="Điều kiện tiên quyết")
     steps: list[TestStep] = Field(default_factory=list, description="Các bước test")
     test_data: dict[str, Any] = Field(default_factory=dict, description="Dữ liệu test")
-    expected_outcome: str = Field(default="", description="Kết luận cuối cùng mong đợi")
+    expected_outcome: str = Field(default="", description="Kết luận cuối cùng mong đợi (behavioral description)")
+    assert_hints: list[str] = Field(default_factory=list, description="Observable UI signals cho Agent 3 sinh assert; dùng 'TODO:' nếu text chưa rõ")
     flow_name: str = Field(default="", description="Tên UX flow nguồn (từ Agent 1)")
     feature_name: str = Field(default="", description="Tên feature nhóm (từ flow.source)")
 

@@ -6,6 +6,8 @@ Supports multi-feature documents by processing each feature separately.
 
 from __future__ import annotations
 
+import json
+import logging
 import os
 import re
 
@@ -13,8 +15,10 @@ from typing import Any
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
-from src.prompts import AGENT_1_EXTRACTION
-from src.schemas import Agent1Input, Agent1Output, UXFlow
+from src.prompts import AGENT_1_EXTRACTION, AGENT_1_UI_CONTEXT
+from src.schemas import Agent1Input, Agent1Output, FlowUIContext, UXFlow
+
+logger = logging.getLogger(__name__)
 
 
 def _split_by_big_features(raw_text: str) -> list[tuple[str, str]]:
@@ -123,6 +127,58 @@ def _parse_flows_from_markdown(markdown: str) -> list[UXFlow]:
     return flows
 
 
+async def _enrich_flows_with_ui_context(
+    feature_content: str,
+    flows: list[UXFlow],
+    llm: ChatOpenAI,
+    trace_context: Any | None,
+    feature_idx: int,
+) -> list[UXFlow]:
+    """
+    Call LLM once per feature to extract UI context for each flow.
+    Returns flows with ui_context populated; falls back to empty context on failure.
+    """
+    if not flows:
+        return flows
+
+    flow_names = [f.name for f in flows]
+    messages = [
+        SystemMessage(content=AGENT_1_UI_CONTEXT),
+        HumanMessage(content=(
+            f"Flows to enrich: {json.dumps(flow_names)}\n\n"
+            f"Feature document:\n{feature_content[:8000]}"
+        )),
+    ]
+
+    config = (
+        trace_context.langchain_config(f"agent1.ui_context.{feature_idx + 1}")
+        if trace_context
+        else None
+    )
+
+    try:
+        response = await llm.ainvoke(messages, config=config)
+        text = response.content.strip()
+        # Strip markdown fences if present
+        fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
+        if fence_match:
+            text = fence_match.group(1).strip()
+        context_map: dict[str, dict] = json.loads(text)
+    except Exception as e:
+        logger.warning(f"[Agent1] UI context extraction failed for feature {feature_idx + 1}: {e}")
+        return flows
+
+    enriched = []
+    for flow in flows:
+        raw_ctx = context_map.get(flow.name, {})
+        try:
+            ui_ctx = FlowUIContext(**raw_ctx)
+        except Exception:
+            ui_ctx = FlowUIContext()
+        enriched.append(flow.model_copy(update={"ui_context": ui_ctx}))
+    return enriched
+
+
 async def run_agent_1(
     input_data: Agent1Input, model: str | None = None, trace_context: Any | None = None
 ) -> Agent1Output:
@@ -156,8 +212,11 @@ async def run_agent_1(
         response = await llm.ainvoke(messages, config=config)
         feature_markdown = response.content
 
-        # Parse flows from this feature
+        # Parse flows then enrich with UI context
         feature_flows = _parse_flows_from_markdown(feature_markdown)
+        feature_flows = await _enrich_flows_with_ui_context(
+            feature_content, feature_flows, llm, trace_context, feature_idx
+        )
         all_flows.extend(feature_flows)
         all_markdown_parts.append(feature_markdown)
 
@@ -221,8 +280,7 @@ async def stream_agent_1(
                     output = event["data"].get("output")
                     usage = getattr(output, "usage_metadata", None)
                     if usage:
-                        import logging as _log
-                        _log.getLogger(__name__).info(f"[Agent1 usage_metadata full] {usage}")
+                        logger.info(f"[Agent1 usage_metadata full] {usage}")
                         total_input_tokens += usage.get("input_tokens", 0)
                         total_output_tokens += usage.get("output_tokens", 0)
         else:
@@ -235,8 +293,11 @@ async def stream_agent_1(
                         "data": {"step": "agent_1", "token": chunk.content, "feature": feature_tag},
                     }
 
-        # Parse flows from this feature
+        # Parse flows then enrich with UI context (non-streaming call)
         feature_flows = _parse_flows_from_markdown(feature_markdown)
+        feature_flows = await _enrich_flows_with_ui_context(
+            feature_content, feature_flows, llm, trace_context, feature_idx
+        )
         all_flows.extend(feature_flows)
         all_markdown_parts.append(feature_markdown)
 

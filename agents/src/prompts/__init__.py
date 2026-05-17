@@ -17,5 +17,6 @@ def _load_prompt(filename: str) -> str:
 
 # System prompts loaded from files
 AGENT_1_EXTRACTION = _load_prompt("agent_1.txt")
+AGENT_1_UI_CONTEXT = _load_prompt("agent_1_ui_context.txt")
 AGENT_2_SCENARIOS = _load_prompt("agent_2.txt")
 AGENT_3_AUTOMATION = _load_prompt("agent_3.txt")
