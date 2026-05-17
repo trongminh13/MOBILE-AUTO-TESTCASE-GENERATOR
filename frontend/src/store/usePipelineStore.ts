@@ -56,7 +56,18 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
       if (data.agent1) updates[data.agent1.taskId] = data.agent1.versionStatus;
       if (data.agent2) updates[data.agent2.taskId] = data.agent2.versionStatus;
       if (data.agent3) updates[data.agent3.taskId] = data.agent3.versionStatus;
-      set((s) => ({ taskVersions: { ...s.taskVersions, ...updates } }));
+      set((s) => {
+        const next = { ...s.taskVersions };
+        for (const [id, status] of Object.entries(updates)) {
+          const prev = next[id];
+          // Never downgrade a committed task — fetchStaleness may carry stale data
+          // if it was issued before a commit resolved.
+          if (prev !== 'committed') {
+            next[id] = status;
+          }
+        }
+        return { taskVersions: next };
+      });
       return data;
     } catch (e) {
       set({ stalenessLoading: false });

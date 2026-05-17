@@ -242,6 +242,7 @@ export const YamlExport: React.FC = () => {
           latencyMs: t.observability?.latency_ms ?? null,
         };
       }));
+      return tasks;
     } finally {
       setHistoryLoading(false);
     }
@@ -319,6 +320,7 @@ export const YamlExport: React.FC = () => {
         }
       } catch { /* no session */ }
 
+      let sessionRestored = false;
       try {
         const s3 = await api.getSessionState('yaml_export', currentProjectId);
         if (s3?.taskId) {
@@ -329,11 +331,18 @@ export const YamlExport: React.FC = () => {
             ? artifactFiles
             : (t3?.testcases ?? []).filter((tc) => !!tc.automationYaml);
           setYamlFiles(files);
-          if (t3?.status === 'completed') restoreAgent3Session(s3.taskId, currentProjectId ?? '');
+          if (t3?.status === 'completed') {
+            restoreAgent3Session(s3.taskId, currentProjectId ?? '');
+            sessionRestored = true;
+          }
         }
       } catch { /* no session */ }
 
-      await loadAgent3History();
+      const historyTasks = await loadAgent3History();
+      // Auto-select latest history entry when no prior session was restored
+      if (!sessionRestored && historyTasks && historyTasks.length > 0) {
+        await handleSelectHistory(historyTasks[0].task_id);
+      }
     };
     init();
     return () => { sseCtrl.current?.abort(); };
@@ -366,7 +375,11 @@ export const YamlExport: React.FC = () => {
   useEffect(() => {
     if (!currentProjectId) return;
     pipelineStore.fetchStaleness(currentProjectId).then((data) => {
-      if (data.agent2) setAgent2VersionStatus(data.agent2.versionStatus);
+      // Use functional form to avoid overwriting 'committed' with stale 'draft'
+      // if this request was issued before a concurrent commit resolved.
+      if (data.agent2) setAgent2VersionStatus(prev =>
+        prev === 'committed' ? 'committed' : data.agent2!.versionStatus
+      );
       if (data.agent3) {
         setAgent3VersionStatus(data.agent3.versionStatus);
         setIsAgent3Stale(data.agent3.isStale);
@@ -535,7 +548,7 @@ export const YamlExport: React.FC = () => {
       setRunning(false);
       setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 3');
     }
-  }, [agent2ActiveTaskId, canMutateProject, framework, agent2Testcases, feedbackPrompt, selectedScenarioIds, agent3TaskId]);
+  }, [agent2ActiveTaskId, agent2IsCommitted, canMutateProject, framework, agent2Testcases, feedbackPrompt, selectedScenarioIds, agent3TaskId]);
 
   // ── Download single file ───────────────────────────────────────────────────
   const downloadFile = (tc: TestcaseItem) => {
