@@ -4,10 +4,10 @@ Nền tảng multi-agent AI hỗ trợ chuyển đổi tài liệu sản phẩm 
 
 ## Link Nhanh Cho BGK
 
-- Link live URL: https://a20-app-155.duckdns.org/
-- Link video demo: 
-- Link pitch deck: https://docs.google.com/presentation/d/1-DZR6atpklafEUm-ammYmskTcD5a7Iph/edit?usp=sharing&ouid=106758779236728638590&rtpof=true&sd=true
-- Hướng dẫn cài đặt: [docs/guide/setup.md](docs/guide/setup.md)
+- **Live URL:** [a20-app-155.duckdns.org](https://a20-app-155.duckdns.org/)
+- **Video Demo:** [YouTube](https://www.youtube.com/watch?v=P_6LTkgXI-M)
+- **Pitch Deck:** [Google Slides](https://docs.google.com/presentation/d/1-DZR6atpklafEUm-ammYmskTcD5a7Iph/edit?usp=sharing&ouid=106758779236728638590&rtpof=true&sd=true)
+- **Hướng dẫn cài đặt:** [docs/guide/setup.md](docs/guide/setup.md)
 
 ## Tính Năng Chính
 
