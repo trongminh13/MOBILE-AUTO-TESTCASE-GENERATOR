@@ -94,17 +94,14 @@ description: Verify the expected user flow.
 setup:
   setup_app: true
   package: vn.vsf.app.uat
-  stabilize_delay: 2.0
 
 steps:
   - action: wait_until
     text_contains: "Home"
-    timeout: 15.0
+
   - action: touch
     text_contains: "Continue"
     nth: 0
-    timeout: 15.0
-    wait_after: 1.0
 
 assert:
   - type: exists
