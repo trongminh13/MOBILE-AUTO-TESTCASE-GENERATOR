@@ -144,6 +144,13 @@ Output chính:
 
 Agent 3 chỉ translate scenario thành executable YAML, không thiết kế thêm test logic mới.
 
+## UI/UX Design System
+
+Mặc dù dự án không dùng Storybook để quản lý UI component độc lập do ưu tiên tốc độ phát triển, toàn bộ thiết kế giao diện (UI) và trải nghiệm người dùng (UX) đều đạt chuẩn **Production-grade Enterprise SaaS**:
+- **Design System nội bộ:** Giao diện được thiết kế nhất quán với Tailwind CSS v4, sử dụng Dark theme, Glassmorphism và layout Resizable (có thể thay đổi kích thước các panel).
+- **Thiết kế lưu vết (Snapshots):** Các bản thiết kế và ảnh chụp giao diện được lưu tại `frontend/docs/design/` nhằm tham chiếu.
+- **Micro-interactions:** Sử dụng Framer Motion cho các hoạt ảnh mượt mà, kết hợp với Skeleton Loading và SSE streaming tiến trình AI trực quan để tạo cảm giác thời gian thực.
+
 ## Tech Stack
 
 | Layer              | Công nghệ                                                     |
