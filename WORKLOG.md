@@ -29,7 +29,7 @@ Ghi lại phân công công việc, quyết định kỹ thuật, và brainstorm
 | **Landing Page v2**                | Đỗ Trọng Minh                | Tuần 6    | ✅ Hoàn thành |
 | **i18n (EN/VI)**                   | Đỗ Trọng Minh                | Tuần 6    | ✅ Hoàn thành |
 | **JOURNAL.md & WORKLOG.md**        | Đỗ Trọng Minh                | Tuần 6    | ✅ Hoàn thành |
-| **Pitch Deck**                     | Cả nhóm                      | Tuần 6    | 🔄 Đang làm   |
+| **Pitch Deck**                     | Cả nhóm                      | Tuần 6    | ✅ Hoàn thành |
 | **Deploy Production**              | Nguyễn Việt Trung            | Tuần 6    | ✅ Hoàn thành |
 
 ---
