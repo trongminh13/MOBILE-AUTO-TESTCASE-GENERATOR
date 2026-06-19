@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Tree,
   type MoveHandler,
@@ -345,6 +346,7 @@ function NameInputModal({
   onCancel: () => void;
   onSubmit: (name: string) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState(initialValue);
   const [submitting, setSubmitting] = useState(false);
 
@@ -374,7 +376,7 @@ function NameInputModal({
             }
           }}
           className="w-full rounded-xl border border-outline-variant/30 px-3 py-2 text-sm outline-none focus:border-primary"
-          placeholder="Nhập tên..."
+          placeholder={t('docMgmt.namePlaceholder')}
         />
         <div className="mt-4 flex justify-end gap-2">
           <button
@@ -383,7 +385,7 @@ function NameInputModal({
             disabled={submitting}
             className="px-3 py-2 rounded-lg text-xs font-bold bg-surface-container-high text-on-surface disabled:opacity-50"
           >
-            Hủy
+            {t('docMgmt.cancel')}
           </button>
           <button
             type="button"
@@ -396,15 +398,13 @@ function NameInputModal({
             disabled={submitting || !value.trim()}
             className="px-3 py-2 rounded-lg text-xs font-bold bg-primary text-white disabled:opacity-50"
           >
-            {submitting ? 'Đang lưu...' : submitLabel}
+            {submitting ? t('docMgmt.saving') : submitLabel}
           </button>
         </div>
       </div>
     </div>
   );
 }
-
-import { useTranslation } from 'react-i18next';
 
 export const DocumentManagement: React.FC = () => {
   const { t } = useTranslation();
@@ -494,7 +494,7 @@ export const DocumentManagement: React.FC = () => {
       ignoreWidth: false,
       breakPages: false,
     }).catch(() => {
-      setPreviewError('Không thể render preview DOCX');
+      setPreviewError(t('docMgmt.previewDocxError'));
     });
   }, [previewDocxBuffer]);
 
@@ -616,7 +616,7 @@ export const DocumentManagement: React.FC = () => {
   };
 
   const createProjectNode = async (name: string) => {
-    const created = await withProcessing('Đang tạo project...', () => api.createProject(name));
+    const created = await withProcessing(t('docMgmt.creatingProject'), () => api.createProject(name));
     upsertProject(created.data);
     setCurrentProject(created.data.project_id);
     const nodeId = makeNodeId('project', created.data.project_id);
@@ -632,7 +632,7 @@ export const DocumentManagement: React.FC = () => {
     const projectId = parent.projectId;
     const folderParentId = parent.type === 'folder' ? parent.folderId : null;
     const created = await withProcessing(
-      'Đang tạo folder...',
+      t('docMgmt.creatingFolder'),
       () =>
         api.createFolder({
           project_id: projectId,
@@ -652,9 +652,9 @@ export const DocumentManagement: React.FC = () => {
   const openCreateProjectDialog = () => {
     setNameDialog({
       open: true,
-      title: 'Tạo project mới',
-      label: 'Tên project',
-      submitLabel: 'Tạo project',
+      title: t('docMgmt.createProjectTitle'),
+      label: t('docMgmt.projectNameLabel'),
+      submitLabel: t('docMgmt.createProject'),
       mode: 'create-project',
       initialValue: 'New Project',
     });
@@ -676,9 +676,9 @@ export const DocumentManagement: React.FC = () => {
     if (!fallbackParent) return;
     setNameDialog({
       open: true,
-      title: 'Tạo folder mới',
-      label: 'Tên folder',
-      submitLabel: 'Tạo folder',
+      title: t('docMgmt.createFolderTitle'),
+      label: t('docMgmt.folderNameLabel'),
+      submitLabel: t('docMgmt.createFolder'),
       mode: 'create-folder',
       initialValue: 'New Folder',
       parentNodeId: fallbackParent,
@@ -693,9 +693,9 @@ export const DocumentManagement: React.FC = () => {
     if (!node) return;
     setNameDialog({
       open: true,
-      title: 'Đổi tên',
-      label: 'Tên mới',
-      submitLabel: 'Lưu',
+      title: t('docMgmt.renameTitle'),
+      label: t('docMgmt.newNameLabel'),
+      submitLabel: t('docMgmt.save'),
       mode: 'rename',
       initialValue: node.name,
       targetNodeId: effectiveNodeId,
@@ -719,21 +719,21 @@ export const DocumentManagement: React.FC = () => {
       const parsed = parseNodeId(nameDialog.targetNodeId);
       if (parsed.type === 'project') {
         const res = await withProcessing(
-          'Đang đổi tên project...',
+          t('docMgmt.renamingProject'),
           () => api.renameProject(parsed.rawId, name),
           makeNodeId('project', parsed.rawId),
         );
         upsertProject(res.data);
       } else if (parsed.type === 'folder') {
         const res = await withProcessing(
-          'Đang đổi tên folder...',
+          t('docMgmt.renamingFolder'),
           () => api.renameFolder(parsed.rawId, name),
           makeNodeId('folder', parsed.rawId),
         );
         upsertFolder(res.data);
       } else {
         const res = await withProcessing(
-          'Đang đổi tên file...',
+          t('docMgmt.renamingFile'),
           () => api.renameDocument(parsed.rawId, name),
           makeNodeId('file', parsed.rawId),
         );
@@ -752,9 +752,9 @@ export const DocumentManagement: React.FC = () => {
     } else {
       setNameDialog({
         open: true,
-        title: 'Tạo folder mới',
-        label: 'Tên folder',
-        submitLabel: 'Tạo folder',
+        title: t('docMgmt.createFolderTitle'),
+        label: t('docMgmt.folderLabel'),
+        submitLabel: t('docMgmt.createFolderSubmit'),
         mode: 'create-folder',
         initialValue: 'New Folder',
         parentNodeId: parentId,
@@ -789,7 +789,7 @@ export const DocumentManagement: React.FC = () => {
           const blobRes = await fetch(url);
           docxBuffer = await blobRes.arrayBuffer();
         } catch {
-          const error = 'Không thể tải nội dung DOCX';
+          const error = t('docMgmt.errorDocx');
           setPreviewError(error);
           setPreviewLoading(false);
           return;
@@ -809,7 +809,7 @@ export const DocumentManagement: React.FC = () => {
             }
           }
         } catch {
-          const error = 'Không thể tải nội dung tệp';
+          const error = t('docMgmt.errorFileContent');
           setPreviewError(error);
           setPreviewLoading(false);
           return;
@@ -825,7 +825,7 @@ export const DocumentManagement: React.FC = () => {
       setDocMgmtPreviewCache(doc.document_id, nextPreview);
       applyPreviewState(nextPreview);
     } catch {
-      setPreviewError('Không thể tạo link xem trước');
+      setPreviewError(t('docMgmt.errorPreviewLink'));
       setPreviewLoading(false);
     }
   };
@@ -838,12 +838,12 @@ export const DocumentManagement: React.FC = () => {
 
   const handleUploadFiles = async (files: File[]) => {
     if (!canMutateProject) {
-      setUploadError('Bạn chỉ có quyền xem project này');
+      setUploadError(t('docMgmt.viewerOnly'));
       return;
     }
     const context = getUploadContext();
     if (!context) {
-      setUploadError('Vui lòng chọn Project hoặc Folder để tải tài liệu');
+      setUploadError(t('docMgmt.selectProjectFirst'));
       return;
     }
 
@@ -852,18 +852,18 @@ export const DocumentManagement: React.FC = () => {
     for (const file of files) {
       const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
       if (!ALLOWED_EXTS.includes(ext)) {
-        skippedFiles.push(`${file.name} (không hỗ trợ)`);
+        skippedFiles.push(`${file.name} (${t('docMgmt.unsupported')})`);
         continue;
       }
       if (file.size > MAX_SIZE) {
-        skippedFiles.push(`${file.name} (quá dung lượng)`);
+        skippedFiles.push(`${file.name} (${t('docMgmt.tooLarge')})`);
         continue;
       }
       validFiles.push(file);
     }
 
     if (validFiles.length === 0) {
-      setUploadError(`Không có file hợp lệ để tải lên. ${skippedFiles.join(', ')}`);
+      setUploadError(`${t('docMgmt.noValidFiles')} ${skippedFiles.join(', ')}`);
       return;
     }
 
@@ -874,7 +874,7 @@ export const DocumentManagement: React.FC = () => {
       for (const file of validFiles) {
         try {
           const uploaded = await withProcessing(
-            `Đang tải lên: ${file.name}`,
+            t('docMgmt.uploading', { name: file.name }),
             () => api.uploadDocument(file, context.projectId, context.folderId ?? undefined),
             selectedNode?.id ?? null,
           );
@@ -889,10 +889,10 @@ export const DocumentManagement: React.FC = () => {
 
       const messages: string[] = [];
       if (skippedFiles.length > 0) {
-        messages.push(`Bỏ qua ${skippedFiles.length} file: ${skippedFiles.join(', ')}`);
+        messages.push(t('docMgmt.skippedFiles', { count: skippedFiles.length, list: skippedFiles.join(', ') }));
       }
       if (failedUploads.length > 0) {
-        messages.push(`Tải thất bại ${failedUploads.length} file: ${failedUploads.join(', ')}`);
+        messages.push(t('docMgmt.failedUploads', { count: failedUploads.length, list: failedUploads.join(', ') }));
       }
       if (messages.length > 0) {
         setUploadError(messages.join(' | '));
@@ -923,21 +923,21 @@ export const DocumentManagement: React.FC = () => {
     if (!trimmed) return;
     if (parsed.type === 'project') {
       const res = await withProcessing(
-        'Đang đổi tên project...',
+        t('docMgmt.renamingProject'),
         () => api.renameProject(parsed.rawId, trimmed),
         id,
       );
       upsertProject(res.data);
     } else if (parsed.type === 'folder') {
       const res = await withProcessing(
-        'Đang đổi tên folder...',
+        t('docMgmt.renamingFolder'),
         () => api.renameFolder(parsed.rawId, trimmed),
         id,
       );
       upsertFolder(res.data);
     } else {
       const res = await withProcessing(
-        'Đang đổi tên file...',
+        t('docMgmt.renamingFile'),
         () => api.renameDocument(parsed.rawId, trimmed),
         id,
       );
@@ -951,15 +951,15 @@ export const DocumentManagement: React.FC = () => {
     for (const id of ids) {
       const parsed = parseNodeId(id);
       if (parsed.type === 'project') {
-        if (!window.confirm('Xóa project này và toàn bộ thư mục/tài liệu bên trong?')) return;
-        await withProcessing('Đang xóa project...', () => api.deleteProject(parsed.rawId), id);
+        if (!window.confirm(t('docMgmt.confirmDeleteProject'))) return;
+        await withProcessing(t('docMgmt.deletingProject'), () => api.deleteProject(parsed.rawId), id);
         removeProject(parsed.rawId);
         if (currentProjectId === parsed.rawId) setCurrentProject(null);
       } else if (parsed.type === 'folder') {
-        await withProcessing('Đang xóa folder...', () => api.deleteFolder(parsed.rawId), id);
+        await withProcessing(t('docMgmt.deletingFolder'), () => api.deleteFolder(parsed.rawId), id);
         removeFolder(parsed.rawId);
       } else {
-        await withProcessing('Đang xóa file...', () => api.deleteDocument(parsed.rawId), id);
+        await withProcessing(t('docMgmt.deletingFile'), () => api.deleteDocument(parsed.rawId), id);
         removeDocument(parsed.rawId);
       }
     }
@@ -990,7 +990,7 @@ export const DocumentManagement: React.FC = () => {
 
       if (dragged.type === 'folder') {
         const res = await withProcessing(
-          'Đang di chuyển folder...',
+          t('docMgmt.movingFolder'),
           () =>
             api.moveFolder(parseNodeId(dragId).rawId, {
               project_id: targetProjectId,
@@ -1002,7 +1002,7 @@ export const DocumentManagement: React.FC = () => {
         upsertFolder(res.data);
       } else if (dragged.type === 'file') {
         const res = await withProcessing(
-          'Đang di chuyển file...',
+          t('docMgmt.movingFile'),
           () =>
             api.moveDocument(parseNodeId(dragId).rawId, {
               project_id: targetProjectId,
@@ -1158,7 +1158,7 @@ export const DocumentManagement: React.FC = () => {
               </p>
               <button
                 type="button"
-                title={!canUpload && currentProjectRole === 'viewer' ? 'Viewer chỉ có quyền xem project này' : undefined}
+                title={!canUpload && currentProjectRole === 'viewer' ? t('docMgmt.viewerOnly') : undefined}
                 onClick={() => {
                   if (!canUpload || uploading || !!processing) return;
                   fileInputRef.current?.click();
@@ -1177,7 +1177,7 @@ export const DocumentManagement: React.FC = () => {
             <section className="app-panel flex-1 p-4 overflow-hidden flex flex-col">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-[10px] uppercase tracking-widest font-bold text-on-surface-variant">
-                  {currentProjectId ? `Tài liệu (${visibleTreeData.length} mục)` : 'Tài liệu'}
+                  {currentProjectId ? t('docMgmt.documentsCount', { count: visibleTreeData.length }) : t('docMgmt.documents')}
                 </h3>
                 <button onClick={fetchTree} className="p-1 rounded-lg hover:bg-primary/10">
                   <span className="material-symbols-outlined text-lg text-primary">refresh</span>
@@ -1186,13 +1186,13 @@ export const DocumentManagement: React.FC = () => {
               <div className="flex-1 overflow-hidden rounded-xl border border-outline-variant/20 bg-surface-container-lowest">
                 {documentsLoading ? (
                   <div className="h-full flex items-center justify-center text-xs text-on-surface-variant">
-                    Đang tải cây dữ liệu...
+                    {t('docMgmt.loadingTree')}
                   </div>
                 ) : !currentProjectId ? (
                   <div className="h-full flex flex-col items-center justify-center opacity-40 gap-2">
                     <span className="material-symbols-outlined text-4xl">folder_open</span>
                     <p className="text-xs font-medium text-center">
-                      Chọn dự án ở panel trái để xem tài liệu
+                      {t('docMgmt.selectProjectPrompt')}
                     </p>
                   </div>
                 ) : (
@@ -1250,7 +1250,7 @@ export const DocumentManagement: React.FC = () => {
                 <div className="flex items-center gap-3">
                   <span className="material-symbols-outlined text-primary text-lg">visibility</span>
                   <h3 className="font-headline font-bold text-sm uppercase tracking-wider">
-                    Bản xem trước tài liệu
+                    {t('docMgmt.previewTitle')}
                   </h3>
                 </div>
               </div>
@@ -1260,7 +1260,7 @@ export const DocumentManagement: React.FC = () => {
                   <div className="flex-1 flex flex-col items-center justify-center opacity-40">
                     <span className="material-symbols-outlined text-6xl mb-4">description</span>
                     <p className="text-sm font-medium">
-                      Chọn một tài liệu trong cây bên trái để xem trước.
+                      {t('docMgmt.selectDocPrompt')}
                     </p>
                   </div>
                 ) : previewLoading ? (
@@ -1268,7 +1268,7 @@ export const DocumentManagement: React.FC = () => {
                     <span className="material-symbols-outlined text-4xl animate-spin mb-3">
                       progress_activity
                     </span>
-                    <p className="text-sm">Đang tải bản xem trước...</p>
+                    <p className="text-sm">{t('docMgmt.loadingPreview')}</p>
                   </div>
                 ) : previewError ? (
                   <div className="flex-1 flex flex-col items-center justify-center text-error">

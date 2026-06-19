@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { useApiActions } from '@/hooks/useApiActions';
 import type { TestcaseItem, VersionStatus } from '@/services/api';
@@ -147,6 +148,7 @@ function YamlLine({ line }: { line: string }) {
 // =============================================================================
 
 export const YamlExport: React.FC = () => {
+  const { t } = useTranslation();
   const api = useApiActions();
   const {
     currentProjectId,
@@ -419,9 +421,9 @@ export const YamlExport: React.FC = () => {
 
   // ── Run Agent 3 ────────────────────────────────────────────────────────────
   const handleRun = useCallback(async () => {
-    if (!canMutateProject) { setRunError('Bạn chỉ có quyền xem project này'); return; }
-    if (!agent2ActiveTaskId) { setRunError('Cần chạy Agent 2 trước.'); return; }
-    if (!agent2IsCommitted) { setRunError('Agent 2 chưa được xác nhận. Hãy commit ở bước 2 trước.'); return; }
+    if (!canMutateProject) { setRunError(t('yaml.err.viewerOnly')); return; }
+    if (!agent2ActiveTaskId) { setRunError(t('yaml.err.needAgent2')); return; }
+    if (!agent2IsCommitted) { setRunError(t('yaml.err.needCommitAgent2')); return; }
     sseCtrl.current?.abort();
 
     // Capture previous task id before resetting state
@@ -541,12 +543,12 @@ export const YamlExport: React.FC = () => {
         },
         onError: (event) => {
           setRunning(false);
-          setRunError(event.data.message || 'Agent 3 thất bại');
+          setRunError(event.data.message || t('yaml.failed'));
         },
       });
     } catch (e) {
       setRunning(false);
-      setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 3');
+      setRunError(e instanceof Error ? e.message : t('yaml.err.cannotRun'));
     }
   }, [agent2ActiveTaskId, agent2IsCommitted, canMutateProject, framework, agent2Testcases, feedbackPrompt, selectedScenarioIds, agent3TaskId]);
 
@@ -612,7 +614,7 @@ export const YamlExport: React.FC = () => {
           ? 'border-orange-300 bg-orange-50'
           : 'border-outline-variant/20 bg-surface-container-low'
     }`}>
-      <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold mb-1">Input — Agent 2 đang active</p>
+      <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold mb-1">{t('yaml.inputAgent2')}</p>
       {agent2ActiveTaskId ? (
         <>
           <div className="flex items-center gap-2">
@@ -624,13 +626,13 @@ export const YamlExport: React.FC = () => {
           {!agent2IsCommitted && (
             <p className="text-[10px] text-amber-700 mt-1 flex items-center gap-1">
               <span className="material-symbols-outlined text-[12px]">pending_actions</span>
-              Agent 2 chưa được xác nhận — cần commit ở bước 2
+              {t('yaml.agent2NotCommitted')}
             </p>
           )}
           {agent2IsCommitted && isAgent3Stale && (
             <p className="text-[10px] text-orange-700 mt-1 flex items-center gap-1">
               <span className="material-symbols-outlined text-[12px]">sync_problem</span>
-              Input Agent 2 đã thay đổi — kết quả hiện tại bị lỗi thời
+              {t('yaml.agent2Stale')}
             </p>
           )}
           {agent2Testcases.length > 0 && (
@@ -649,7 +651,7 @@ export const YamlExport: React.FC = () => {
       ) : (
         <p className="text-[10px] text-warning flex items-center gap-1">
           <span className="material-symbols-outlined text-[12px]">warning</span>
-          Chưa có kết quả Agent 2
+          {t('yaml.noAgent2Result')}
         </p>
       )}
     </div>
@@ -665,7 +667,7 @@ export const YamlExport: React.FC = () => {
           <div className="px-4 py-3 border-b border-outline-variant/20 shrink-0">
             <div className="flex items-center gap-2 mb-2">
               <span className="material-symbols-outlined text-tertiary text-base animate-spin">progress_activity</span>
-              <span className="text-xs font-bold text-tertiary">Agent 3 đang chạy...</span>
+              <span className="text-xs font-bold text-tertiary">{t('yaml.running')}</span>
               <span className="ml-auto text-[10px] font-mono text-on-surface-variant">{elapsed}s</span>
             </div>
             {totalCount > 0 && (
@@ -735,13 +737,13 @@ export const YamlExport: React.FC = () => {
             <div className="space-y-1">
               <label className={`text-[9px] font-bold uppercase tracking-widest flex items-center gap-1 ${isAgent3Stale ? 'text-on-surface-variant/40' : 'text-on-surface-variant'}`}>
                 <span className="material-symbols-outlined text-[11px]">edit_note</span>
-                Chỉnh sửa (tùy chọn)
+                {t('yaml.editHint')}
               </label>
               <textarea
                 value={isAgent3Stale ? '' : feedbackPrompt}
                 onChange={(e) => { if (!isAgent3Stale) setFeedbackPrompt(e.target.value); }}
                 disabled={isAgent3Stale}
-                placeholder={isAgent3Stale ? 'Chạy lại trước khi chỉnh sửa' : 'Ví dụ: thêm assertion kiểm tra loading state, dùng Page Object pattern...'}
+                placeholder={isAgent3Stale ? t('yaml.rerunBefore') : t('yaml.feedbackPlaceholder')}
                 rows={3}
                 className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-tertiary/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               />
@@ -752,7 +754,7 @@ export const YamlExport: React.FC = () => {
             <div className="flex items-start gap-1.5 px-2.5 py-2 bg-orange-50 border border-orange-200 rounded-lg">
               <span className="material-symbols-outlined text-orange-500 text-[13px] mt-0.5 shrink-0">sync_problem</span>
               <p className="text-[10px] text-orange-700 leading-tight">
-                Agent 2 đã thay đổi. Phải chạy lại toàn bộ Agent 3 trước khi có thể chỉnh sửa.
+                {t('yaml.staleWarning')}
               </p>
             </div>
           )}
@@ -761,7 +763,7 @@ export const YamlExport: React.FC = () => {
             <div className="flex items-start gap-1.5 px-2.5 py-2 bg-amber-50 border border-amber-200 rounded-lg">
               <span className="material-symbols-outlined text-amber-500 text-[13px] mt-0.5 shrink-0">pending_actions</span>
               <p className="text-[10px] text-amber-700 leading-tight">
-                Agent 2 chưa được xác nhận. Commit ở bước 2 trước khi chạy Agent 3.
+                {t('yaml.needCommit')}
               </p>
             </div>
           )}
@@ -772,12 +774,12 @@ export const YamlExport: React.FC = () => {
             const isRerun = totalYaml > 0;
             const withFeedback = !isAgent3Stale && feedbackPrompt.trim().length > 0;
             const btnLabel = isAgent3Stale
-              ? 'Chạy lại Agent 3'
+              ? t('yaml.rerunAgent3')
               : isRerun
                 ? isPartial
-                  ? `Chạy lại ${selectedScenarioIds.size}/${agent2Testcases.length} scenarios`
-                  : withFeedback ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 3'
-                : 'Chạy Agent 3';
+                  ? `${t('yaml.rerunAgent3')} (${selectedScenarioIds.size}/${agent2Testcases.length})`
+                  : withFeedback ? t('yaml.rerunWithEdit') : t('yaml.rerunAgent3')
+                : t('yaml.runAgent3');
             const btnIcon = isAgent3Stale ? 'refresh' : isRerun
               ? withFeedback || isPartial ? 'rate_review' : 'refresh'
               : 'code';
@@ -786,7 +788,7 @@ export const YamlExport: React.FC = () => {
               <Button
                 onClick={handleRun}
                 disabled={!agent2ActiveTaskId || !agent2IsCommitted || running || noneSelected || !canMutateProject}
-                title={!canMutateProject ? 'Viewer chỉ có quyền xem project này' : !agent2IsCommitted ? 'Cần commit Agent 2 trước' : undefined}
+                title={!canMutateProject ? t('yaml.err.viewerOnly') : !agent2IsCommitted ? t('yaml.err.needCommitAgent2') : undefined}
                 variant={isPrimary ? 'primary' : 'toolbar'}
                 className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
                   ${!isPrimary ? 'bg-surface-container-highest hover:bg-surface-dim border border-outline-variant/30 text-on-surface' : 'shadow-lg shadow-tertiary/20'}
@@ -800,7 +802,7 @@ export const YamlExport: React.FC = () => {
 
           {currentProjectRole === 'viewer' && (
             <p className="text-[10px] text-on-surface-variant leading-tight">
-              Viewer chỉ được xem kết quả, không thể chạy agent.
+              {t('yaml.viewerCannotRun')}
             </p>
           )}
           {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
@@ -815,7 +817,7 @@ export const YamlExport: React.FC = () => {
       return (
         <div className="flex-1 flex items-center justify-center text-center p-4 opacity-40">
           <p className="text-[11px] text-on-surface-variant">
-            {historyLoading ? 'Đang tải...' : 'Chưa có testcase từ Agent 2.'}
+            {historyLoading ? t('yaml.processing') + '...' : t('yaml.noAgent2Result')}
           </p>
         </div>
       );
@@ -838,14 +840,14 @@ export const YamlExport: React.FC = () => {
               })))}
               className="text-[9px] text-tertiary hover:underline leading-none"
             >
-              Tất cả
+              {t('scenarios.allFlows')}
             </button>
             <span className="text-[9px] text-outline-variant">·</span>
             <button
               onClick={() => setSelectedScenarioIds(new Set())}
               className="text-[9px] text-on-surface-variant hover:underline leading-none"
             >
-              Bỏ chọn
+              {t('scenarios.deselect')}
             </button>
           </div>
         </div>
@@ -955,8 +957,8 @@ export const YamlExport: React.FC = () => {
       return (
         <div className="h-full flex flex-col items-center justify-center opacity-50">
           <span className="material-symbols-outlined text-5xl mb-4 animate-spin text-tertiary">progress_activity</span>
-          <p className="text-sm font-bold text-on-surface mb-1">Đang tạo automation scripts...</p>
-          <p className="text-xs text-on-surface-variant">Chọn scenario bên trái để xem YAML khi có.</p>
+          <p className="text-sm font-bold text-on-surface mb-1">{t('yaml.processing')}...</p>
+          <p className="text-xs text-on-surface-variant">{t('yaml.noYamlYet')}</p>
         </div>
       );
     }
@@ -967,10 +969,10 @@ export const YamlExport: React.FC = () => {
           <span className="material-symbols-outlined text-6xl mb-4">code</span>
           <p className="text-sm font-medium text-center">
             {!agent2ActiveTaskId
-              ? 'Cần chạy Agent 2 trước.'
+              ? t('yaml.err.needAgent2')
               : totalYaml > 0
-                ? 'Chọn scenario từ danh sách bên trái.'
-                : 'Bấm "Chạy Agent 3" để tạo automation scripts.'}
+                ? t('yaml.noYamlYet')
+                : t('yaml.noYamlYet')}
           </p>
         </div>
       );
@@ -981,7 +983,7 @@ export const YamlExport: React.FC = () => {
         <div className="h-full flex flex-col items-center justify-center opacity-50">
           <span className="material-symbols-outlined text-5xl mb-3 text-on-surface-variant">pending</span>
           <p className="text-sm font-bold text-on-surface mb-1">{selected.sd.name}</p>
-          <p className="text-xs text-on-surface-variant">YAML chưa được tạo cho scenario này.</p>
+          <p className="text-xs text-on-surface-variant">{t('yaml.noYamlYet')}</p>
         </div>
       );
     }
@@ -1011,17 +1013,17 @@ export const YamlExport: React.FC = () => {
       <div className="flex items-center justify-between shrink-0">
           <div>
             <h1 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight mb-1">
-              Automation Scripts
+              {t('yaml.title')}
             </h1>
             <p className="text-sm text-on-surface-variant">
-              Agent 3: Chuyển đổi QA test scenarios sang automation YAML scripts.
+              {t('yaml.subtitle')}
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             {running && (
               <div className="flex items-center gap-2 px-3 py-1.5 bg-tertiary/10 text-tertiary rounded-full text-[10px] font-bold uppercase tracking-widest">
-                <span className="w-2 h-2 rounded-full bg-tertiary animate-pulse" />Đang xử lý
+                <span className="w-2 h-2 rounded-full bg-tertiary animate-pulse" />{t('yaml.processing')}
               </div>
             )}
             {totalYaml > 0 && !running && (
@@ -1062,7 +1064,7 @@ export const YamlExport: React.FC = () => {
                     className="w-full flex items-center gap-2 px-4 py-2 bg-surface-container-low hover:bg-surface-container transition-colors"
                   >
                     <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant flex-1 text-left">
-                      Lịch sử
+                      {t('yaml.history')}
                     </span>
                     {agent3History.length > 0 && (
                       <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-mono">
@@ -1097,8 +1099,8 @@ export const YamlExport: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-amber-600 text-base">pending_actions</span>
                   <div>
-                    <p className="text-xs font-bold text-amber-800">Scripts chưa được xác nhận (draft)</p>
-                    <p className="text-[10px] text-amber-700">Xác nhận kết quả cuối cùng của pipeline.</p>
+                    <p className="text-xs font-bold text-amber-800">{t('yaml.draftBanner.title')}</p>
+                    <p className="text-[10px] text-amber-700">{t('yaml.draftBanner.subtitle')}</p>
                   </div>
                 </div>
                 <button
@@ -1107,9 +1109,9 @@ export const YamlExport: React.FC = () => {
                   className="text-xs px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {committing ? (
-                    <><span className="material-symbols-outlined text-sm animate-spin">progress_activity</span> Đang xác nhận...</>
+                    <><span className="material-symbols-outlined text-sm animate-spin">progress_activity</span> {t('yaml.draftBanner.confirming')}</>
                   ) : (
-                    <><span className="material-symbols-outlined text-sm">check_circle</span> Xác nhận kết quả</>
+                    <><span className="material-symbols-outlined text-sm">check_circle</span> {t('yaml.draftBanner.confirm')}</>
                   )}
                 </button>
               </div>
@@ -1117,7 +1119,7 @@ export const YamlExport: React.FC = () => {
             {totalYaml > 0 && !running && agent3VersionStatus === 'committed' && (
               <div className="px-5 py-2 bg-green-50 border-b border-green-200 flex items-center gap-2 shrink-0">
                 <span className="material-symbols-outlined text-green-600 text-base">verified</span>
-                <p className="text-xs font-medium text-green-800">Pipeline hoàn chỉnh — kết quả đã được xác nhận.</p>
+                <p className="text-xs font-medium text-green-800">{t('yaml.committedBanner')}</p>
               </div>
             )}
             <div className="px-5 py-3 bg-surface-container-low border-b border-outline-variant/20 flex items-center justify-between shrink-0">
@@ -1161,10 +1163,10 @@ export const YamlExport: React.FC = () => {
 
       <ConfirmDialog
         open={deleteConfirmTaskId !== null}
-        title="Xoá lần chạy này?"
-        description="Toàn bộ automation script được tạo trong lần này sẽ bị xoá vĩnh viễn. Hành động này không thể hoàn tác."
-        confirmLabel="Xoá"
-        cancelLabel="Huỷ"
+        title={t('yaml.deleteConfirm.title')}
+        description={t('yaml.deleteConfirm.description')}
+        confirmLabel={t('confirmDialog.delete')}
+        cancelLabel={t('confirmDialog.cancel')}
         danger
         onConfirm={confirmDeleteHistory}
         onCancel={() => setDeleteConfirmTaskId(null)}

@@ -17,9 +17,14 @@ i18n
         translation: viTranslations,
       },
     },
+    lng: 'en',
     fallbackLng: 'en',
+    detection: {
+      order: ['localStorage', 'navigator'],
+      caches: ['localStorage'],
+    },
     interpolation: {
-      escapeValue: false, 
+      escapeValue: false,
     },
   });
 

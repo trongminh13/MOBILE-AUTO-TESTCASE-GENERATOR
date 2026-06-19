@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useAuthActions } from '@/hooks/useAuthActions';
 import { PASSWORD_RECOVERY_FLOW_KEY, useAuthStore } from '@/store/useAuthStore';
@@ -77,30 +78,31 @@ const MatrixRain = () => {
   );
 };
 
-const getFriendlyAuthError = (err: any, fallback: string) => {
+const getFriendlyAuthError = (err: any, fallback: string, t: (key: string) => string) => {
   const raw = err?.response?.data?.message || err?.message || fallback;
   const normalized = String(raw).toLowerCase();
 
   if (normalized.includes('invalid login credentials')) {
-    return 'Email hoặc mật khẩu chưa đúng. Vui lòng thử lại.';
+    return t('auth.err.invalidCredentials');
   }
   if (normalized.includes('email not confirmed') || normalized.includes('confirm')) {
-    return 'Tài khoản chưa xác thực email. Vui lòng kiểm tra hộp thư và xác thực trước khi đăng nhập.';
+    return t('auth.err.emailNotConfirmed');
   }
   if (normalized.includes('network') || normalized.includes('failed to fetch')) {
-    return 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.';
+    return t('auth.err.network');
   }
   if (normalized.includes('expired') || normalized.includes('invalid token')) {
-    return 'Liên kết đã hết hạn hoặc không hợp lệ. Vui lòng yêu cầu lại.';
+    return t('auth.err.expiredLink');
   }
   if (normalized.includes('password should be')) {
-    return 'Mật khẩu chưa đáp ứng chính sách bảo mật. Vui lòng thử mật khẩu mạnh hơn.';
+    return t('auth.err.weakPassword');
   }
 
   return raw;
 };
 
 export function AuthPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const authActions = useAuthActions();
   const { session, setSession, signOut } = useAuthStore();
@@ -164,7 +166,7 @@ export function AuthPage() {
 
     if (isRecoveryFlow) {
       setMode('update-password');
-      setNotice('Bạn đang ở chế độ khôi phục mật khẩu. Hãy đặt mật khẩu mới để tiếp tục.');
+      setNotice(t('auth.err.recoverMode'));
       return;
     }
 
@@ -216,7 +218,7 @@ export function AuthPage() {
         navigate('/app');
       }
     } catch (err: any) {
-      setError(getFriendlyAuthError(err, 'Authentication failed'));
+      setError(getFriendlyAuthError(err, 'Authentication failed', t));
     } finally {
       setLoading(false);
     }
@@ -233,7 +235,7 @@ export function AuthPage() {
       if (!url) throw new Error('OAuth URL is not available');
       window.location.href = url;
     } catch (err: any) {
-      setError(getFriendlyAuthError(err, `Failed to authenticate with ${provider}`));
+      setError(getFriendlyAuthError(err, `Failed to authenticate with ${provider}`, t));
       setLoading(false);
     }
   };
@@ -251,7 +253,7 @@ export function AuthPage() {
       });
       setMode('reset-sent');
     } catch (err: any) {
-      setError(getFriendlyAuthError(err, 'Không thể gửi email khôi phục mật khẩu'));
+      setError(getFriendlyAuthError(err, t('auth.err.cannotSendReset'), t));
     } finally {
       setLoading(false);
     }
@@ -264,12 +266,12 @@ export function AuthPage() {
     setNotice(null);
 
     if (!newPassword || newPassword.length < 8) {
-      setError('Mật khẩu mới cần ít nhất 8 ký tự.');
+      setError(t('auth.err.passwordTooShort'));
       setLoading(false);
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError('Mật khẩu xác nhận không khớp.');
+      setError(t('auth.err.passwordMismatch'));
       setLoading(false);
       return;
     }
@@ -279,12 +281,12 @@ export function AuthPage() {
       await signOut();
       sessionStorage.removeItem(PASSWORD_RECOVERY_FLOW_KEY);
       setMode('signin');
-      setNotice('Mật khẩu đã được cập nhật. Bạn có thể đăng nhập bằng mật khẩu mới.');
+      setNotice(t('auth.err.passwordUpdated'));
       setNewPassword('');
       setConfirmPassword('');
       setPassword('');
     } catch (err: any) {
-      setError(getFriendlyAuthError(err, 'Không thể cập nhật mật khẩu'));
+      setError(getFriendlyAuthError(err, t('auth.err.cannotUpdate'), t));
     } finally {
       setLoading(false);
     }

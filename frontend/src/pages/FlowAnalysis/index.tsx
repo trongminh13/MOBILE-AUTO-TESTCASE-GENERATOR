@@ -43,15 +43,15 @@ interface FlowTreeNode {
 // =============================================================================
 
 /** Extract feature name from source: "Quản lý giao dịch > Thêm giao dịch" → "Quản lý giao dịch" */
-function getFeatureName(source: string): string {
+function getFeatureName(source: string, fallback = 'Other'): string {
   const parts = source.split('>');
-  return parts[0]?.trim() || 'Khác';
+  return parts[0]?.trim() || fallback;
 }
 
-function groupFlowsByFeature(flows: ParsedFlow[]): FlowGroup[] {
+function groupFlowsByFeature(flows: ParsedFlow[], fallback?: string): FlowGroup[] {
   const map = new Map<string, ParsedFlow[]>();
   for (const flow of flows) {
-    const feature = getFeatureName(flow.source);
+    const feature = getFeatureName(flow.source, fallback);
     if (!map.has(feature)) map.set(feature, []);
     map.get(feature)!.push(flow);
   }
@@ -461,7 +461,7 @@ export const FlowAnalysis: React.FC = () => {
     });
   }, [scopedDocuments]);
 
-  const flowGroups = groupFlowsByFeature(parsedFlows);
+  const flowGroups = groupFlowsByFeature(parsedFlows, t('flow.featureGroup'));
 
   // Auto-select first feature when flows arrive
   useEffect(() => {
@@ -474,11 +474,11 @@ export const FlowAnalysis: React.FC = () => {
 
   const handleRunAgent1 = async () => {
     if (!canRunWorkflow) {
-      setRunError('Bạn chỉ có quyền xem project này');
+      setRunError(t('flow.err.viewerOnly'));
       return;
     }
     if (selectedDocIds.length === 0) {
-      setRunError('Vui lòng chọn ít nhất 1 tài liệu');
+      setRunError(t('flow.err.selectDoc'));
       return;
     }
 
@@ -489,7 +489,7 @@ export const FlowAnalysis: React.FC = () => {
       await runExtractFlows(currentProjectId ?? '', selectedDocIds, promptToSend || undefined);
       setFeedbackPrompt('');
     } catch (e: unknown) {
-      setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 1');
+      setRunError(e instanceof Error ? e.message : t('flow.err.cannotRun'));
     } finally {
       setRunning(false);
     }
@@ -525,7 +525,7 @@ export const FlowAnalysis: React.FC = () => {
     // Document errors
     if (lowerError.includes('document not found') || lowerError.includes('not found')) {
       return {
-        message: 'Không tìm thấy tài liệu. Vui lòng chọn tài liệu khác và thử lại.',
+        message: t('flow.err.docNotFound'),
         icon: 'folder_off',
         color: 'text-warning',
         canRetry: true,
@@ -535,7 +535,7 @@ export const FlowAnalysis: React.FC = () => {
     // Agent processing errors
     if (lowerError.includes('agent server error') || lowerError.includes('400') || lowerError.includes('500')) {
       return {
-        message: `Lỗi xử lý AI: ${error.split(':')[2] || error}`,
+        message: `${t('flow.err.agentError')}: ${error.split(':')[2] || error}`,
         icon: 'smart_toy_off',
         color: 'text-error',
         canRetry: true,
@@ -545,7 +545,7 @@ export const FlowAnalysis: React.FC = () => {
     // Empty result
     if (lowerError.includes('empty result') || lowerError.includes('no flows')) {
       return {
-        message: 'Agent không trích xuất được luồng nào từ tài liệu. Kiểm tra lại nội dung tài liệu.',
+        message: t('flow.err.emptyResult'),
         icon: 'search_off',
         color: 'text-warning',
         canRetry: false,
@@ -555,7 +555,7 @@ export const FlowAnalysis: React.FC = () => {
     // Network/timeout
     if (lowerError.includes('network') || lowerError.includes('timeout') || lowerError.includes('connection')) {
       return {
-        message: 'Kết nối bị gián đoạn. Vui lòng kiểm tra mạng và thử lại.',
+        message: t('flow.err.network'),
         icon: 'wifi_off',
         color: 'text-warning',
         canRetry: true,
@@ -588,10 +588,10 @@ export const FlowAnalysis: React.FC = () => {
         <div className="mb-6 flex justify-between items-end shrink-0">
           <div>
             <h1 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight mb-1">
-              Phân tích luồng
+              {t('flow.title')}
             </h1>
             <p className="text-sm text-on-surface-variant">
-              Agent 1: Trích xuất và chuẩn hóa luồng người dùng từ tài liệu PRD & USER_FLOW.
+              {t('flow.subtitle')}
             </p>
           </div>
 
@@ -619,7 +619,7 @@ export const FlowAnalysis: React.FC = () => {
           {sseActive && (
             <div className="flex items-center gap-2 px-3 py-1.5 bg-tertiary/10 text-tertiary rounded-full text-[10px] font-bold uppercase tracking-widest">
               <span className="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span>
-              Đang xử lý
+              {t('flow.processing')}
             </div>
           )}
         </div>
@@ -630,10 +630,10 @@ export const FlowAnalysis: React.FC = () => {
             {/* Doc Selector */}
             <div className="px-4 py-3 bg-surface-container-low border-b border-outline-variant/20">
               <span className="text-xs font-bold font-headline uppercase tracking-wide text-on-surface">
-                Chọn tài liệu
+                {t('flow.selectDocs')}
               </span>
               <p className="text-[9px] text-on-surface-variant mt-0.5">
-                Chọn PRD và/hoặc USER_FLOW
+                {t('flow.selectDocsHint')}
               </p>
             </div>
 
@@ -642,11 +642,11 @@ export const FlowAnalysis: React.FC = () => {
                 {documentsLoading ? (
                   <div className="h-full flex items-center justify-center text-on-surface-variant text-xs">
                     <span className="material-symbols-outlined animate-spin mr-2">progress_activity</span>
-                    Đang tải docs tree...
+                    {t('flow.loadingDocs')}
                   </div>
                 ) : treeData.length === 0 ? (
                   <div className="h-full flex items-center justify-center text-on-surface-variant opacity-60 text-xs">
-                    Chưa có tài liệu nào
+                    {t('flow.noDocs')}
                   </div>
                 ) : (
                   <Tree<FlowTreeNode>
@@ -683,12 +683,12 @@ export const FlowAnalysis: React.FC = () => {
                 <div className="space-y-1">
                   <label className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant flex items-center gap-1">
                     <span className="material-symbols-outlined text-[11px]">edit_note</span>
-                    Chỉnh sửa (tùy chọn)
+                    {t('flow.editHint')}
                   </label>
                   <textarea
                     value={feedbackPrompt}
                     onChange={(e) => setFeedbackPrompt(e.target.value)}
-                    placeholder="Ví dụ: bỏ qua flow đăng xuất, chỉ lấy các flow liên quan đến thanh toán..."
+                    placeholder={t('flow.feedbackPlaceholder')}
                     rows={3}
                     className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-primary/50 transition-colors"
                   />
@@ -697,17 +697,17 @@ export const FlowAnalysis: React.FC = () => {
               <Button
                 onClick={handleRunAgent1}
                 disabled={running || sseActive || selectedDocIds.length === 0 || !canRunWorkflow}
-                title={!canRunWorkflow ? 'Viewer chỉ có quyền xem project này' : undefined}
+                title={!canRunWorkflow ? t('flow.err.viewerTitle') : undefined}
                 className={`w-full py-2.5 text-xs ${parsedFlows.length > 0 && feedbackPrompt.trim() ? 'bg-primary text-white' : ''}`}
               >
                 <span className="material-symbols-outlined text-base">
                   {sseActive ? 'hourglass_top' : parsedFlows.length > 0 && feedbackPrompt.trim() ? 'rate_review' : 'smart_toy'}
                 </span>
-                {sseActive ? t('agent.running') : parsedFlows.length > 0 ? feedbackPrompt.trim() ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 1' : t('agent.runAnalysis')}
+                {sseActive ? t('agent.running') : parsedFlows.length > 0 ? feedbackPrompt.trim() ? t('flow.rerunWithEdit') : t('flow.rerunAgent1') : t('agent.runAnalysis')}
               </Button>
               {currentProjectRole === 'viewer' && (
                 <p className="text-[10px] text-on-surface-variant mt-1 text-center">
-                  Viewer chỉ được xem kết quả, không thể chạy agent.
+                  {t('flow.viewerHint')}
                 </p>
               )}
               {runError && <p className="text-[10px] text-error mt-1 text-center">{runError}</p>}
@@ -718,7 +718,7 @@ export const FlowAnalysis: React.FC = () => {
               <>
                 <div className="px-4 py-3 bg-surface-container-low border-t border-outline-variant/20">
                   <span className="text-xs font-bold font-headline uppercase tracking-wide text-on-surface">
-                    Nhóm tính năng
+                    {t('flow.featureGroup')}
                   </span>
                 </div>
                 <div className="overflow-y-auto p-4 custom-scrollbar flex-1">
@@ -758,7 +758,7 @@ export const FlowAnalysis: React.FC = () => {
                   className="w-full flex items-center gap-2 px-4 py-2 bg-surface-container-low hover:bg-surface-container transition-colors"
                 >
                   <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant flex-1 text-left">
-                    Lịch sử
+                    {t('flow.history')}
                   </span>
                   {historyEntries.length > 0 && (
                     <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-mono">
@@ -780,7 +780,7 @@ export const FlowAnalysis: React.FC = () => {
                       loading={historyLoading}
                       onSelect={handleSelectHistory}
                       onDelete={handleDeleteHistory}
-                      emptyText="Chưa có lần chạy nào"
+                      emptyText={t('agentHistory.emptyDefault')}
                     />
                   </div>
                 )}
@@ -796,10 +796,10 @@ export const FlowAnalysis: React.FC = () => {
                 <span className="material-symbols-outlined text-primary text-2xl">route</span>
                 <div>
                   <h2 className="text-lg font-bold font-headline text-on-surface leading-tight">
-                    {selectedFeature || 'Chọn nhóm tính năng'}
+                    {selectedFeature || t('flow.chooseFeature')}
                   </h2>
                   <span className="text-[10px] text-on-surface-variant uppercase tracking-widest">
-                    {selectedFeature ? `${currentFlows.length} luồng` : 'Luồng người dùng đã trích xuất'}
+                    {selectedFeature ? `${currentFlows.length} flows` : t('flow.extractedFlows')}
                   </span>
                 </div>
               </div>
@@ -811,8 +811,8 @@ export const FlowAnalysis: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-amber-600 text-base">pending_actions</span>
                   <div>
-                    <p className="text-xs font-bold text-amber-800">Kết quả chưa được xác nhận (draft)</p>
-                    <p className="text-[10px] text-amber-700">Xác nhận để mở khoá Agent 2. Bạn vẫn có thể chạy lại HITL trước khi xác nhận.</p>
+                    <p className="text-xs font-bold text-amber-800">{t('flow.draftBanner.title')}</p>
+                    <p className="text-[10px] text-amber-700">{t('flow.draftBanner.subtitle')}</p>
                   </div>
                 </div>
                 <Button
@@ -821,9 +821,9 @@ export const FlowAnalysis: React.FC = () => {
                   className="text-xs px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white border-none shrink-0"
                 >
                   {committing ? (
-                    <><span className="material-symbols-outlined text-sm animate-spin">progress_activity</span> Đang xác nhận...</>
+                    <><span className="material-symbols-outlined text-sm animate-spin">progress_activity</span> {t('flow.draftBanner.confirming')}</>
                   ) : (
-                    <><span className="material-symbols-outlined text-sm">check_circle</span> Xác nhận kết quả</>
+                    <><span className="material-symbols-outlined text-sm">check_circle</span> {t('flow.draftBanner.confirm')}</>
                   )}
                 </Button>
               </div>
@@ -831,7 +831,7 @@ export const FlowAnalysis: React.FC = () => {
             {taskStatus === 'completed' && !sseActive && taskVersionStatus === 'committed' && (
               <div className="px-6 py-2 bg-green-50 border-b border-green-200 flex items-center gap-2 shrink-0">
                 <span className="material-symbols-outlined text-green-600 text-base">verified</span>
-                <p className="text-xs font-medium text-green-800">Kết quả đã được xác nhận — Agent 2 đã được mở khoá.</p>
+                <p className="text-xs font-medium text-green-800">{t('flow.committedBanner')}</p>
               </div>
             )}
 
@@ -841,7 +841,7 @@ export const FlowAnalysis: React.FC = () => {
               {!taskResult && !sseActive && (
                 <div className="h-full flex flex-col items-center justify-center opacity-40">
                   <span className="material-symbols-outlined text-6xl mb-4">account_tree</span>
-                  <p className="text-sm font-medium">Chọn tài liệu và chạy Agent 1 để trích xuất luồng.</p>
+                  <p className="text-sm font-medium">{t('flow.noFlowsYet')}</p>
                 </div>
               )}
 
@@ -850,7 +850,7 @@ export const FlowAnalysis: React.FC = () => {
                 <div className="h-full flex flex-col items-center justify-center">
                   <span className="material-symbols-outlined text-5xl mb-4 animate-spin text-primary">progress_activity</span>
                   <p className="text-sm font-bold text-on-surface mb-2">
-                    Agent 1 đang phân tích {selectedDocIds.length > 1 ? `${selectedDocIds.length} tài liệu` : ''}...
+                    {t('flow.analyzing')} {selectedDocIds.length > 1 ? `${selectedDocIds.length} docs` : ''}...
                   </p>
                   
                   {/* Progress indicators */}
@@ -909,11 +909,11 @@ export const FlowAnalysis: React.FC = () => {
                         variant="primary"
                         onClick={handleRunAgent1}
                         disabled={!canRunWorkflow}
-                        title={!canRunWorkflow ? 'Viewer chỉ có quyền xem project này' : undefined}
+                        title={!canRunWorkflow ? t('flow.err.viewerTitle') : undefined}
                         className="px-4 py-2 text-xs"
                       >
                         <span className="material-symbols-outlined text-base">refresh</span>
-                        Thử lại
+                        {t('flow.err.retry')}
                       </Button>
                     )}
                   </div>
@@ -939,7 +939,7 @@ export const FlowAnalysis: React.FC = () => {
                       </div>
                       <div className="p-4 flex-1">
                         <p className="text-[10px] uppercase font-bold text-on-surface-variant tracking-wider mb-3">
-                          Các bước
+                          {t('flow.steps')}
                         </p>
                         <ol className="space-y-3 relative before:absolute before:inset-y-0 before:left-[11px] before:w-px before:bg-outline-variant/30 ml-1">
                           {flow.steps.map((step, sIdx) => (
@@ -957,7 +957,7 @@ export const FlowAnalysis: React.FC = () => {
                         {flow.source && (
                           <div className="mt-3 pt-3 border-t border-outline-variant/10">
                             <span className="text-[9px] text-on-surface-variant uppercase tracking-wider font-bold">
-                              Nguồn:
+                              {t('flow.source')}:
                             </span>
                             <span className="text-[10px] text-primary ml-1 font-medium">
                               {flow.source}
@@ -974,7 +974,7 @@ export const FlowAnalysis: React.FC = () => {
               {taskStatus === 'completed' && parsedFlows.length === 0 && !sseActive && (
                 <div className="h-full flex flex-col items-center justify-center opacity-40">
                   <span className="material-symbols-outlined text-4xl mb-3 text-on-surface-variant">hourglass_empty</span>
-                  <p className="text-sm font-medium">Không tìm thấy luồng nào trong tài liệu.</p>
+                  <p className="text-sm font-medium">{t('flow.noFlowsFound')}</p>
                 </div>
               )}
             </div>
@@ -984,10 +984,10 @@ export const FlowAnalysis: React.FC = () => {
 
       <ConfirmDialog
         open={deleteConfirmTaskId !== null}
-        title="Xoá lần phân tích này?"
-        description="Tất cả test scenario (Bước 3) và automation script (Bước 4) được tạo từ lần phân tích này sẽ bị xoá vĩnh viễn. Hành động này không thể hoàn tác."
-        confirmLabel="Xoá"
-        cancelLabel="Huỷ"
+        title={t('flow.deleteConfirm.title')}
+        description={t('flow.deleteConfirm.description')}
+        confirmLabel={t('confirmDialog.delete')}
+        cancelLabel={t('confirmDialog.cancel')}
         danger
         onConfirm={confirmDeleteHistory}
         onCancel={() => setDeleteConfirmTaskId(null)}

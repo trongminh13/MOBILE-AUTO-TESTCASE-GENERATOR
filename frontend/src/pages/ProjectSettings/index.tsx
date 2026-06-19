@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import * as api from '@/services/api';
 import type { ProjectInvitationItem, ProjectMemberItem, ProjectRole } from '@/services/api';
@@ -18,12 +19,6 @@ const ROLE_BADGE_CLASSES: Record<ProjectRole, string> = {
   editor: 'bg-primary/10 text-primary border-primary/20',
   viewer: 'bg-surface-container-highest text-on-surface-variant border-outline-variant/30',
 };
-const ROLE_DESCRIPTIONS: Record<ProjectRole, string> = {
-  owner: 'Toàn quyền quản trị project, thành viên và dữ liệu.',
-  admin: 'Quản lý thành viên và nội dung, nhưng không thể xóa project hoặc chỉnh owner.',
-  editor: 'Làm việc với tài liệu và workflow, không quản lý thành viên.',
-  viewer: 'Chỉ xem tài liệu, kết quả và thành viên; không chỉnh sửa hoặc chạy agent.',
-};
 
 function MemberDisplay({ member }: { member: ProjectMemberItem }) {
   const primary = member.full_name || member.email || member.user_id;
@@ -37,6 +32,7 @@ function MemberDisplay({ member }: { member: ProjectMemberItem }) {
 }
 
 export const ProjectSettings: React.FC = () => {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const {
@@ -57,9 +53,9 @@ export const ProjectSettings: React.FC = () => {
   const canAdmin = userRole === 'owner' || userRole === 'admin';
   const canOwner = userRole === 'owner';
   const canEditContent = userRole === 'owner' || userRole === 'admin' || userRole === 'editor';
-  const manageMembersDisabledReason = canAdmin ? undefined : 'Chỉ Owner hoặc Admin có thể quản lý thành viên';
-  const editProjectDisabledReason = canAdmin ? undefined : 'Chỉ Owner hoặc Admin có thể đổi tên project';
-  const deleteProjectDisabledReason = canOwner ? undefined : 'Chỉ Owner có thể xóa project';
+  const manageMembersDisabledReason = canAdmin ? undefined : t('projectSettings.manageMembersDisabled');
+  const editProjectDisabledReason = canAdmin ? undefined : t('projectSettings.editProjectDisabled');
+  const deleteProjectDisabledReason = canOwner ? undefined : t('projectSettings.deleteProjectDisabled');
 
   const [tab, setTab] = useState<'info' | 'access'>('info');
   const [name, setName] = useState(project?.name ?? '');
@@ -79,10 +75,10 @@ export const ProjectSettings: React.FC = () => {
 
   const tabs = useMemo(
     () => [
-      ['info', 'Thông tin'],
-      ['access', 'Quyền truy cập'],
+      ['info', t('projectSettings.tabInfo')],
+      ['access', t('projectSettings.tabAccess')],
     ] as const,
-    [],
+    [t],
   );
 
   const memberEmails = useMemo(
@@ -116,7 +112,7 @@ export const ProjectSettings: React.FC = () => {
       setMembers(memberRows);
       setInvitations(inviteRows);
     } catch (err: any) {
-      setError(err?.response?.data?.message ?? err?.message ?? 'Lỗi tải dữ liệu');
+      setError(err?.response?.data?.message ?? err?.message ?? t('projectSettings.loading'));
     } finally {
       setLoading(false);
     }
@@ -136,7 +132,7 @@ export const ProjectSettings: React.FC = () => {
       const res = await api.renameProject(projectId, name.trim());
       upsertProject(res.data);
     } catch (err: any) {
-      setError(err?.response?.data?.message ?? err?.message ?? 'Lỗi đổi tên');
+      setError(err?.response?.data?.message ?? err?.message ?? t('projectSettings.save'));
     } finally {
       setSaving(false);
     }
@@ -151,7 +147,7 @@ export const ProjectSettings: React.FC = () => {
       setCurrentProject(null);
       navigate('/app');
     } catch (err: any) {
-      setError(err?.response?.data?.message ?? err?.message ?? 'Lỗi xóa project');
+      setError(err?.response?.data?.message ?? err?.message ?? t('projectSettings.deleteProject'));
     }
   };
 
@@ -163,7 +159,7 @@ export const ProjectSettings: React.FC = () => {
       setEmail('');
       await refresh();
     } catch (err: any) {
-      setError(err?.response?.data?.message ?? err?.message ?? 'Lỗi gửi lời mời');
+      setError(err?.response?.data?.message ?? err?.message ?? t('projectSettings.invite'));
     }
   };
 
@@ -173,7 +169,7 @@ export const ProjectSettings: React.FC = () => {
       await api.updateProjectMemberRole(projectId, member.user_id, role);
       await refresh();
     } catch (err: any) {
-      setError(err?.response?.data?.message ?? err?.message ?? 'Lỗi cập nhật vai trò');
+      setError(err?.response?.data?.message ?? err?.message ?? t('projectSettings.save'));
     }
   };
 
@@ -183,24 +179,24 @@ export const ProjectSettings: React.FC = () => {
       await api.removeProjectMember(projectId, member.user_id);
       await refresh();
     } catch (err: any) {
-      setError(err?.response?.data?.message ?? err?.message ?? 'Lỗi xóa thành viên');
+      setError(err?.response?.data?.message ?? err?.message ?? t('projectSettings.errRemoveMember'));
     }
   };
 
   const confirmTitle = !confirmAction
     ? ''
     : confirmAction.type === 'delete-project'
-      ? 'Xóa project?'
+      ? t('projectSettings.confirmDeleteProject')
       : confirmAction.type === 'remove-member'
-        ? 'Xóa thành viên?'
-        : 'Thu hồi lời mời?';
+        ? t('projectSettings.confirmRemoveMember')
+        : t('projectSettings.confirmRevokeInvitation');
   const confirmDescription = !confirmAction
     ? ''
     : confirmAction.type === 'delete-project'
-      ? `Project "${project?.name || 'này'}" và toàn bộ dữ liệu bên trong sẽ bị xóa.`
+      ? t('projectSettings.confirmDeleteProjectDesc', { name: project?.name || '' })
       : confirmAction.type === 'remove-member'
-        ? `${confirmAction.member.full_name || confirmAction.member.email || confirmAction.member.user_id} sẽ không còn truy cập project này.`
-        : `Lời mời gửi tới ${confirmAction.invitation.email} sẽ không còn hiệu lực.`;
+        ? t('projectSettings.confirmRemoveMemberDesc', { name: confirmAction.member.full_name || confirmAction.member.email || confirmAction.member.user_id })
+        : t('projectSettings.confirmRevokeInvitationDesc', { email: confirmAction.invitation.email });
   const handleConfirm = () => {
     const action = confirmAction;
     setConfirmAction(null);
@@ -216,7 +212,7 @@ export const ProjectSettings: React.FC = () => {
       await api.revokeProjectInvitation(projectId, inv.invitation_id);
       await refresh();
     } catch (err: any) {
-      setError(err?.response?.data?.message ?? err?.message ?? 'Lỗi thu hồi lời mời');
+      setError(err?.response?.data?.message ?? err?.message ?? t('projectSettings.errRevokeInvitation'));
     }
   };
 
@@ -232,30 +228,30 @@ export const ProjectSettings: React.FC = () => {
               className="inline-flex items-center gap-2 rounded-xl border border-outline-variant/30 bg-surface-container-low px-3 py-2 text-sm font-semibold text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
               <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-              Về trang chính
+              {t('profile.backToMain')}
             </button>
           </div>
           <div>
             <h1 className="font-headline text-xl font-bold text-on-surface">{project?.name ?? 'Project'}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <span className="text-xs text-on-surface-variant">Vai trò của bạn:</span>
+              <span className="text-xs text-on-surface-variant">{t('app.role')}:</span>
               {userRole ? (
                 <span className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${ROLE_BADGE_CLASSES[userRole]}`}>
                   {ROLE_LABELS[userRole]}
                 </span>
               ) : (
-                <span className="text-xs font-semibold text-on-surface-variant">Đang tải...</span>
+                <span className="text-xs font-semibold text-on-surface-variant">{t('projectSettings.loading')}</span>
               )}
             </div>
             {userRole && (
-              <p className="mt-1 text-xs text-on-surface-variant">{ROLE_DESCRIPTIONS[userRole]}</p>
+              <p className="mt-1 text-xs text-on-surface-variant">{t(`projectSettings.roleDesc.${userRole}`)}</p>
             )}
           </div>
         </div>
 
         {treeLoaded && !documentsLoading && !project && (
           <div className="rounded-lg border border-outline-variant/30 bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
-            Không tìm thấy project này hoặc bạn không có quyền truy cập.
+            {t('projectSettings.notFound')}
           </div>
         )}
 
@@ -286,7 +282,7 @@ export const ProjectSettings: React.FC = () => {
         {/* Info tab */}
         {tab === 'info' && (
           <section className="max-w-xl space-y-4">
-            <label className="block text-xs font-semibold text-on-surface-variant">Tên project</label>
+            <label className="block text-xs font-semibold text-on-surface-variant">{t('projectSettings.projectName')}</label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -302,7 +298,7 @@ export const ProjectSettings: React.FC = () => {
                 onClick={saveName}
                 className="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-on-primary disabled:opacity-50"
               >
-                {saving ? 'Đang lưu...' : 'Lưu'}
+                {saving ? t('projectSettings.saving') : t('projectSettings.save')}
               </button>
               <button
                 disabled={!canOwner}
@@ -310,7 +306,7 @@ export const ProjectSettings: React.FC = () => {
                 onClick={() => setConfirmAction({ type: 'delete-project' })}
                 className="rounded-lg bg-error px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
               >
-                Xóa project
+                {t('projectSettings.deleteProject')}
               </button>
             </div>
           </section>
@@ -321,17 +317,17 @@ export const ProjectSettings: React.FC = () => {
           <section className="space-y-6">
             {!canAdmin && (
               <div className="rounded-lg border border-outline-variant/30 bg-surface-container-low px-4 py-3 text-xs text-on-surface-variant">
-                Bạn đang xem danh sách thành viên ở chế độ chỉ đọc. {canEditContent ? 'Editor có thể chỉnh tài liệu và chạy workflow, nhưng không thể mời hoặc phân quyền.' : 'Viewer chỉ có quyền xem project này.'}
+                {t('projectSettings.readonlyHint')} {canEditContent ? t('projectSettings.editorHint') : t('projectSettings.viewerHint')}
               </div>
             )}
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-on-surface">Thành viên</h2>
+                <h2 className="text-sm font-bold text-on-surface">{t('projectSettings.members')}</h2>
                 <span className="text-xs text-on-surface-variant">{members.length} người</span>
               </div>
-              {loading && <p className="text-xs text-on-surface-variant">Đang tải...</p>}
+              {loading && <p className="text-xs text-on-surface-variant">{t('projectSettings.loading')}</p>}
               {!loading && members.length === 0 && (
-                <p className="text-xs text-on-surface-variant">Chưa có thành viên.</p>
+                <p className="text-xs text-on-surface-variant">{t('projectSettings.noMembers')}</p>
               )}
               {members.map((member) => (
                 <div key={member.user_id} className="flex items-center gap-3 border-b border-outline-variant/20 py-3">
@@ -339,7 +335,7 @@ export const ProjectSettings: React.FC = () => {
                   <select
                     value={member.role}
                     disabled={!canAdmin || (member.role === 'owner' && !canOwner)}
-                    title={!canAdmin ? manageMembersDisabledReason : member.role === 'owner' && !canOwner ? 'Admin không thể chỉnh Owner' : undefined}
+                    title={!canAdmin ? manageMembersDisabledReason : member.role === 'owner' && !canOwner ? t('projectSettings.cannotChangeOwner') : undefined}
                     onChange={(e) => void updateRole(member, e.target.value as ProjectRole)}
                     className="rounded border border-outline-variant/30 bg-surface-container-low px-2 py-1 text-xs disabled:opacity-60"
                   >
@@ -349,11 +345,11 @@ export const ProjectSettings: React.FC = () => {
                   </select>
                   <button
                     disabled={!canAdmin || (member.role === 'owner' && !canOwner)}
-                    title={!canAdmin ? manageMembersDisabledReason : member.role === 'owner' && !canOwner ? 'Admin không thể xóa Owner' : undefined}
+                    title={!canAdmin ? manageMembersDisabledReason : member.role === 'owner' && !canOwner ? t('projectSettings.cannotRemoveOwner') : undefined}
                     onClick={() => setConfirmAction({ type: 'remove-member', member })}
                     className="rounded px-2 py-1 text-xs text-error disabled:opacity-40"
                   >
-                    Xóa
+                    {t('projectSettings.remove')}
                   </button>
                 </div>
               ))}
@@ -362,8 +358,8 @@ export const ProjectSettings: React.FC = () => {
             {canAdmin && (
               <div className="space-y-3 border-t border-outline-variant/20 pt-5">
                 <div>
-                  <h2 className="text-sm font-bold text-on-surface">Lời mời đang chờ</h2>
-                  <p className="text-xs text-on-surface-variant">Chỉ hiển thị tài khoản chưa chấp nhận lời mời.</p>
+                  <h2 className="text-sm font-bold text-on-surface">{t('projectSettings.pendingInvitations')}</h2>
+                  <p className="text-xs text-on-surface-variant">{t('projectSettings.inviteDescription')}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <input
@@ -385,12 +381,12 @@ export const ProjectSettings: React.FC = () => {
                     onClick={invite}
                     className="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-on-primary disabled:opacity-50"
                   >
-                    Mời
+                    {t('projectSettings.invite')}
                   </button>
                 </div>
-                {loading && <p className="text-xs text-on-surface-variant">Đang tải...</p>}
+                {loading && <p className="text-xs text-on-surface-variant">{t('projectSettings.loading')}</p>}
                 {!loading && pendingInvitations.length === 0 && (
-                  <p className="text-xs text-on-surface-variant">Không có lời mời đang chờ.</p>
+                  <p className="text-xs text-on-surface-variant">{t('projectSettings.noInvitations')}</p>
                 )}
                 {pendingInvitations.map((inv) => (
                   <div key={inv.invitation_id} className="flex items-center gap-3 border-b border-outline-variant/20 py-3 text-sm">
@@ -401,7 +397,7 @@ export const ProjectSettings: React.FC = () => {
                       onClick={() => setConfirmAction({ type: 'revoke-invitation', invitation: inv })}
                       className="text-xs text-error hover:underline"
                     >
-                      Thu hồi
+                      {t('projectSettings.revoke')}
                     </button>
                   </div>
                 ))}
@@ -414,7 +410,7 @@ export const ProjectSettings: React.FC = () => {
         open={!!confirmAction}
         title={confirmTitle}
         description={confirmDescription}
-        confirmLabel={confirmAction?.type === 'revoke-invitation' ? 'Thu hồi' : 'Xóa'}
+        confirmLabel={confirmAction?.type === 'revoke-invitation' ? t('confirmDialog.revoke') : t('confirmDialog.delete')}
         danger
         onConfirm={handleConfirm}
         onCancel={() => setConfirmAction(null)}

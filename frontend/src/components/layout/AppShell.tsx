@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useTheme } from '@/theme';
@@ -22,6 +23,7 @@ import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 // Invitations bell
 // ---------------------------------------------------------------------------
 function InvitationsBell() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [invitations, setInvitations] = useState<ProjectInvitationItem[]>([]);
@@ -54,11 +56,11 @@ function InvitationsBell() {
       await fetchTree();
       setCurrentProject(inv.project_id);
       await load();
-      setMessage(`Đã tham gia ${accepted.project_name || inv.project_name || 'project'}`);
+      setMessage(t('app.joinedProject', { name: accepted.project_name || inv.project_name || 'project' }));
       setOpen(false);
       navigate('/app');
     } catch {
-      setMessage('Không thể chấp nhận lời mời');
+      setMessage(t('app.cannotAcceptInvite'));
     } finally {
       setAccepting(null);
     }
@@ -91,13 +93,13 @@ function InvitationsBell() {
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-10 z-50 w-80 rounded-2xl border border-outline-variant/30 bg-surface-container-lowest shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-outline-variant/20">
-              <span className="text-sm font-bold text-on-surface">Lời mời tham gia</span>
+              <span className="text-sm font-bold text-on-surface">{t('app.invitations')}</span>
               <button onClick={() => setOpen(false)} className="text-on-surface-variant hover:text-on-surface">
                 <span className="material-symbols-outlined text-[16px]">close</span>
               </button>
             </div>
             {invitations.length === 0 ? (
-              <p className="px-4 py-6 text-center text-xs text-on-surface-variant">Không có lời mời nào.</p>
+              <p className="px-4 py-6 text-center text-xs text-on-surface-variant">{t('app.noInvitations')}</p>
             ) : (
               <ul className="max-h-72 overflow-y-auto divide-y divide-outline-variant/20">
                 {invitations.map((inv) => (
@@ -106,14 +108,14 @@ function InvitationsBell() {
                       <p className="text-xs font-semibold text-on-surface truncate">
                         {inv.project_name || `Project ${inv.project_id.slice(0, 8)}`}
                       </p>
-                      <p className="text-[10px] text-on-surface-variant">Vai trò: <span className="uppercase">{inv.role}</span></p>
+                      <p className="text-[10px] text-on-surface-variant">{t('app.role')}: <span className="uppercase">{inv.role}</span></p>
                     </div>
                     <button
                       disabled={accepting === inv.invitation_id}
                       onClick={() => void handleAccept(inv)}
                       className="shrink-0 rounded-lg bg-primary px-2 py-1 text-[10px] font-bold text-on-primary disabled:opacity-50"
                     >
-                      {accepting === inv.invitation_id ? '...' : 'Chấp nhận'}
+                      {accepting === inv.invitation_id ? '...' : t('app.accept')}
                     </button>
                   </li>
                 ))}
@@ -130,6 +132,7 @@ function InvitationsBell() {
 // Quota badge
 // ---------------------------------------------------------------------------
 function QuotaBadge() {
+  const { t } = useTranslation();
   const { summary, isBlocked, isNearLimit } = useQuotaStore();
   const navigate = useNavigate();
 
@@ -150,7 +153,7 @@ function QuotaBadge() {
   return (
     <button
       onClick={() => navigate('/upgrade')}
-      title="Xem & nâng cấp plan"
+      title={t('app.viewUpgradePlan')}
       className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:opacity-80 ${color}`}
     >
       <span className="material-symbols-outlined text-[14px]">toll</span>
@@ -166,6 +169,7 @@ function QuotaBadge() {
 // Top bar (standalone, in-flow — not fixed)
 // ---------------------------------------------------------------------------
 function AppTopBar() {
+  const { t } = useTranslation();
   const { resolvedMode, toggleMode } = useTheme();
   const { user, signOut } = useAuthStore();
   const navigate = useNavigate();
@@ -233,7 +237,7 @@ function AppTopBar() {
           </span>
           <input
             type="text"
-            placeholder="Tìm kiếm..."
+            placeholder={t('app.searchPlaceholder')}
             className="w-full pl-9 pr-4 py-1.5 bg-surface-container-low border border-outline-variant/30 rounded-xl text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
           />
         </div>
@@ -254,7 +258,7 @@ function AppTopBar() {
         <InvitationsBell />
         <button
           onClick={handleSignOut}
-          title="Đăng xuất"
+          title={t('app.signOut')}
           className="w-8 h-8 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-red-500 transition-colors"
         >
           <span className="material-symbols-outlined text-[18px]">logout</span>
@@ -264,7 +268,7 @@ function AppTopBar() {
           type="button"
           onClick={() => navigate('/profile')}
           className="flex items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-surface-container-low"
-          title="Hồ sơ cá nhân"
+          title={t('app.myProfile')}
         >
           <div className="text-right">
             <p className="text-xs font-bold font-headline leading-none">{displayName}</p>
@@ -295,6 +299,7 @@ function CreateProjectDialog({
   onCancel: () => void;
   onSubmit: (name: string) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState('New Project');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -310,7 +315,7 @@ function CreateProjectDialog({
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
         (err as Error)?.message ??
-        'Tạo dự án thất bại';
+        t('app.createFailed');
       setError(msg);
     } finally {
       setSubmitting(false);
@@ -320,8 +325,8 @@ function CreateProjectDialog({
   return (
     <div className="fixed inset-0 z-50 bg-black/30 flex items-center justify-center px-4">
       <div className="w-full max-w-sm rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-2xl p-5">
-        <h4 className="text-base font-bold font-headline text-on-surface mb-3">Tạo dự án mới</h4>
-        <label className="block text-xs text-on-surface-variant mb-1">Tên dự án</label>
+        <h4 className="text-base font-bold font-headline text-on-surface mb-3">{t('app.createProject')}</h4>
+        <label className="block text-xs text-on-surface-variant mb-1">{t('app.projectName')}</label>
         <input
           autoFocus
           value={value}
@@ -331,7 +336,7 @@ function CreateProjectDialog({
             if (e.key === 'Enter') void handleSubmit();
           }}
           className="w-full rounded-xl border border-outline-variant/30 px-3 py-2 text-sm outline-none focus:border-primary bg-surface-container-low"
-          placeholder="Nhập tên dự án..."
+          placeholder={t('app.projectNamePlaceholder')}
         />
         {error && (
           <p className="mt-3 rounded-xl border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">
@@ -344,14 +349,14 @@ function CreateProjectDialog({
             disabled={submitting}
             className="px-3 py-2 rounded-lg text-xs font-bold bg-surface-container-high text-on-surface disabled:opacity-50"
           >
-            Hủy
+            {t('app.cancel')}
           </button>
           <button
             onClick={handleSubmit}
             disabled={submitting || !value.trim()}
             className="px-3 py-2 rounded-lg text-xs font-bold bg-primary text-on-primary disabled:opacity-50"
           >
-            {submitting ? 'Đang tạo...' : 'Tạo dự án'}
+            {submitting ? t('app.creating') : t('app.create')}
           </button>
         </div>
       </div>
@@ -373,6 +378,7 @@ const STEP_COMPONENTS: Record<StepId, React.ComponentType> = {
 // AppShell
 // ---------------------------------------------------------------------------
 function QuotaWarningBanner() {
+  const { t } = useTranslation();
   const { summary, isBlocked, isNearLimit } = useQuotaStore();
   const navigate = useNavigate();
 
@@ -389,8 +395,8 @@ function QuotaWarningBanner() {
           {isBlocked ? 'block' : 'warning'}
         </span>
         {isBlocked
-          ? `Bạn đã dùng hết ${summary.creditsTotal} credits. Không thể chạy thêm agent cho đến khi nâng cấp.`
-          : `Bạn đã dùng ${summary.creditsUsed}/${summary.creditsTotal} credits (${Math.round((summary.creditsUsed / summary.creditsTotal) * 100)}%). Sắp hết quota.`
+          ? t('app.quotaExhausted', { total: summary.creditsTotal })
+          : t('app.quotaWarning', { used: summary.creditsUsed, total: summary.creditsTotal, pct: Math.round((summary.creditsUsed / summary.creditsTotal) * 100) })
         }
       </div>
       <button
@@ -401,7 +407,7 @@ function QuotaWarningBanner() {
             : 'bg-yellow-500 text-white border-yellow-500'
         }`}
       >
-        Nâng cấp ngay
+        {t('app.upgradeNow')}
       </button>
     </div>
   );

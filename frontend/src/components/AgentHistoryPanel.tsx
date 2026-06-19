@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 export interface HistoryEntry {
   taskId: string;
@@ -27,8 +28,9 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
   loading,
   onSelect,
   onDelete,
-  emptyText = 'Chưa có lần chạy nào',
+  emptyText,
 }) => {
+  const { t } = useTranslation();
   if (loading) {
     return (
       <div className="p-3 space-y-1.5">
@@ -47,7 +49,7 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
     return (
       <div className="px-4 py-6 text-center opacity-40">
         <span className="material-symbols-outlined text-2xl text-on-surface-variant mb-1 block">history</span>
-        <p className="text-[11px] text-on-surface-variant">{emptyText}</p>
+        <p className="text-[11px] text-on-surface-variant">{emptyText ?? t('agentHistory.emptyDefault')}</p>
       </div>
     );
   }
@@ -57,8 +59,8 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
       {entries.map((entry) => {
         const isActive = entry.taskId === activeTaskId;
         const date = new Date(entry.createdAt);
-        const dateLabel = date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-        const timeLabel = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        const dateLabel = date.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' });
+        const timeLabel = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
         return (
           <div
@@ -70,7 +72,7 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
             }`}
             role="button"
             tabIndex={0}
-            aria-label={`Chọn lần chạy ngày ${dateLabel} lúc ${timeLabel}${entry.failed ? ', thất bại' : `, ${entry.outputCount} ${entry.outputUnit}`}${entry.feedbackPrompt ? `, prompt: ${entry.feedbackPrompt}` : ''}`}
+            aria-label={`${dateLabel} ${timeLabel}${entry.failed ? ', failed' : `, ${entry.outputCount} ${entry.outputUnit}`}${entry.feedbackPrompt ? `, prompt: ${entry.feedbackPrompt}` : ''}`}
             aria-pressed={isActive}
             onClick={() => onSelect(entry.taskId)}
             onKeyDown={(e) => {
@@ -114,8 +116,8 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
                     href={entry.traceUrl}
                     target="_blank"
                     rel="noreferrer"
-                    title="Mở Langfuse trace"
-                    aria-label="Mở Langfuse trace"
+                    title={t('agentHistory.openTrace')}
+                    aria-label={t('agentHistory.openTrace')}
                     className="inline-flex h-5 w-5 items-center justify-center rounded text-on-surface-variant hover:bg-primary/10 hover:text-primary"
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
@@ -140,7 +142,7 @@ export const AgentHistoryPanel: React.FC<AgentHistoryPanelProps> = ({
                   onDelete(entry.taskId);
                 }}
                 className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-error/10 text-on-surface-variant hover:text-error"
-                title="Xoá lần chạy này"
+                title={t('agentHistory.deleteRun')}
                 tabIndex={-1}
               >
                 <span className="material-symbols-outlined text-[14px]">delete</span>

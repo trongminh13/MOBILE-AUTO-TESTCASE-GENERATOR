@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApiActions } from '@/hooks/useApiActions';
 import type { TestcaseItem, VersionStatus } from '@/services/api';
 import { AgentHistoryPanel, type HistoryEntry } from '@/components/AgentHistoryPanel';
@@ -95,13 +96,13 @@ function toFlowKey(flow: FlowSection): string {
 }
 
 /** Build Feature → Flow tree from testcases */
-function buildTree(testcases: TestcaseItem[]): FeatureGroup[] {
+function buildTree(testcases: TestcaseItem[], fallback = 'Other'): FeatureGroup[] {
   // feature → flow → scenarios[]
   const map = new Map<string, Map<string, TestcaseItem[]>>();
 
   for (const tc of testcases) {
     const sd = getScenarioData(tc);
-    const featureName = sd?.feature_name || tc.featureName || 'Khác';
+    const featureName = sd?.feature_name || tc.featureName || fallback;
     const flowName = sd?.flow_name || tc.flowName || 'Unknown Flow';
 
     if (!map.has(featureName)) map.set(featureName, new Map());
@@ -264,6 +265,7 @@ function getPriorityStyle(priority: string) {
 // =============================================================================
 
 const ScenarioRow: React.FC<{ tc: TestcaseItem; idx: number; isLast: boolean; isNew?: boolean }> = ({ tc, idx, isLast, isNew }) => {
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [flash, setFlash] = useState(!!isNew);
   const sd = getScenarioData(tc);
@@ -325,7 +327,7 @@ const ScenarioRow: React.FC<{ tc: TestcaseItem; idx: number; isLast: boolean; is
             <div className="grid grid-cols-1 gap-4">
               {sd.preconditions.length > 0 && (
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-2">Điều kiện tiên quyết</p>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-2">{t('scenarios.preconditions')}</p>
                   <ul className="space-y-1">
                     {sd.preconditions.map((p, i) => (
                       <li key={i} className="flex items-start gap-2 text-[11px] text-on-surface">
@@ -338,7 +340,7 @@ const ScenarioRow: React.FC<{ tc: TestcaseItem; idx: number; isLast: boolean; is
               )}
               {sd.steps.length > 0 && (
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-2">Các bước thực hiện</p>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-2">{t('scenarios.steps')}</p>
                   <div className="space-y-2">
                     {sd.steps.map((step, i) => (
                       <div key={i} className="flex gap-3 bg-surface-container-low rounded-lg px-3 py-2 border border-outline-variant/10">
@@ -357,7 +359,7 @@ const ScenarioRow: React.FC<{ tc: TestcaseItem; idx: number; isLast: boolean; is
               )}
               {sd.expected_outcome && (
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-1">Kết quả mong đợi</p>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-1">{t('scenarios.expectedOutcome')}</p>
                   <p className="text-[11px] text-on-surface bg-primary/5 border border-primary/20 rounded-lg px-3 py-2">{sd.expected_outcome}</p>
                 </div>
               )}
@@ -387,6 +389,7 @@ const ScenarioRow: React.FC<{ tc: TestcaseItem; idx: number; isLast: boolean; is
 // =============================================================================
 
 export const TestScenarios: React.FC = () => {
+  const { t } = useTranslation();
   const api = useApiActions();
   const {
     currentProjectId,
@@ -631,7 +634,7 @@ export const TestScenarios: React.FC = () => {
   // ============================================================
   // Derived data
   // ============================================================
-  const tree = useMemo(() => buildTree(testcases), [testcases]);
+  const tree = useMemo(() => buildTree(testcases, t('flow.featureGroup')), [testcases, t]);
 
   // Auto-select "All flows" (null) whenever tree first loads — default to overview
   useEffect(() => {
@@ -687,8 +690,8 @@ export const TestScenarios: React.FC = () => {
   // Run Agent 2
   // ============================================================
   const handleRunAgent2 = useCallback(async () => {
-    if (!canMutateProject) { setRunError('Bạn chỉ có quyền xem project này'); return; }
-    if (!agent1ActiveTaskId) { setRunError('Cần chạy Agent 1 trước.'); return; }
+    if (!canMutateProject) { setRunError(t('scenarios.err.viewerOnly')); return; }
+    if (!agent1ActiveTaskId) { setRunError(t('scenarios.err.needAgent1')); return; }
     sseCtrl.current?.abort();
 
     // Capture previous task id before resetting state
@@ -711,7 +714,7 @@ export const TestScenarios: React.FC = () => {
       const sections = await fetchSourceFlows(agent1ActiveTaskId, { forRun: true });
       if (!sections || sections.length === 0) {
         setRunning(false);
-        setRunError('Không tìm thấy input flow từ Agent 1. Vui lòng chạy Agent 1 trước.');
+        setRunError(t('scenarios.err.noInput'));
         return;
       }
 
@@ -761,7 +764,7 @@ export const TestScenarios: React.FC = () => {
 
           // Determine which flow just completed from the first testcase
           const completedFlow = incoming[0].flowName;
-          setStatusBarText(`Hoàn thành: ${completedFlow}`);
+          setStatusBarText(`${t('scenarios.completed')}: ${completedFlow}`);
 
           // Update section statuses: mark completed flow as 'done', advance next to 'loading'
           // Use ref (not state) to avoid stale closure inside the updater function
@@ -803,13 +806,13 @@ export const TestScenarios: React.FC = () => {
         onError: (event) => {
           setRunning(false);
           setStatusBarText('');
-          setRunError(event.data.message || 'Agent 2 thất bại');
+          setRunError(event.data.message || t('scenarios.failed'));
         },
       });
     } catch (e) {
       setRunning(false);
       setStatusBarText('');
-      setRunError(e instanceof Error ? e.message : 'Không thể chạy Agent 2');
+      setRunError(e instanceof Error ? e.message : t('scenarios.err.cannotRun'));
     }
   }, [agent1ActiveTaskId, canMutateProject, feedbackPrompt, selectedFlowNames, doneFlows, agent2TaskId]);
 
@@ -832,7 +835,7 @@ export const TestScenarios: React.FC = () => {
           <div className="px-4 py-3 border-b border-outline-variant/20 shrink-0">
             <div className="flex items-center gap-2 mb-2">
               <span className="material-symbols-outlined text-secondary text-base animate-spin">progress_activity</span>
-              <span className="text-xs font-bold text-secondary">Agent 2 đang chạy...</span>
+              <span className="text-xs font-bold text-secondary">{t('scenarios.running')}</span>
               <span className="ml-auto text-[10px] font-mono text-on-surface-variant">{elapsed}s</span>
             </div>
             {totalCount > 0 && (
@@ -891,7 +894,7 @@ export const TestScenarios: React.FC = () => {
                 ? 'border-orange-300 bg-orange-50'
                 : 'border-outline-variant/20 bg-surface-container-low'
           }`}>
-            <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold mb-1">Input — Agent 1 đang active</p>
+            <p className="text-[9px] uppercase tracking-widest text-on-surface-variant font-bold mb-1">{t('scenarios.inputAgent1')}</p>
             {agent1ActiveTaskId ? (
               <>
                 <div className="flex items-center gap-2">
@@ -906,20 +909,20 @@ export const TestScenarios: React.FC = () => {
                 {!agent1IsCommitted && (
                   <p className="text-[10px] text-amber-700 mt-1 flex items-center gap-1">
                     <span className="material-symbols-outlined text-[12px]">pending_actions</span>
-                    Agent 1 chưa được xác nhận — cần commit ở bước 1
+                    {t('scenarios.agent1NotCommitted')}
                   </p>
                 )}
                 {agent1IsCommitted && isAgent2Stale && (
                   <p className="text-[10px] text-orange-700 mt-1 flex items-center gap-1">
                     <span className="material-symbols-outlined text-[12px]">sync_problem</span>
-                    Input Agent 1 đã thay đổi — kết quả hiện tại bị lỗi thời
+                    {t('scenarios.agent1Stale')}
                   </p>
                 )}
               </>
             ) : (
               <p className="text-[10px] text-warning flex items-center gap-1">
                 <span className="material-symbols-outlined text-[12px]">warning</span>
-                Chưa có kết quả Agent 1
+                {t('scenarios.noAgent1Result')}
               </p>
             )}
           </div>
@@ -929,13 +932,13 @@ export const TestScenarios: React.FC = () => {
             <div className="space-y-1">
               <label className={`text-[9px] font-bold uppercase tracking-widest flex items-center gap-1 ${isAgent2Stale ? 'text-on-surface-variant/40' : 'text-on-surface-variant'}`}>
                 <span className="material-symbols-outlined text-[11px]">edit_note</span>
-                Chỉnh sửa (tùy chọn)
+                {t('scenarios.editHint')}
               </label>
               <textarea
                 value={isAgent2Stale ? '' : feedbackPrompt}
                 onChange={(e) => { if (!isAgent2Stale) setFeedbackPrompt(e.target.value); }}
                 disabled={isAgent2Stale}
-                placeholder={isAgent2Stale ? 'Chạy lại trước khi chỉnh sửa' : 'Ví dụ: testcase 2 đang sai precondition, phải là điều kiện A B C...'}
+                placeholder={isAgent2Stale ? t('scenarios.rerunBefore') : t('scenarios.feedbackPlaceholder')}
                 rows={3}
                 className="w-full text-[11px] bg-surface-container-highest border border-outline-variant/30 rounded-lg px-2.5 py-2 text-on-surface placeholder:text-on-surface-variant/40 resize-none focus:outline-none focus:border-secondary/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               />
@@ -946,7 +949,7 @@ export const TestScenarios: React.FC = () => {
             <div className="flex items-start gap-1.5 px-2.5 py-2 bg-orange-50 border border-orange-200 rounded-lg">
               <span className="material-symbols-outlined text-orange-500 text-[13px] mt-0.5 shrink-0">sync_problem</span>
               <p className="text-[10px] text-orange-700 leading-tight">
-                Agent 1 đã thay đổi. Phải chạy lại toàn bộ Agent 2 trước khi có thể chỉnh sửa.
+                {t('scenarios.staleWarning')}
               </p>
             </div>
           )}
@@ -957,12 +960,12 @@ export const TestScenarios: React.FC = () => {
             const isRerun = testcases.length > 0;
             const withFeedback = !isAgent2Stale && feedbackPrompt.trim().length > 0;
             const btnLabel = isAgent2Stale
-              ? 'Chạy lại Agent 2'
+              ? t('scenarios.rerunAgent2')
               : isRerun
                 ? isPartial
-                  ? `Chạy lại ${selectedFlowNames.size}/${doneFlows.length} flows`
-                  : withFeedback ? 'Chạy lại với chỉnh sửa' : 'Chạy lại Agent 2'
-                : 'Chạy Agent 2';
+                  ? `Re-run ${selectedFlowNames.size}/${doneFlows.length} flows`
+                  : withFeedback ? t('scenarios.rerunWithEdit') : t('scenarios.rerunAgent2')
+                : t('scenarios.runAgent2');
             const btnIcon = isAgent2Stale ? 'refresh' : isRerun
               ? withFeedback || isPartial ? 'rate_review' : 'refresh'
               : 'smart_toy';
@@ -971,7 +974,7 @@ export const TestScenarios: React.FC = () => {
               <button
                 onClick={handleRunAgent2}
                 disabled={!canRunAgent2 || noneSelected}
-                title={!canMutateProject ? 'Viewer chỉ có quyền xem project này' : !agent1IsCommitted ? 'Cần commit Agent 1 trước' : undefined}
+                title={!canMutateProject ? t('scenarios.err.viewerOnly') : !agent1IsCommitted ? t('scenarios.agent1NotCommitted') : undefined}
                 className={`w-full py-2.5 rounded-xl font-headline font-bold text-xs flex items-center justify-center gap-2 transition-all
                   ${isPrimary
                     ? 'bg-secondary text-white shadow-lg shadow-secondary/20 hover:scale-[1.02] active:scale-[0.98]'
@@ -985,7 +988,7 @@ export const TestScenarios: React.FC = () => {
           })()}
           {currentProjectRole === 'viewer' && (
             <p className="text-[10px] text-on-surface-variant leading-tight">
-              Viewer chỉ được xem kết quả, không thể chạy agent.
+              {t('scenarios.viewerHint')}
             </p>
           )}
           {runError && <p className="text-[10px] text-error leading-tight">{runError}</p>}
@@ -1002,14 +1005,14 @@ export const TestScenarios: React.FC = () => {
                   onClick={() => setSelectedFlowNames(new Set(doneFlows.map(f => f.flowName)))}
                   className="text-[9px] text-secondary hover:underline leading-none"
                 >
-                  Tất cả
+                  {t('scenarios.selectAll')}
                 </button>
                 <span className="text-[9px] text-outline-variant">·</span>
                 <button
                   onClick={() => setSelectedFlowNames(new Set())}
                   className="text-[9px] text-on-surface-variant hover:underline leading-none"
                 >
-                  Bỏ chọn
+                  {t('scenarios.deselect')}
                 </button>
               </div>
             </div>
@@ -1023,7 +1026,7 @@ export const TestScenarios: React.FC = () => {
                   : 'text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface'}`}
             >
               <span className="material-symbols-outlined text-[13px] shrink-0">all_inclusive</span>
-              <span className="flex-1 truncate leading-tight">Tất cả flows</span>
+              <span className="flex-1 truncate leading-tight">{t('scenarios.allFlows')}</span>
               <span className="text-[9px] font-mono shrink-0">{testcases.length}</span>
             </button>
 
@@ -1079,7 +1082,7 @@ export const TestScenarios: React.FC = () => {
               className="w-full flex items-center gap-2 px-4 py-2 bg-surface-container-low hover:bg-surface-container transition-colors"
             >
               <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant flex-1 text-left">
-                Lịch sử
+                {t('scenarios.history')}
               </span>
               {agent2History.length > 0 && (
                 <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-mono">
@@ -1119,7 +1122,7 @@ export const TestScenarios: React.FC = () => {
             {sourceFlows.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center opacity-60">
                 <span className="material-symbols-outlined text-4xl animate-spin text-secondary mb-3">progress_activity</span>
-                <p className="text-sm font-bold text-on-surface">Đang khởi động Agent 2...</p>
+                <p className="text-sm font-bold text-on-surface">{t('scenarios.starting')}</p>
               </div>
             ) : (
               sourceFlows.map(flow => {
@@ -1143,7 +1146,7 @@ export const TestScenarios: React.FC = () => {
           <div className="shrink-0 border-t border-outline-variant/20 bg-surface-container-low px-4 py-2 flex items-center gap-3">
             <span className="w-2 h-2 rounded-full bg-secondary animate-pulse shrink-0" />
             <span className="text-[11px] text-on-surface-variant truncate flex-1">
-              {statusBarText || `Đang xử lý... (${elapsed}s)`}
+              {statusBarText || `${t('scenarios.processing')}... (${elapsed}s)`}
             </span>
             {testcases.length > 0 && (
               <span className="text-[10px] font-mono text-secondary shrink-0 font-bold">
@@ -1159,10 +1162,10 @@ export const TestScenarios: React.FC = () => {
       return (
         <div className="h-full flex flex-col items-center justify-center">
           <span className="material-symbols-outlined text-5xl mb-3 text-error">smart_toy_off</span>
-          <p className="text-sm font-bold text-error mb-1">Agent 2 thất bại</p>
+          <p className="text-sm font-bold text-error mb-1">{t('scenarios.failed')}</p>
           <p className="text-xs text-on-surface-variant text-center max-w-sm mb-4">{runError}</p>
           <button onClick={handleRunAgent2} disabled={!agent1ActiveTaskId || running || !canMutateProject}
-            title={!canMutateProject ? 'Viewer chỉ có quyền xem project này' : undefined}
+            title={!canMutateProject ? t('scenarios.err.viewerOnly') : undefined}
             className="px-4 py-2 bg-secondary text-white rounded-lg font-bold text-xs hover:opacity-90 flex items-center gap-2">
             <span className="material-symbols-outlined text-sm">refresh</span> Thử lại
           </button>
@@ -1175,7 +1178,7 @@ export const TestScenarios: React.FC = () => {
         <div className="h-full flex flex-col items-center justify-center opacity-40">
           <span className="material-symbols-outlined text-6xl mb-4">checklist</span>
           <p className="text-sm font-medium text-center">
-            {agent1ActiveTaskId ? 'Bấm "Chạy Agent 2" để tạo test scenarios.' : 'Cần chạy Agent 1 trước.'}
+            {agent1ActiveTaskId ? t('scenarios.emptyHasAgent1') : t('scenarios.emptyNoAgent1')}
           </p>
         </div>
       );
@@ -1209,7 +1212,7 @@ export const TestScenarios: React.FC = () => {
       return (
         <div className="h-full flex flex-col items-center justify-center opacity-40">
           <span className="material-symbols-outlined text-4xl mb-3">filter_list_off</span>
-          <p className="text-sm font-medium">Không có scenario nào thuộc loại này.</p>
+          <p className="text-sm font-medium">{t('scenarios.emptyFilter')}</p>
         </div>
       );
     }
@@ -1231,7 +1234,7 @@ export const TestScenarios: React.FC = () => {
   const renderStatusBadge = () => {
     if (running) return (
       <div className="flex items-center gap-2 px-3 py-1.5 bg-secondary/10 text-secondary rounded-full text-[10px] font-bold uppercase tracking-widest">
-        <span className="w-2 h-2 rounded-full bg-secondary animate-pulse" />Đang xử lý
+        <span className="w-2 h-2 rounded-full bg-secondary animate-pulse" />{t('scenarios.processing')}
       </div>
     );
     if (testcases.length > 0) return (
@@ -1269,10 +1272,10 @@ export const TestScenarios: React.FC = () => {
         <div className="mb-6 flex justify-between items-end shrink-0">
           <div>
             <h1 className="text-2xl font-extrabold text-on-surface font-headline tracking-tight mb-1">
-              Test Scenarios Design
+              {t('scenarios.title')}
             </h1>
             <p className="text-sm text-on-surface-variant">
-              Agent 2: Tạo QA test cases (Happy, Negative, Edge) từ User Flows.
+              {t('scenarios.subtitle')}
             </p>
           </div>
           {renderStatusBadge()}
@@ -1341,8 +1344,8 @@ export const TestScenarios: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-amber-600 text-base">pending_actions</span>
                   <div>
-                    <p className="text-xs font-bold text-amber-800">Kết quả chưa được xác nhận (draft)</p>
-                    <p className="text-[10px] text-amber-700">Xác nhận để mở khoá Agent 3. Bạn vẫn có thể chạy lại HITL trước khi xác nhận.</p>
+                    <p className="text-xs font-bold text-amber-800">{t('scenarios.draftBanner.title')}</p>
+                    <p className="text-[10px] text-amber-700">{t('scenarios.draftBanner.subtitle')}</p>
                   </div>
                 </div>
                 <button
@@ -1351,9 +1354,9 @@ export const TestScenarios: React.FC = () => {
                   className="text-xs px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {committing ? (
-                    <><span className="material-symbols-outlined text-sm animate-spin">progress_activity</span> Đang xác nhận...</>
+                    <><span className="material-symbols-outlined text-sm animate-spin">progress_activity</span> {t('scenarios.draftBanner.confirming')}</>
                   ) : (
-                    <><span className="material-symbols-outlined text-sm">check_circle</span> Xác nhận kết quả</>
+                    <><span className="material-symbols-outlined text-sm">check_circle</span> {t('scenarios.draftBanner.confirm')}</>
                   )}
                 </button>
               </div>
@@ -1361,7 +1364,7 @@ export const TestScenarios: React.FC = () => {
             {testcases.length > 0 && !running && agent2VersionStatus === 'committed' && (
               <div className="px-6 py-2 bg-green-50 border-b border-green-200 flex items-center gap-2 shrink-0">
                 <span className="material-symbols-outlined text-green-600 text-base">verified</span>
-                <p className="text-xs font-medium text-green-800">Kết quả đã được xác nhận — Agent 3 đã được mở khoá.</p>
+                <p className="text-xs font-medium text-green-800">{t('scenarios.committedBanner')}</p>
               </div>
             )}
 
@@ -1376,10 +1379,10 @@ export const TestScenarios: React.FC = () => {
 
       <ConfirmDialog
         open={deleteConfirmTaskId !== null}
-        title="Xoá lần chạy này?"
-        description="Tất cả automation script (Bước 4) được tạo từ lần chạy này sẽ bị xoá vĩnh viễn. Hành động này không thể hoàn tác."
-        confirmLabel="Xoá"
-        cancelLabel="Huỷ"
+        title={t('scenarios.deleteConfirm.title')}
+        description={t('scenarios.deleteConfirm.description')}
+        confirmLabel={t('confirmDialog.delete')}
+        cancelLabel={t('confirmDialog.cancel')}
         danger
         onConfirm={confirmDeleteHistory}
         onCancel={() => setDeleteConfirmTaskId(null)}

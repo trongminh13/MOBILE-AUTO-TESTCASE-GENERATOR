@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 export interface Project {
   id: string;
@@ -37,6 +38,8 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
   collapsed,
   onToggleCollapse,
 }) => {
+  const { t } = useTranslation();
+
   return (
     <div
       className={`
@@ -51,12 +54,12 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
       >
         {!collapsed && (
           <span className="text-[10px] font-bold font-headline text-on-surface-variant uppercase tracking-widest">
-            Dự án
+            {t('projectPanel.projects')}
           </span>
         )}
         <button
           onClick={onCreateProject}
-          title="Tạo dự án mới"
+          title={t('projectPanel.createProject')}
           className="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors"
         >
           <span className="material-symbols-outlined text-[18px]">add</span>
@@ -111,7 +114,7 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
               {typeof onOpenSettings === 'function' && (
                 <button
                   type="button"
-                  title="Cài đặt dự án"
+                  title={t('projectPanel.projectSettings')}
                   onClick={(event) => {
                     event.stopPropagation();
                     onOpenSettings(project.id);
@@ -133,7 +136,7 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
               className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors"
             >
               <span className="material-symbols-outlined text-[14px]">add</span>
-              <span>Tạo dự án mới</span>
+              <span>{t('projectPanel.createNew')}</span>
             </button>
           </>
         )}
@@ -143,7 +146,7 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
       <div className="border-t border-outline-variant/20 p-2 shrink-0">
         <button
           onClick={onToggleCollapse}
-          title={collapsed ? 'Mở rộng' : 'Thu gọn'}
+          title={collapsed ? t('projectPanel.expand') : t('projectPanel.collapse')}
           className={`
             w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs
             text-on-surface-variant hover:bg-surface-container transition-colors
@@ -153,7 +156,7 @@ export const ProjectPanel: React.FC<ProjectPanelProps> = ({
           <span className="material-symbols-outlined text-[16px]">
             {collapsed ? 'chevron_right' : 'chevron_left'}
           </span>
-          {!collapsed && <span>Thu gọn</span>}
+          {!collapsed && <span>{t('projectPanel.collapse')}</span>}
         </button>
       </div>
     </div>
