@@ -22,7 +22,7 @@ export default defineConfig(({mode}) => {
     },
     server: {
       port: 5173,
-      allowedHosts: 'all',
+      allowedHosts: true,
       hmr: process.env.DISABLE_HMR !== 'true',
       proxy: {
         '/api': {
